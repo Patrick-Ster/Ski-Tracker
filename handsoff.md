@@ -216,7 +216,33 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Barometer:** de gebruiker meldt dat de OnePlus 12 er geen heeft. De hoogte komt dus uit GPS, gecorrigeerd naar zeeniveau; de barometercode blijft inactief.
 - Getest: tsc, `expo export`, simulate. Visueel nog niet gecontroleerd op een telefoon.
 
+## Update: designronde (build 14)
+- **Dagscherm in tabbladen:**
+  - Tabbladen Overzicht (tegels, profielen, cijfers), Afdalingen (per piste, per lift, lijst), Kaart (460 px hoog, met afspelen) en Weer (weer en lawinebulletin). De tabbalk blijft bovenaan staan als je scrolt.
+  - Elke afdaling heeft een snelheidsbalkje, relatief aan de snelste van de dag.
+  - Delen, GPX, naam wijzigen en verwijderen zitten nu in het ⋯-menu rechtsboven (een bottom sheet).
+- **Beweging:**
+  - Schermen faden en schuiven in (220 ms); terug naar home schuift vanaf links.
+  - Dag- en afdalingsschermen tonen eerst een spinner ("Dag analyseren…") en rekenen daarna. Afgesloten dagen worden in het geheugen bewaard, dus heen en weer tussen dag en afdaling rekent niet opnieuw.
+  - De topsnelheid telt op bij het wisselen van dag.
+  - Trillingen (expo-haptics) bij Start, bij Stoppen na het vasthouden, bij nieuwe records en bij het wisselen van tabblad.
+- **Lege toestanden:**
+  - Welkomstkaart bij het eerste gebruik.
+  - "–" in plaats van 0 zonder data.
+  - Grafieken pas vanaf 2 min data.
+  - Na Stoppen, bij minder dan 3 min of minder dan 20 GPS-punten, vraagt de app of de opname weg mag.
+- **Grafieken:** tik of sleep op het hoogte- of snelheidsprofiel voor een lijn met tijd en waarde (`src/components/scrub.tsx`).
+- **Groot scherm:** de knop "Groot scherm (handschoenen)" verschijnt tijdens een opname.
+  - Toont de snelheid in ~180 pt, plus hoogte, hoogtemeters omlaag, afdalingen, km en de klok.
+  - Het scherm blijft aan via expo-keep-awake, alleen zolang dit scherm open is.
+- **Thema's:**
+  - Snelheidskleuren op de kaart, groen/oranje pistekleuren en de kleur van de opnamemelding komen uit het thema.
+  - Knoppen gebruiken geen hoofdletters meer.
+- Nieuwe pakketten: `expo-haptics`, `expo-keep-awake`. Beide zijn Expo-modules zonder config plugin; de prebuild in CI linkt ze automatisch.
+- Getest: tsc, alle vijf testscripts, `expo export`. Visueel nog niet gecontroleerd op een telefoon.
+
 ## What failed + why
+- **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
 - **`npx expo install` kon geen versie-informatie ophalen**, omdat de netwerkregels van deze sessie `api.expo.dev` blokkeren. Opgelost met `EXPO_OFFLINE=1`: dan gebruikt Expo de versielijst die het al meeneemt.
 - **Lokaal een APK bouwen lukt niet**, omdat `dl.google.com` (de Android SDK) geblokkeerd is. Opgelost door het bouwen via GitHub Actions te laten lopen.
 - **`gh` is niet ingelogd** (ongeldig token). Een repo koppelen gaat dus via de add_repo-tool, nadat de gebruiker een repo heeft aangemaakt.
@@ -224,9 +250,10 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-1. **Op de telefoon (build 12):**
-   - Open een dag en controleer het weerblok, "▶ Afspelen" op de kaart en "Deel als afbeelding" (stuur de afbeelding naar jezelf).
-   - Stel je gewicht in onder Instellingen → Profiel.
-   - Importeer een Ski Tracks-GPX van een eerdere dag en vergelijk de cijfers met wat Ski Tracks zelf toont. Dat is meteen de afstemming die nog openstaat.
-2. **Geparkeerd:** Strava en Health Connect.
-3. **Ronde 5:** Android-widget (startscherm: live snelheid en hoogtemeters, start/stop) en Wear OS.
+1. **Op de telefoon (build 14):**
+   - Loop de tabbladen van een dag door en probeer het ⋯-menu.
+   - Sleep over een grafiek.
+   - Start een korte testopname, open "Groot scherm" (het scherm moet aan blijven), stop binnen 3 min en controleer dat de verwijdervraag komt.
+   - Nog open van build 12: weerblok, afspelen, deelafbeelding, gewicht.
+   - Importeer een Ski Tracks-GPX en vergelijk de cijfers met Ski Tracks. Dat is de afstemming die nog openstaat.
+2. **Geparkeerd:** Strava, Health Connect, ronde 5 (widget, Wear OS).
