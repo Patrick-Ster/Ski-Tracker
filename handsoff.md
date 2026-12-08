@@ -241,7 +241,18 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - Nieuwe pakketten: `expo-haptics`, `expo-keep-awake`. Beide zijn Expo-modules zonder config plugin; de prebuild in CI linkt ze automatisch.
 - Getest: tsc, alle vijf testscripts, `expo export`. Visueel nog niet gecontroleerd op een telefoon.
 
+## Update: kaartfix na build 14 (build 15)
+- **Kaartlagen Licht en Donker:** op de telefoon toonden die alleen "API KEY REQUIRED", want CARTO vraagt nu een sleutel voor zijn basemaps.
+  - Beide lagen gebruiken nu Esri's grijze "Canvas"-kaarten: een ondergrond plus een laag met namen.
+  - Daarvoor is geen sleutel nodig en het is dezelfde server als Satelliet. Esri levert tegels tot zoom 16; daarboven vergroot Leaflet ze.
+  - Getest in headless Chromium: geen JS-fouten, en wisselen tussen lagen vraagt de juiste URL's op. De tegels zelf kon ik vanuit de container niet laden (host geblokkeerd).
+- **Begintijd 20:31–20:31 met 8m25s:** Android gaf direct na Start een gecachte GPS-positie door van minuten eerder.
+  - De locatietaak slaat punten van meer dan 5 s vóór de start nu over.
+  - Bij het inlezen van een dag worden zulke punten ook genegeerd, dus de testopname van 8 december is ook rechtgezet.
+- **Dagtitel:** krimpt nu tot hij past, in plaats van afgekapt te worden ("DINSDAG 8 DEC…").
+
 ## What failed + why
+- **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
 - **`npx expo install` kon geen versie-informatie ophalen**, omdat de netwerkregels van deze sessie `api.expo.dev` blokkeren. Opgelost met `EXPO_OFFLINE=1`: dan gebruikt Expo de versielijst die het al meeneemt.
 - **Lokaal een APK bouwen lukt niet**, omdat `dl.google.com` (de Android SDK) geblokkeerd is. Opgelost door het bouwen via GitHub Actions te laten lopen.
@@ -250,7 +261,8 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-1. **Op de telefoon (build 14):**
+1. **Op de telefoon (build 15):**
+   - Controleer of Licht en Donker op de kaart nu tegels tonen.
    - Loop de tabbladen van een dag door en probeer het ⋯-menu.
    - Sleep over een grafiek.
    - Start een korte testopname, open "Groot scherm" (het scherm moet aan blijven), stop binnen 3 min en controleer dat de verwijdervraag komt.
