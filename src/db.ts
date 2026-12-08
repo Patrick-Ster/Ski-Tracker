@@ -110,3 +110,12 @@ export function deleteSession(id: number): void {
     d.runSync('DELETE FROM sessions WHERE id = ?', id);
   });
 }
+
+export function getSetting(key: string): string | null {
+  const row = getDb().getFirstSync<{ value: string }>('SELECT value FROM state WHERE key = ?', `setting:${key}`);
+  return row?.value ?? null;
+}
+
+export function setSetting(key: string, value: string): void {
+  getDb().runSync('INSERT OR REPLACE INTO state (key, value) VALUES (?, ?)', `setting:${key}`, value);
+}

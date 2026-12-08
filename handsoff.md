@@ -1,4 +1,4 @@
-# Handsoff – SkiTracker fase 1
+# Handsoff – SkiTracker fase 1 + thema's
 
 ## The goal
 Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de achtergrond GPS registreren, afdalingen en liften automatisch herkennen en statistieken tonen. Later uitbreiden met dingen die Ski Tracks niet heeft, zoals pistenamen uit OpenStreetMap en analyse per afdaling. Alleen voor eigen gebruik, geïnstalleerd als APK zonder Play Store.
@@ -49,6 +49,19 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
 - Copyrightregel bovenaan elk bronbestand; `package.json` heeft nu `license: UNLICENSED`.
 - Bronvermelding voor OpenStreetMap, OpenTopoMap, OpenSnowMap en Leaflet in `THIRD_PARTY_NOTICES.md` en op de kaart.
 
+## Update: drie thema's in de app
+- **Doel:** de drie ontwerpen van het canvas "SkiTracker – 3 stijlrichtingen" (https://claude.ai/artifact/P6NKtA2c2jW44qEwoNAUaG) als kiesbare thema's in de app: Gletsjer (donker), Pistebord (zwart-wit, standaard) en Topokaart (papier met hoogtelijnen).
+- **Nieuw:** `src/theme.ts`. Per thema kleuren, lettertypes en stijlkenmerken (hoofdletters, randen, hoogtelijnen, donkere kaart). De lettertypes zitten in de app zelf (`@expo-google-fonts/*`, per gewicht geïmporteerd, alleen de 12 die gebruikt worden), dus het werkt offline.
+- **Thema-keuze** wordt bewaard in SQLite (`state`-tabel, sleutel `setting:theme`).
+- **`App.tsx` herschreven:**
+  - live-scherm volgens de ontwerpen: opnameduur, GPS-nauwkeurigheid, "Nu: afdaling/lift N", grote snelheid, statistiekenraster;
+  - **stopknop die je 1,2 s moet vasthouden**, met een balk die volloopt;
+  - dagscherm: 3 kerncijfers, kaart, hoogteprofiel, 10 statistieken, lijst met afdalingen (liften optioneel), GPX-export en verwijderen;
+  - **nieuw scherm Instellingen**: themakeuze met voorbeeld, de batterijuitleg voor OnePlus, en copyright en bronvermelding.
+- **Kaart en hoogteprofiel** nemen de kleuren van het thema over. Bij Gletsjer worden de kaarttegels omgekeerd, zodat de kaart donker is.
+- **App-icoon:** het pistebordje uit richting B (rood, wit rond vlak, zwarte berg), gemaakt met Playwright in `assets/`. Een icoon per thema laten wisselen kan op Android alleen met extra native code; dat is niet gedaan.
+- **Gecontroleerd:** de typecheck slaagt en de Android-bundel compileert. **Niet** visueel gecontroleerd op een apparaat.
+
 ## What failed + why
 - **`npx expo install` kon geen versie-informatie ophalen**, omdat de netwerkregels van deze sessie `api.expo.dev` blokkeren. Opgelost met `EXPO_OFFLINE=1`: dan gebruikt Expo de versielijst die het al meeneemt.
 - **Lokaal een APK bouwen lukt niet**, omdat `dl.google.com` (de Android SDK) geblokkeerd is. Opgelost door het bouwen via GitHub Actions te laten lopen.
@@ -57,6 +70,7 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
+0. Thema's controleren op de telefoon (vooral het live-scherm van Topokaart met de hoogtelijnen, en de donkere kaart van Gletsjer).
 1. De gebruiker zet het secret `KEYSTORE_PASSPHRASE` in de repo (Settings → Secrets and variables → Actions). Daarna de workflow opnieuw starten en de build controleren. Mislukt die, dan los ik de fouten op.
 2. De gebruiker opent de nieuwste Release op de telefoon, installeert de APK (eenmalig "installeren uit onbekende bron" toestaan) en zet de batterij-instellingen zoals in de app staat.
 3. Eerste test: een korte wandeling met het scherm uit, daarna een halve dag op de piste. Exporteer die dag als GPX en deel het bestand, dan kan ik de drempels in `src/analysis.ts` afstellen op echte data.

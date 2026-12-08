@@ -1,11 +1,13 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Line, Polygon, Polyline, Text as SvgText } from 'react-native-svg';
 import type { Analysis } from '../analysis';
+import { useTheme } from '../theme';
 
 // Altitude over time; runs in red, lifts in blue. Works offline.
-export default function AltitudeProfile({ analysis, height = 160 }: { analysis: Analysis; height?: number }) {
+export default function AltitudeProfile({ analysis, height = 140 }: { analysis: Analysis; height?: number }) {
+  const t = useTheme();
   const [width, setWidth] = useState(0);
   const { points, alt, segments } = analysis;
 
@@ -37,35 +39,35 @@ export default function AltitudeProfile({ analysis, height = 160 }: { analysis: 
     for (let t = firstHour.getTime() + 3600000; t < t1; t += 3600000) hours.push(t);
     return (
       <Svg width={width} height={height}>
-        <Rect x={padL} y={0} width={w} height={h} fill="#f5f7fa" />
-        {hours.map((t) => (
-          <SvgText key={t} x={x(t)} y={height - 4} fontSize={10} fill="#666" textAnchor="middle">
-            {new Date(t).getHours()}:00
+        <Polygon points={`${padL},${h} ${line(0, points.length - 1)} ${padL + w},${h}`} fill={t.c.profileFill} />
+        {hours.map((h0) => (
+          <SvgText key={h0} x={x(h0)} y={height - 4} fontSize={10} fill={t.c.muted} fontFamily={t.f.body} textAnchor="middle">
+            {new Date(h0).getHours()}:00
           </SvgText>
         ))}
         {[lo, (lo + hi) / 2, hi].map((a) => (
-          <SvgText key={a} x={padL - 4} y={y(a) + 4} fontSize={10} fill="#666" textAnchor="end">
+          <SvgText key={a} x={padL - 4} y={y(a) + 4} fontSize={10} fill={t.c.muted} fontFamily={t.f.body} textAnchor="end">
             {Math.round(a)}
           </SvgText>
         ))}
-        <Line x1={padL} y1={h} x2={padL + w} y2={h} stroke="#ccc" />
-        <Polyline points={line(0, points.length - 1)} fill="none" stroke="#9e9e9e" strokeWidth={1.5} />
+        <Line x1={padL} y1={h} x2={padL + w} y2={h} stroke={t.c.divider} />
+        <Polyline points={line(0, points.length - 1)} fill="none" stroke={t.c.other} strokeWidth={1.5} />
         {segments.map((s) => (
           <Polyline
             key={`${s.kind}${s.start}`}
             points={line(s.start, s.end)}
             fill="none"
-            stroke={s.kind === 'run' ? '#d32f2f' : '#1565c0'}
+            stroke={s.kind === 'run' ? t.c.run : t.c.lift}
             strokeWidth={2.5}
           />
         ))}
       </Svg>
     );
-  }, [width, height, points, alt, segments]);
+  }, [width, height, points, alt, segments, t]);
 
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height }}>
-      {content ?? <Text style={styles.empty}>Nog te weinig punten voor een hoogteprofiel.</Text>}
+      {content ?? <Text style={[styles.empty, { color: t.c.muted, fontFamily: t.f.body }]}>Nog te weinig punten voor een hoogteprofiel.</Text>}
     </View>
   );
 }

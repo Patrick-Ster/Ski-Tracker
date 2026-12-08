@@ -1,66 +1,363 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  Animated,
   AppState,
   BackHandler,
   Linking,
-  Platform,
   Pressable,
   ScrollView,
   StatusBar as RNStatusBar,
-  StyleSheet,
+  StyleProp,
   Text,
   TextInput,
+  TextStyle,
   View,
+  ViewStyle,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { analyse, Analysis, clock, duration, km, kmh, meters } from './src/analysis';
+import { useFonts } from 'expo-font';
+import Svg, { Path } from 'react-native-svg';
+import { analyse, Analysis, clock, duration, km, meters } from './src/analysis';
 import {
   deleteSession,
   getActiveSessionId,
   getPoints,
   getSession,
+  getSetting,
   listSessions,
   renameSession,
   Session,
+  setSetting,
 } from './src/db';
 import { isTracking, requestPermissions, resumeIfNeeded, startTracking, stopTracking } from './src/tracking';
 import { shareGpx } from './src/gpx';
 import TrackMap from './src/components/TrackMap';
 import AltitudeProfile from './src/components/AltitudeProfile';
+import { DEFAULT_THEME, FONTS, label, Theme, ThemeContext, ThemeId, THEMES, useTheme } from './src/theme';
 
+type Route = { name: 'home' } | { name: 'day'; id: number } | { name: 'settings' };
+
+const nl1 = (n: number) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const kmhNum = (ms: number) => nl1(ms * 3.6);
+const int = (n: number) => Math.round(n).toLocaleString('nl-NL');
+const hm = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}`;
+const hms = (sec: number) =>
+  `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 const dayLabel = (s: Session) =>
-  s.name ||
-  new Date(s.start).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  s.name || new Date(s.start).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
 
 export default function App() {
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [fontsLoaded] = useFonts(FONTS);
+  const [themeId, setThemeId] = useState<ThemeId>(() => {
+    const saved = getSetting('theme') as ThemeId | null;
+    return saved && THEMES[saved] ? saved : DEFAULT_THEME;
+  });
+  const [route, setRoute] = useState<Route>({ name: 'home' });
+  const theme = THEMES[themeId];
+
+  const chooseTheme = (id: ThemeId) => {
+    setSetting('theme', id);
+    setThemeId(id);
+  };
 
   useEffect(() => {
-    if (openId == null) return;
+    if (route.name === 'home') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setOpenId(null);
+      setRoute({ name: 'home' });
       return true;
     });
     return () => sub.remove();
-  }, [openId]);
+  }, [route]);
 
+  if (!fontsLoaded)
+    return (
+      <View style={{ flex: 1, backgroundColor: theme.c.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={theme.c.accent} />
+      </View>
+    );
+
+  const home = () => setRoute({ name: 'home' });
   return (
-    <View style={styles.root}>
-      <StatusBar style="dark" />
-      {openId == null ? <HomeScreen onOpen={setOpenId} /> : <DayScreen id={openId} onBack={() => setOpenId(null)} />}
+    <ThemeContext.Provider value={theme}>
+      <View style={{ flex: 1, backgroundColor: theme.c.bg, paddingTop: RNStatusBar.currentHeight ?? 24 }}>
+        <StatusBar style={theme.dark ? 'light' : 'dark'} />
+        {route.name === 'home' && (
+          <HomeScreen onOpen={(id) => setRoute({ name: 'day', id })} onSettings={() => setRoute({ name: 'settings' })} />
+        )}
+        {route.name === 'day' && <DayScreen id={route.id} onBack={home} />}
+        {route.name === 'settings' && <SettingsScreen onBack={home} current={themeId} onChoose={chooseTheme} />}
+      </View>
+    </ThemeContext.Provider>
+  );
+}
+
+// --- building blocks --------------------------------------------------------
+function T({
+  children,
+  style,
+  kind = 'body',
+  color,
+  size = 15,
+  numberOfLines,
+}: {
+  children: ReactNode;
+  style?: StyleProp<TextStyle>;
+  kind?: 'body' | 'medium' | 'semibold' | 'heading' | 'display';
+  color?: string;
+  size?: number;
+  numberOfLines?: number;
+}) {
+  const t = useTheme();
+  return (
+    <Text numberOfLines={numberOfLines} style={[{ fontFamily: t.f[kind], fontSize: size, color: color ?? t.c.text }, style]}>
+      {children}
+    </Text>
+  );
+}
+
+function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const t = useTheme();
+  return (
+    <View
+      style={[
+        {
+          backgroundColor: t.c.surface,
+          borderRadius: t.radius,
+          borderWidth: t.borderWidth > 1 ? 0 : t.borderWidth,
+          borderColor: t.c.border,
+          padding: 14,
+        },
+        style,
+      ]}
+    >
+      {children}
     </View>
   );
 }
 
-// ---------------------------------------------------------------------------
-function HomeScreen({ onOpen }: { onOpen: (id: number) => void }) {
+function Btn({
+  title,
+  onPress,
+  kind = 'primary',
+  disabled,
+  height = 52,
+  flex,
+}: {
+  title: string;
+  onPress: () => void;
+  kind?: 'primary' | 'secondary' | 'danger';
+  disabled?: boolean;
+  height?: number;
+  flex?: boolean;
+}) {
+  const t = useTheme();
+  const bg = kind === 'primary' ? t.c.primary : kind === 'danger' ? t.c.rec : t.c.secondary;
+  const fg = kind === 'primary' ? t.c.onPrimary : kind === 'danger' ? '#FFFFFF' : t.c.onSecondary;
+  const outlined = kind === 'secondary' && t.borderWidth > 0;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        {
+          height,
+          borderRadius: t.radius,
+          backgroundColor: bg,
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingHorizontal: 18,
+          borderWidth: outlined ? (t.borderWidth > 1 ? 3 : 1) : 0,
+          borderColor: t.c.border,
+          opacity: pressed || disabled ? 0.6 : 1,
+        },
+        flex && { flex: 1 },
+      ]}
+    >
+      <T kind="semibold" size={16} color={fg}>
+        {label(t, title)}
+      </T>
+    </Pressable>
+  );
+}
+
+/** Stop button that only fires when held, so it cannot be hit by accident in a pocket or with gloves. */
+function HoldButton({ title, hint, onHold, height = 68 }: { title: string; hint: string; onHold: () => void; height?: number }) {
+  const t = useTheme();
+  const progress = useRef(new Animated.Value(0)).current;
+  const [showHint, setShowHint] = useState(false);
+  const HOLD_MS = 1200;
+  const filled = t.id === 'pistebord';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint={hint}
+      delayLongPress={HOLD_MS}
+      onPressIn={() => {
+        setShowHint(false);
+        Animated.timing(progress, { toValue: 1, duration: HOLD_MS, useNativeDriver: false }).start();
+      }}
+      onPressOut={() => {
+        progress.stopAnimation();
+        Animated.timing(progress, { toValue: 0, duration: 150, useNativeDriver: false }).start();
+      }}
+      onPress={() => setShowHint(true)}
+      onLongPress={onHold}
+      style={{
+        flex: 1,
+        height,
+        borderRadius: t.radius + 4,
+        borderWidth: filled ? 0 : 2,
+        borderColor: t.c.rec,
+        backgroundColor: filled ? t.c.rec : t.c.recSoftBg,
+        overflow: 'hidden',
+        justifyContent: 'center',
+        alignItems: 'center',
+      }}
+    >
+      <Animated.View
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          bottom: 0,
+          backgroundColor: filled ? 'rgba(0,0,0,0.35)' : t.c.rec,
+          opacity: filled ? 1 : 0.35,
+          width: progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
+        }}
+      />
+      <T kind="semibold" size={filled ? 17 : 18} color={filled ? '#FFFFFF' : t.c.recSoftText}>
+        {label(t, title)}
+      </T>
+      <T size={12} color={filled ? '#FFFFFF' : t.c.recSoftText}>
+        {showHint ? 'Houd de knop ingedrukt' : hint}
+      </T>
+    </Pressable>
+  );
+}
+
+function Stat({ value, unit, caption, big = false }: { value: string; unit?: string; caption: string; big?: boolean }) {
+  const t = useTheme();
+  return (
+    <View>
+      <T kind="display" size={big ? 30 : 24}>
+        {value}
+        {unit ? <T size={big ? 16 : 14} color={t.c.muted} kind="medium">{` ${unit}`}</T> : null}
+      </T>
+      <T size={12} kind={t.upper ? 'medium' : 'body'} color={t.c.muted}>
+        {label(t, caption)}
+      </T>
+    </View>
+  );
+}
+
+/** Grid of stats: cards (Gletsjer/Topokaart) or a ruled table (Pistebord). */
+function StatGrid({ items, columns = 2 }: { items: [string, string | undefined, string][]; columns?: number }) {
+  const t = useTheme();
+  const ruled = t.id === 'pistebord';
+  const rows: (typeof items)[] = [];
+  for (let i = 0; i < items.length; i += columns) rows.push(items.slice(i, i + columns));
+  if (ruled)
+    return (
+      <View style={{ borderTopWidth: 3, borderColor: t.c.text }}>
+        {rows.map((row, r) => (
+          <View key={r} style={{ flexDirection: 'row', borderBottomWidth: r < rows.length - 1 ? 1 : 0, borderColor: t.c.divider }}>
+            {row.map(([v, u, c], i) => (
+              <View key={c} style={{ flex: 1, paddingVertical: 10, paddingLeft: i ? 14 : 0, borderLeftWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+                <Stat value={v} unit={u} caption={c} />
+              </View>
+            ))}
+          </View>
+        ))}
+      </View>
+    );
+  return (
+    <View style={{ gap: 8 }}>
+      {rows.map((row, r) => (
+        <View key={r} style={{ flexDirection: 'row', gap: 8 }}>
+          {row.map(([v, u, c]) => (
+            <Card key={c} style={{ flex: 1, paddingVertical: 10 }}>
+              <Stat value={v} unit={u} caption={c} />
+            </Card>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function IconButton({ onPress, label: a11y, children }: { onPress: () => void; label: string; children: ReactNode }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={a11y}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: 44,
+        height: 44,
+        borderRadius: 12,
+        backgroundColor: t.dark ? t.c.surface : t.c.surface,
+        borderWidth: t.borderWidth,
+        borderColor: t.c.border,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+const BackIcon = ({ color }: { color: string }) => (
+  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M15 18l-6-6 6-6" />
+  </Svg>
+);
+
+const GearIcon = ({ color }: { color: string }) => (
+  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />
+    <Path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+  </Svg>
+);
+
+/** Contour-line decoration for Topokaart. */
+function Contours() {
+  const t = useTheme();
+  if (!t.contours) return null;
+  return (
+    <Svg width={390} height={420} viewBox="0 0 390 420" fill="none" style={{ position: 'absolute', left: -20, top: 40 }} pointerEvents="none">
+      <Path d="M195 120 C236 120 256 152 252 188 C248 226 218 248 186 246 C152 244 132 218 134 186 C136 150 160 120 195 120 Z" stroke={t.c.contour} strokeWidth={1.2} />
+      <Path d="M195 80 C260 78 300 130 290 190 C282 250 230 290 180 286 C120 282 88 240 92 180 C96 120 140 82 195 80 Z" stroke={t.c.contour} strokeWidth={1.2} />
+      <Path d="M195 40 C290 36 340 110 332 196 C324 280 250 330 176 326 C96 322 48 262 52 176 C56 98 116 44 195 40 Z" stroke={t.c.contour} strokeWidth={1.2} />
+      <Path d="M195 2 C318 -2 380 96 372 200 C364 304 270 370 170 366 C70 362 8 288 12 176 C16 76 92 6 195 2 Z" stroke={t.c.contour} strokeWidth={1.2} />
+    </Svg>
+  );
+}
+
+function SectionTitle({ children }: { children: string }) {
+  const t = useTheme();
+  return (
+    <T kind={t.upper ? 'semibold' : 'semibold'} size={t.upper ? 13 : 16} style={{ marginTop: 18, marginBottom: 8, letterSpacing: t.upper ? 1 : 0 }}>
+      {label(t, children)}
+    </T>
+  );
+}
+
+// --- Home / live --------------------------------------------------------------
+function HomeScreen({ onOpen, onSettings }: { onOpen: (id: number) => void; onSettings: () => void }) {
+  const t = useTheme();
   const [tracking, setTracking] = useState(false);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [live, setLive] = useState<Analysis | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(Date.now());
 
   const refresh = useCallback(async () => {
     const id = getActiveSessionId();
@@ -78,8 +375,12 @@ function HomeScreen({ onOpen }: { onOpen: (id: number) => void }) {
 
   useEffect(() => {
     if (activeId == null) return;
-    const timer = setInterval(refresh, 5000);
-    return () => clearInterval(timer);
+    const data = setInterval(refresh, 5000);
+    const clockTimer = setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      clearInterval(data);
+      clearInterval(clockTimer);
+    };
   }, [activeId, refresh]);
 
   const start = async () => {
@@ -102,101 +403,199 @@ function HomeScreen({ onOpen }: { onOpen: (id: number) => void }) {
     }
   };
 
-  const stop = () =>
-    Alert.alert('Dag afsluiten?', 'De opname stopt en de dag wordt opgeslagen.', [
-      { text: 'Doorgaan met opnemen' },
-      {
-        text: 'Stoppen',
-        style: 'destructive',
-        onPress: async () => {
-          const id = activeId;
-          await stopTracking();
-          await refresh();
-          if (id != null) onOpen(id);
-        },
-      },
-    ]);
+  const stop = async () => {
+    const id = activeId;
+    await stopTracking();
+    await refresh();
+    if (id != null) onOpen(id);
+  };
 
+  const header = (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+      <T kind="heading" size={22} color={t.id === 'topokaart' ? t.c.accent : t.c.text} style={{ letterSpacing: t.upper ? -0.5 : 0.5 }}>
+        {t.id === 'gletsjer' ? 'SkiTracker' : 'SKITRACKER'}
+      </T>
+      <IconButton onPress={onSettings} label="Instellingen">
+        <GearIcon color={t.c.text} />
+      </IconButton>
+    </View>
+  );
+
+  if (activeId == null)
+    return (
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
+        <Contours />
+        {header}
+        <Card style={{ marginTop: 16, padding: 18 }}>
+          <T size={15} color={t.c.muted} style={{ marginBottom: 14, lineHeight: 21 }}>
+            Start bij de eerste lift. Je telefoon mag in je zak en het scherm mag uit.
+          </T>
+          <Btn title={busy ? 'Bezig…' : 'Start skidag'} onPress={start} disabled={busy} height={64} />
+        </Card>
+        <SectionTitle>Eerdere dagen</SectionTitle>
+        {sessions.length === 0 && <T color={t.c.muted}>Nog geen dagen opgeslagen.</T>}
+        {sessions.map((s) => (
+          <Pressable key={s.id} onPress={() => onOpen(s.id)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, marginBottom: 8 })}>
+            <Card>
+              <T kind="semibold" size={16} style={{ textTransform: 'capitalize' }}>
+                {dayLabel(s)}
+              </T>
+              <T size={13} color={t.c.muted}>
+                {clock(s.start)}
+                {s.end ? `–${clock(s.end)} · ${duration((s.end - s.start) / 1000)}` : ''}
+              </T>
+            </Card>
+          </Pressable>
+        ))}
+      </ScrollView>
+    );
+
+  // live view
+  const session = getSession(activeId);
   const last = live?.points[live.points.length - 1];
-  const lastSpeed = live && live.speed.length ? live.speed[live.speed.length - 1] : 0;
-  const stale = last ? Date.now() - last.t > 60000 : false;
+  const speed = live && live.speed.length && last && now - last.t < 30000 ? live.speed[live.speed.length - 1] : 0;
+  const stale = last ? now - last.t > 60000 : false;
+  const st = live?.stats;
+  const segs = live?.segments ?? [];
+  const lastSeg = segs[segs.length - 1];
+  const nPoints = live?.points.length ?? 0;
+  const current =
+    lastSeg && lastSeg.end >= nPoints - 10
+      ? `${lastSeg.kind === 'run' ? 'Afdaling' : 'Lift'} ${segs.filter((s) => s.kind === lastSeg.kind).length}`
+      : speed < 1.5
+        ? 'Pauze'
+        : 'Onderweg';
+  const elapsed = session ? (now - session.start) / 1000 : 0;
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
-      <Text style={styles.h1}>SkiTracker</Text>
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 32, flexGrow: 1, gap: 14 }}>
+      <Contours />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            backgroundColor: t.c.recSoftBg,
+            borderWidth: t.id === 'topokaart' ? 1.5 : 0,
+            borderColor: t.c.rec,
+            borderRadius: 999,
+            paddingVertical: 6,
+            paddingHorizontal: t.id === 'pistebord' ? 0 : 12,
+          }}
+        >
+          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: tracking ? t.c.rec : t.c.muted }} />
+          <T kind="semibold" size={14} color={t.c.recSoftText}>
+            {tracking ? `${t.upper ? 'REC' : 'Opname'} ${hms(elapsed)}` : 'Gepauzeerd'}
+          </T>
+        </View>
+        <T size={13} color={t.c.muted}>
+          {last?.acc != null ? `GPS ±${Math.round(last.acc)} m` : 'GPS zoeken…'}
+        </T>
+      </View>
 
-      {activeId != null ? (
-        <View style={[styles.card, styles.liveCard]}>
-          <Text style={styles.liveTitle}>{tracking ? '● Opname loopt' : '⚠︎ Opname gepauzeerd'}</Text>
-          {!tracking && (
-            <Text style={styles.warn}>
-              De locatieservice draait niet. Tik op Hervat. Gebeurt dit vaker, zet de batterijoptimalisatie uit
-              (zie onderaan).
-            </Text>
-          )}
-          {stale && tracking && (
-            <Text style={styles.warn}>Al meer dan een minuut geen GPS-punt. Onder een dak of in een gondel is dat normaal.</Text>
-          )}
-          <View style={styles.bigRow}>
-            <Big label="Nu" value={kmh(lastSpeed)} />
-            <Big label="Hoogte" value={last?.alt != null ? meters(last.alt) : '–'} />
+      {!tracking && (
+        <Card style={{ borderWidth: 2, borderColor: t.c.rec }}>
+          <T size={14} style={{ marginBottom: 10 }}>
+            De opname is gestopt door het systeem. Tik op Hervat. Gebeurt dit vaker, zet de batterijoptimalisatie uit (Instellingen).
+          </T>
+          <Btn title="Hervat" onPress={start} disabled={busy} />
+        </Card>
+      )}
+      {tracking && stale && (
+        <T size={13} color={t.c.muted}>
+          Al even geen GPS-punt. In een gondel of binnen is dat normaal.
+        </T>
+      )}
+
+      {t.id === 'pistebord' ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: lastSeg?.kind === 'lift' ? t.c.text : t.c.rec, borderRadius: t.radius, padding: 12 }}>
+          <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+            <T kind="display" size={18} color={lastSeg?.kind === 'lift' ? t.c.text : t.c.rec}>
+              {String(st?.runs ?? 0)}
+            </T>
           </View>
-          {live && <StatGrid a={live} />}
-          <View style={styles.row}>
-            {!tracking && <Button title="Hervat" onPress={start} disabled={busy} />}
-            <Button title="Bekijk dag" onPress={() => onOpen(activeId)} kind="secondary" />
-            <Button title="Stop" onPress={stop} kind="danger" />
+          <View>
+            <T kind="semibold" size={18} color="#FFFFFF">
+              {current.toUpperCase()}
+            </T>
+            <T size={13} color="#FFFFFF">{`${st?.runs ?? 0} afdalingen · ${st?.lifts ?? 0} liften`}</T>
           </View>
         </View>
       ) : (
-        <View style={styles.card}>
-          <Text style={styles.p}>Start de opname bij de eerste lift. Je telefoon mag in je zak, het scherm mag uit.</Text>
-          <Button title={busy ? 'Bezig…' : 'Start skidag'} onPress={start} disabled={busy} big />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <T size={15} color={t.c.muted}>
+            Nu:
+          </T>
+          <View style={{ backgroundColor: t.c.surface, borderRadius: 8, borderWidth: t.borderWidth, borderColor: t.c.border, paddingVertical: 4, paddingHorizontal: 10 }}>
+            <T kind="semibold" size={14}>
+              {current}
+            </T>
+          </View>
         </View>
       )}
 
-      <Text style={styles.h2}>Eerdere dagen</Text>
-      {sessions.length === 0 && <Text style={styles.muted}>Nog geen dagen opgeslagen.</Text>}
-      {sessions.map((s) => (
-        <Pressable key={s.id} style={styles.listItem} onPress={() => onOpen(s.id)}>
-          <Text style={styles.listTitle}>{dayLabel(s)}</Text>
-          <Text style={styles.muted}>
-            {clock(s.start)}
-            {s.end ? `–${clock(s.end)}` : ''} · {s.points} punten
-          </Text>
-        </Pressable>
-      ))}
+      <View
+        style={{
+          backgroundColor: t.c.hero,
+          borderRadius: t.radius,
+          paddingVertical: t.id === 'pistebord' ? 16 : 4,
+          paddingHorizontal: t.id === 'pistebord' ? 20 : 0,
+          alignItems: t.id === 'topokaart' ? 'center' : 'flex-start',
+        }}
+      >
+        {t.id !== 'gletsjer' && (
+          <T kind="semibold" size={13} color={t.c.heroMuted} style={{ letterSpacing: 1.5 }}>
+            SNELHEID
+          </T>
+        )}
+        <T kind="display" size={t.id === 'topokaart' ? 128 : 112} color={t.c.onHero} style={{ lineHeight: t.id === 'topokaart' ? 132 : 118, letterSpacing: t.id === 'gletsjer' ? -3 : -2 }}>
+          {kmhNum(speed)}
+        </T>
+        <T size={17} color={t.c.heroMuted}>
+          {t.id === 'gletsjer' ? 'km/u huidige snelheid' : 'km/u'}
+        </T>
+      </View>
 
-      {Platform.OS === 'android' && (
-        <View style={[styles.card, { marginTop: 24 }]}>
-          <Text style={styles.h3}>Belangrijk op OnePlus</Text>
-          <Text style={styles.p}>
-            OxygenOS stopt apps op de achtergrond om batterij te sparen. Zet voor SkiTracker in de app-instellingen:
-            {'\n'}• Batterij → Batterijgebruik: <Text style={styles.b}>Onbeperkt</Text> (of "Niet optimaliseren")
-            {'\n'}• Locatie: <Text style={styles.b}>Altijd toestaan</Text> en "Nauwkeurige locatie" aan
-            {'\n'}• Meldingen aan laten (de opnamemelding houdt de app in leven)
-            {'\n'}• Vergrendel de app eventueel in het recente-apps-overzicht
-          </Text>
-          <Button title="Open app-instellingen" onPress={() => Linking.openSettings()} kind="secondary" />
+      <StatGrid
+        columns={t.id === 'topokaart' ? 3 : 2}
+        items={[
+          [last?.alt != null ? int(last.alt) : '–', 'm', 'Hoogte'],
+          [kmhNum(st?.maxSpeed ?? 0), 'km/u', 'Topsnelheid'],
+          [int(st?.descent ?? 0), 'm', 'Hoogtemeters omlaag'],
+          [String(st?.runs ?? 0), undefined, 'Afdalingen'],
+          [nl1((st?.skiDistance ?? 0) / 1000), 'km', 'Afstand skiën'],
+          [hm(st?.runTime ?? 0), 'u', 'Op de piste'],
+        ]}
+      />
+
+      <View style={{ flexGrow: 1 }} />
+      <View style={{ flexDirection: t.id === 'pistebord' ? 'row' : 'column-reverse', gap: 10 }}>
+        <View style={t.id === 'pistebord' ? { flex: 1 } : undefined}>
+          <Btn title={t.id === 'pistebord' ? 'Dag bekijken' : 'Bekijk dag tot nu toe'} kind="secondary" onPress={() => onOpen(activeId)} height={t.id === 'pistebord' ? 68 : 52} />
         </View>
-      )}
+        <View style={{ flexDirection: 'row', flex: t.id === 'pistebord' ? 1 : undefined }}>
+          <HoldButton title={t.id === 'pistebord' ? 'Stop' : 'Stoppen'} hint="Houd vast om te stoppen" onHold={stop} />
+        </View>
+      </View>
     </ScrollView>
   );
 }
 
-// ---------------------------------------------------------------------------
+// --- Day -------------------------------------------------------------------------
 function DayScreen({ id, onBack }: { id: number; onBack: () => void }) {
+  const t = useTheme();
   const [session, setSession] = useState<Session | null>(() => getSession(id));
   const points = useMemo(() => getPoints(id), [id]);
   const a = useMemo(() => analyse(points), [points]);
   const [name, setName] = useState(session?.name ?? '');
   const [editing, setEditing] = useState(false);
-  const [showMap, setShowMap] = useState(true);
+  const [showLifts, setShowLifts] = useState(false);
 
   if (!session)
     return (
-      <View style={styles.page}>
-        <Button title="← Terug" onPress={onBack} kind="secondary" />
+      <View style={{ padding: 20 }}>
+        <Btn title="Terug" onPress={onBack} kind="secondary" />
       </View>
     );
 
@@ -219,200 +618,247 @@ function DayScreen({ id, onBack }: { id: number; onBack: () => void }) {
       },
     ]);
 
+  const s = a.stats;
+  const fastest = Math.max(0, ...a.segments.filter((x) => x.kind === 'run').map((x) => x.maxSpeed));
   let runNo = 0;
   let liftNo = 0;
+  const list = a.segments
+    .map((seg) => ({ seg, n: seg.kind === 'run' ? ++runNo : ++liftNo }))
+    .filter((x) => showLifts || x.seg.kind === 'run');
+
+  const tiles: [string, string][] = [
+    [int(s.descent), 'm omlaag'],
+    [kmhNum(s.maxSpeed), 'km/u top'],
+    [String(s.runs), 'afdalingen'],
+  ];
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
-      <Pressable onPress={onBack}>
-        <Text style={styles.back}>← Terug</Text>
-      </Pressable>
-      {editing ? (
-        <View style={styles.row}>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder="Naam, bv. Lech dag 3"
-            style={styles.input}
-            autoFocus
-            onSubmitEditing={saveName}
-          />
-          <Button title="OK" onPress={saveName} />
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+        <IconButton onPress={onBack} label="Terug">
+          <BackIcon color={t.c.text} />
+        </IconButton>
+        <View style={{ flex: 1 }}>
+          {editing ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput
+                value={name}
+                onChangeText={setName}
+                placeholder="Naam, bv. Lech dag 3"
+                placeholderTextColor={t.c.muted}
+                style={{ flex: 1, backgroundColor: t.c.surface, color: t.c.text, borderRadius: 10, paddingHorizontal: 10, fontFamily: t.f.body, fontSize: 16, borderWidth: 1, borderColor: t.c.divider }}
+                autoFocus
+                onSubmitEditing={saveName}
+              />
+              <Btn title="OK" onPress={saveName} height={44} />
+            </View>
+          ) : (
+            <Pressable onPress={() => setEditing(true)} accessibilityHint="Tik om de naam te wijzigen">
+              <T kind="heading" size={22} style={{ textTransform: t.upper ? 'uppercase' : 'capitalize' }} numberOfLines={1}>
+                {dayLabel(session)}
+              </T>
+            </Pressable>
+          )}
+          <T size={13} color={t.c.muted}>
+            {clock(session.start)}
+            {session.end ? `–${clock(session.end)}` : ' · loopt nog'} · {duration(s.totalTime)}
+          </T>
         </View>
-      ) : (
-        <Pressable onPress={() => setEditing(true)}>
-          <Text style={styles.h1}>{dayLabel(session)} ✎</Text>
-        </Pressable>
-      )}
-      <Text style={styles.muted}>
-        {clock(session.start)}
-        {session.end ? `–${clock(session.end)}` : ' (loopt nog)'} · {a.points.length} bruikbare GPS-punten
-      </Text>
-
-      <View style={styles.card}>
-        <StatGrid a={a} full />
       </View>
 
-      <View style={styles.rowBetween}>
-        <Text style={styles.h2}>Kaart</Text>
-        <Pressable onPress={() => setShowMap((v) => !v)}>
-          <Text style={styles.link}>{showMap ? 'verberg' : 'toon'}</Text>
-        </Pressable>
-      </View>
-      {showMap && <TrackMap analysis={a} />}
-      <Text style={styles.legend}>
-        <Text style={{ color: '#d32f2f' }}>━ afdaling</Text>
-        {'   '}
-        <Text style={{ color: '#1565c0' }}>┅ lift</Text>
-        {'   '}
-        <Text style={{ color: '#9e9e9e' }}>━ overig</Text>
-      </Text>
-
-      <Text style={styles.h2}>Hoogteprofiel</Text>
-      <View style={styles.card}>
-        <AltitudeProfile analysis={a} />
-      </View>
-
-      <Text style={styles.h2}>Afdalingen en liften</Text>
-      {a.segments.length === 0 && <Text style={styles.muted}>Nog geen afdalingen of liften herkend.</Text>}
-      {a.segments.map((s) => {
-        const isRun = s.kind === 'run';
-        const n = isRun ? ++runNo : ++liftNo;
-        return (
-          <View key={`${s.kind}${s.start}`} style={[styles.segment, isRun ? styles.segRun : styles.segLift]}>
-            <Text style={styles.segTitle}>
-              {isRun ? `Afdaling ${n}` : `Lift ${n}`} · {clock(s.startTime)}
-            </Text>
-            <Text style={styles.segText}>
-              {isRun
-                ? `${meters(s.vertical)} omlaag · ${km(s.distance)} · ${duration(s.duration)}\nmax ${kmh(s.maxSpeed)} · gem ${kmh(s.avgSpeed)} · helling gem ${s.avgSlope.toFixed(0)}°`
-                : `${meters(s.vertical)} omhoog · ${duration(s.duration)} · ${Math.round(s.bottomAlt)} → ${Math.round(s.topAlt)} m`}
-            </Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {tiles.map(([v, c], i) => (
+          <View
+            key={c}
+            style={{
+              flex: 1,
+              backgroundColor: t.id === 'pistebord' ? t.c.text : t.c.surface,
+              borderRadius: t.radius - 2,
+              borderWidth: t.borderWidth === 1 ? 1 : 0,
+              borderColor: t.c.border,
+              padding: 12,
+            }}
+          >
+            <T kind="display" size={24} color={t.id === 'pistebord' ? '#FFFFFF' : i === 0 ? t.c.accent : t.c.text}>
+              {v}
+            </T>
+            <T size={12} color={t.id === 'pistebord' ? '#D9D9D9' : t.c.muted}>
+              {label(t, c)}
+            </T>
           </View>
-        );
-      })}
+        ))}
+      </View>
 
-      <View style={[styles.row, { marginTop: 24 }]}>
-        <Button
+      <SectionTitle>Kaart</SectionTitle>
+      <TrackMap analysis={a} height={260} />
+
+      <SectionTitle>Hoogteprofiel</SectionTitle>
+      <Card style={{ paddingHorizontal: 8 }}>
+        <AltitudeProfile analysis={a} />
+      </Card>
+
+      <SectionTitle>Statistieken</SectionTitle>
+      <StatGrid
+        items={[
+          [nl1(s.skiDistance / 1000), 'km', 'Afstand skiën'],
+          [kmhNum(s.avgRunSpeed), 'km/u', 'Gem. snelheid'],
+          [duration(s.runTime), undefined, 'Tijd op de piste'],
+          [duration(s.liftTime), undefined, 'Tijd in de lift'],
+          [String(s.lifts), undefined, 'Liften'],
+          [int(s.biggestDrop), 'm', 'Grootste drop'],
+          [km(s.longestRun), undefined, 'Langste afdaling'],
+          [nl1(s.totalDistance / 1000), 'km', 'Totale afstand'],
+          [s.maxAlt != null ? int(s.maxAlt) : '–', 'm', 'Hoogste punt'],
+          [s.minAlt != null ? int(s.minAlt) : '–', 'm', 'Laagste punt'],
+        ]}
+      />
+
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <SectionTitle>{showLifts ? 'Afdalingen en liften' : 'Afdalingen'}</SectionTitle>
+        <Pressable onPress={() => setShowLifts((v) => !v)} hitSlop={12}>
+          <T kind="semibold" size={14} color={t.c.accent}>
+            {showLifts ? 'Verberg liften' : 'Toon liften'}
+          </T>
+        </Pressable>
+      </View>
+      {list.length === 0 && <T color={t.c.muted}>Nog geen afdalingen herkend.</T>}
+      <View style={t.id === 'pistebord' ? { borderTopWidth: 3, borderColor: t.c.text } : { gap: 8 }}>
+        {list.map(({ seg, n }) => {
+          const isRun = seg.kind === 'run';
+          const row = (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View
+                style={{
+                  width: t.id === 'pistebord' ? 34 : 10,
+                  height: t.id === 'pistebord' ? 34 : 32,
+                  borderRadius: t.id === 'pistebord' ? 17 : 4,
+                  backgroundColor: isRun ? t.c.run : t.c.lift,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {t.id === 'pistebord' && (
+                  <T kind="display" size={14} color="#FFFFFF">
+                    {String(n)}
+                  </T>
+                )}
+              </View>
+              <View style={{ flex: 1 }}>
+                <T kind="semibold" size={15}>
+                  {`${isRun ? 'Afdaling' : 'Lift'} ${n} · ${clock(seg.startTime)}`}
+                </T>
+                <T size={12} color={t.c.muted}>
+                  {isRun
+                    ? `${int(seg.vertical)} m · ${km(seg.distance)} · ${duration(seg.duration)} · ${seg.avgSlope.toFixed(0)}°`
+                    : `${int(seg.vertical)} m omhoog · ${duration(seg.duration)} · ${int(seg.bottomAlt)}→${int(seg.topAlt)} m`}
+                </T>
+              </View>
+              {isRun && (
+                <T kind="display" size={18} color={seg.maxSpeed === fastest ? t.c.accent : t.c.text}>
+                  {kmhNum(seg.maxSpeed)}
+                </T>
+              )}
+            </View>
+          );
+          return t.id === 'pistebord' ? (
+            <View key={`${seg.kind}${seg.start}`} style={{ paddingVertical: 10, borderBottomWidth: 1, borderColor: t.c.divider }}>
+              {row}
+            </View>
+          ) : (
+            <Card key={`${seg.kind}${seg.start}`} style={{ paddingVertical: 10 }}>
+              {row}
+            </Card>
+          );
+        })}
+      </View>
+
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 24 }}>
+        <Btn
           title="Exporteer GPX"
           kind="secondary"
+          flex
           onPress={() => shareGpx(dayLabel(session), points).catch((e) => Alert.alert('Export mislukt', String(e)))}
         />
-        {session.end != null && <Button title="Verwijder" kind="danger" onPress={remove} />}
+        {session.end != null && <Btn title="Verwijder" kind="danger" onPress={remove} flex />}
       </View>
     </ScrollView>
   );
 }
 
-// ---------------------------------------------------------------------------
-function StatGrid({ a, full = false }: { a: Analysis; full?: boolean }) {
-  const s = a.stats;
-  const items: [string, string][] = [
-    ['Topsnelheid', kmh(s.maxSpeed)],
-    ['Hoogtemeters ↓', meters(s.descent)],
-    ['Afdalingen', String(s.runs)],
-    ['Afstand skiën', km(s.skiDistance)],
-    ['Tijd op de piste', duration(s.runTime)],
-    ['Tijd in de lift', duration(s.liftTime)],
-  ];
-  if (full)
-    items.push(
-      ['Gem. snelheid', kmh(s.avgRunSpeed)],
-      ['Liften', String(s.lifts)],
-      ['Langste afdaling', km(s.longestRun)],
-      ['Grootste drop', meters(s.biggestDrop)],
-      ['Hoogste punt', s.maxAlt != null ? meters(s.maxAlt) : '–'],
-      ['Laagste punt', s.minAlt != null ? meters(s.minAlt) : '–'],
-      ['Totale afstand', km(s.totalDistance)],
-      ['Totale duur', duration(s.totalTime)],
-    );
-  return (
-    <View style={styles.grid}>
-      {items.map(([label, value]) => (
-        <View key={label} style={styles.cell}>
-          <Text style={styles.cellValue}>{value}</Text>
-          <Text style={styles.cellLabel}>{label}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function Big({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.big}>
-      <Text style={styles.bigValue}>{value}</Text>
-      <Text style={styles.cellLabel}>{label}</Text>
-    </View>
-  );
-}
-
-function Button({
-  title,
-  onPress,
-  kind = 'primary',
-  disabled,
-  big,
-}: {
-  title: string;
-  onPress: () => void;
-  kind?: 'primary' | 'secondary' | 'danger';
-  disabled?: boolean;
-  big?: boolean;
-}) {
+// --- Settings -------------------------------------------------------------------
+function ThemePreview({ theme, selected, onPress }: { theme: Theme; selected: boolean; onPress: () => void }) {
+  const t = useTheme();
   return (
     <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
       onPress={onPress}
-      disabled={disabled}
-      style={({ pressed }) => [
-        styles.btn,
-        kind === 'secondary' && styles.btnSecondary,
-        kind === 'danger' && styles.btnDanger,
-        big && styles.btnBig,
-        (pressed || disabled) && { opacity: 0.6 },
-      ]}
+      style={{
+        borderRadius: 16,
+        borderWidth: selected ? 3 : 1,
+        borderColor: selected ? t.c.accent : t.c.divider,
+        backgroundColor: theme.c.bg,
+        padding: 14,
+        marginBottom: 10,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 14,
+      }}
     >
-      <Text style={[styles.btnText, kind === 'secondary' && { color: '#1565c0' }, big && { fontSize: 20 }]}>{title}</Text>
+      <View style={{ width: 92, height: 72, borderRadius: theme.radius, backgroundColor: theme.c.hero === 'transparent' ? theme.c.surface : theme.c.hero, borderWidth: theme.borderWidth, borderColor: theme.c.border, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ fontFamily: theme.f.display, fontSize: 36, color: theme.c.onHero }}>54,2</Text>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontFamily: theme.f.heading, fontSize: 20, color: theme.c.text }}>{theme.upper ? theme.name.toUpperCase() : theme.name}</Text>
+        <Text style={{ fontFamily: theme.f.body, fontSize: 13, color: theme.c.muted, marginTop: 2 }}>{theme.tagline}</Text>
+        <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+          {[theme.c.accent, theme.c.rec, theme.c.pisteBlue, theme.c.pisteRed, theme.c.pisteBlack].map((c, i) => (
+            <View key={i} style={{ width: 16, height: 16, borderRadius: 4, backgroundColor: c, borderWidth: 1, borderColor: theme.c.divider }} />
+          ))}
+        </View>
+      </View>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#eef2f6', paddingTop: RNStatusBar.currentHeight ?? 24 },
-  page: { padding: 16, paddingBottom: 48 },
-  h1: { fontSize: 26, fontWeight: '700', color: '#102a43', marginBottom: 8, textTransform: 'capitalize' },
-  h2: { fontSize: 18, fontWeight: '700', color: '#102a43', marginTop: 20, marginBottom: 8 },
-  h3: { fontSize: 16, fontWeight: '700', color: '#102a43', marginBottom: 6 },
-  p: { fontSize: 15, color: '#334e68', marginBottom: 12, lineHeight: 21 },
-  b: { fontWeight: '700' },
-  muted: { color: '#627d98', fontSize: 13 },
-  warn: { color: '#b45309', marginBottom: 8 },
-  link: { color: '#1565c0', fontSize: 15 },
-  back: { color: '#1565c0', fontSize: 16, marginBottom: 8 },
-  card: { backgroundColor: '#fff', borderRadius: 14, padding: 14, marginTop: 8 },
-  liveCard: { borderWidth: 2, borderColor: '#d32f2f' },
-  liveTitle: { color: '#d32f2f', fontWeight: '700', fontSize: 16, marginBottom: 8 },
-  row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  bigRow: { flexDirection: 'row', marginBottom: 8 },
-  big: { flex: 1 },
-  bigValue: { fontSize: 32, fontWeight: '800', color: '#102a43' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: '50%', paddingVertical: 8 },
-  cellValue: { fontSize: 20, fontWeight: '700', color: '#102a43' },
-  cellLabel: { fontSize: 12, color: '#627d98' },
-  listItem: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 8 },
-  listTitle: { fontSize: 16, fontWeight: '600', color: '#102a43', textTransform: 'capitalize' },
-  segment: { backgroundColor: '#fff', borderRadius: 10, padding: 12, marginBottom: 6, borderLeftWidth: 5 },
-  segRun: { borderLeftColor: '#d32f2f' },
-  segLift: { borderLeftColor: '#1565c0' },
-  segTitle: { fontWeight: '700', color: '#102a43', marginBottom: 2 },
-  segText: { color: '#334e68', lineHeight: 20 },
-  legend: { fontSize: 12, marginTop: 6 },
-  input: { flex: 1, backgroundColor: '#fff', borderRadius: 10, padding: 10, fontSize: 16 },
-  btn: { backgroundColor: '#1565c0', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 10 },
-  btnSecondary: { backgroundColor: '#e3edf9' },
-  btnDanger: { backgroundColor: '#d32f2f' },
-  btnBig: { paddingVertical: 18, alignItems: 'center' },
-  btnText: { color: '#fff', fontWeight: '700', fontSize: 15, textAlign: 'center' },
-});
+function SettingsScreen({ onBack, current, onChoose }: { onBack: () => void; current: ThemeId; onChoose: (id: ThemeId) => void }) {
+  const t = useTheme();
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <IconButton onPress={onBack} label="Terug">
+          <BackIcon color={t.c.text} />
+        </IconButton>
+        <T kind="heading" size={24}>
+          {label(t, 'Instellingen')}
+        </T>
+      </View>
+
+      <SectionTitle>Stijl</SectionTitle>
+      {(Object.keys(THEMES) as ThemeId[]).map((id) => (
+        <ThemePreview key={id} theme={THEMES[id]} selected={id === current} onPress={() => onChoose(id)} />
+      ))}
+
+      <SectionTitle>Betrouwbaar opnemen op OnePlus</SectionTitle>
+      <Card>
+        <T size={14} style={{ lineHeight: 21 }}>
+          OxygenOS stopt apps op de achtergrond om batterij te sparen. Zet in de app-instellingen van SkiTracker:
+          {'\n'}• Batterij → Batterijgebruik: <T kind="semibold" size={14}>Onbeperkt</T>
+          {'\n'}• Locatie: <T kind="semibold" size={14}>Altijd toestaan</T>, nauwkeurige locatie aan
+          {'\n'}• Meldingen aan (de opnamemelding houdt de app in leven)
+          {'\n'}• Vergrendel de app eventueel in het recente-apps-overzicht
+        </T>
+        <View style={{ marginTop: 12 }}>
+          <Btn title="Open app-instellingen" kind="secondary" onPress={() => Linking.openSettings()} />
+        </View>
+      </Card>
+
+      <SectionTitle>Over</SectionTitle>
+      <T size={13} color={t.c.muted} style={{ lineHeight: 19 }}>
+        © 2026 Patrick-Ster. Alle rechten voorbehouden.{'\n'}Kaartdata © OpenStreetMap-bijdragers (ODbL), kaart ©
+        OpenTopoMap (CC-BY-SA), pistes © OpenSnowMap.org. Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open
+        Font License).
+      </T>
+    </ScrollView>
+  );
+}
