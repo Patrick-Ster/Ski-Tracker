@@ -62,6 +62,10 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
 - **App-icoon:** het pistebordje uit richting B (rood, wit rond vlak, zwarte berg), gemaakt met Playwright in `assets/`. Een icoon per thema laten wisselen kan op Android alleen met extra native code; dat is niet gedaan.
 - **Gecontroleerd:** de typecheck slaagt en de Android-bundel compileert. **Niet** visueel gecontroleerd op een apparaat.
 
+## Update: eerste bruikbare build
+- Het secret `KEYSTORE_PASSPHRASE` is ingesteld. **Build 4 is geslaagd:** `SkiTracker-4.apk` (25 MB, arm64). Gecontroleerd dat de ondertekening klopt met de nieuwe sleutel (SHA-256 begint met `6D:4B:B5:5C`).
+- Build 1 is nog ondertekend met de oude, openbare sleutel en mag **niet** geïnstalleerd worden. De gebruiker kan die release verwijderen.
+
 ## What failed + why
 - **`npx expo install` kon geen versie-informatie ophalen**, omdat de netwerkregels van deze sessie `api.expo.dev` blokkeren. Opgelost met `EXPO_OFFLINE=1`: dan gebruikt Expo de versielijst die het al meeneemt.
 - **Lokaal een APK bouwen lukt niet**, omdat `dl.google.com` (de Android SDK) geblokkeerd is. Opgelost door het bouwen via GitHub Actions te laten lopen.
