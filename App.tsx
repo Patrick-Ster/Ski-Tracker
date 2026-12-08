@@ -47,7 +47,7 @@ import { exportBackup, importTrackFile, lastBackupTime, restoreBackup } from './
 import { setupNotifications, SettingKey, settingOn } from './src/notify';
 import { areaFor, backfillPistes, cachedArea, pisteHistory, PisteRun, PISTE_VERSION, saveMatches, topPistes } from './src/osm';
 import { Difficulty, matchDay, OsmArea, pisteLabel, PisteShare, skiBbox } from './src/pistes';
-import { allSummaries, invalidateSummary, newRecordsFor, records, RecordItem, seasonOf, seasonTotals } from './src/season';
+import { allSummaries, getSummary, invalidateSummary, newRecordsFor, records, RecordItem, seasonOf, seasonTotals } from './src/season';
 import TrackMap from './src/components/TrackMap';
 import AltitudeProfile from './src/components/AltitudeProfile';
 import SpeedProfile from './src/components/SpeedProfile';
@@ -427,6 +427,8 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
   const [tracking, setTracking] = useState(false);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [shownId, setShownId] = useState<number | null>(null); // session on the dashboard
+  const [picked, setPicked] = useState<number | null>(null); // day chosen in the strip (null = today / latest)
+  const pickedRef = useRef<number | null>(null);
   const [data, setData] = useState<Analysis | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [busy, setBusy] = useState(false);
@@ -435,12 +437,13 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
   const refresh = useCallback(async () => {
     const id = getActiveSessionId();
     const all = listSessions();
-    // Dashboard: the running session, else today's latest, else the most recent day.
-    const shown = id ?? all[0]?.id ?? null;
+    // Dashboard: the day picked in the strip, else the running session, else the most recent day.
+    const pick = pickedRef.current != null && all.some((x) => x.id === pickedRef.current) ? pickedRef.current : null;
+    const shown = pick ?? id ?? all[0]?.id ?? null;
     setActiveId(id);
     setShownId(shown);
     setTracking(await isTracking());
-    setSessions(all.filter((s) => s.id !== shown));
+    setSessions(all);
     setData(shown != null ? analyse(getPoints(shown)) : null);
     setNow(Date.now());
   }, []);
@@ -451,15 +454,21 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
     return () => sub.remove();
   }, [refresh]);
 
+  const pick = (id: number | null) => {
+    pickedRef.current = id;
+    setPicked(id);
+    refresh();
+  };
+
   useEffect(() => {
-    if (activeId == null) return;
+    if (activeId == null || shownId !== activeId) return;
     const dataTimer = setInterval(refresh, 5000);
     const clockTimer = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       clearInterval(dataTimer);
       clearInterval(clockTimer);
     };
-  }, [activeId, refresh]);
+  }, [activeId, shownId, refresh]);
 
   const start = async () => {
     setBusy(true);
@@ -473,6 +482,8 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
         return;
       }
       await startTracking();
+      pickedRef.current = null;
+      setPicked(null);
       await refresh();
     } catch (e) {
       Alert.alert('Starten mislukt', String(e));
@@ -495,7 +506,8 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
       );
   };
 
-  const live = activeId != null;
+  const recording = activeId != null;
+  const live = recording && shownId === activeId; // the dashboard shows the running day
   const shown = shownId != null ? getSession(shownId) : null;
   const st = data?.stats;
   const last = data?.points[data.points.length - 1];
@@ -516,10 +528,13 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
   const title = live
     ? 'Vandaag'
     : shown
-      ? isToday(shown.start)
-        ? 'Vandaag'
-        : `Laatste dag · ${new Date(shown.start).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' })}`
+      ? shown.name ||
+        (isToday(shown.start) ? 'Vandaag' : new Date(shown.start).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }))
       : 'Nog geen skidag';
+  const unsavedBackup = useMemo(() => {
+    const lb = lastBackupTime();
+    return sessions.filter((x) => x.end != null && (lb == null || x.end > lb)).length;
+  }, [sessions]);
   const dash = (n: number | null | undefined, f: (x: number) => string) => (n == null || !data ? '–' : f(n));
 
   return (
@@ -530,10 +545,16 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
         <T kind="heading" size={22} color={t.id === 'topokaart' ? t.c.accent : t.c.text} style={{ letterSpacing: t.upper ? -0.5 : 0.5 }}>
           {t.id === 'gletsjer' ? 'SkiTracker' : 'SKITRACKER'}
         </T>
-        <IconButton onPress={onSettings} label="Instellingen">
+        <IconButton onPress={onSettings} label={unsavedBackup >= 2 ? 'Instellingen, back-up aanbevolen' : 'Instellingen'}>
           <GearIcon color={t.c.text} />
+          {unsavedBackup >= 2 && (
+            <View style={{ position: 'absolute', top: 8, right: 8, width: 10, height: 10, borderRadius: 5, backgroundColor: t.c.rec, borderWidth: 2, borderColor: t.c.bg }} />
+          )}
         </IconButton>
       </View>
+
+      {/* day strip: today and earlier days, then season & records */}
+      <DayStrip sessions={sessions} shownId={shownId} activeId={activeId} onPick={(id) => pick(id)} onSeason={onSeason} />
 
       {/* status + start */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, gap: 10 }}>
@@ -552,7 +573,7 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
             </T>
           </View>
         </View>
-        {!live && (
+        {!recording && (
           <Pressable
             accessibilityRole="button"
             onPress={start}
@@ -701,32 +722,13 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
 
       {/* actions */}
       <View style={{ marginTop: 20, gap: 10 }}>
-        {live ? (
+        {shownId != null && <Btn title="Kaart, afdalingen en details" kind="secondary" onPress={() => onOpen(shownId)} />}
+        {live && (
           <View style={{ flexDirection: 'row' }}>
             <HoldButton title="Stoppen" hint="Houd vast om de dag af te sluiten" onHold={stop} />
           </View>
-        ) : (
-          <Btn title={busy ? 'Bezig…' : 'Start skidag'} onPress={start} disabled={busy} height={60} />
         )}
-        {shownId != null && <Btn title="Kaart, afdalingen en details" kind="secondary" onPress={() => onOpen(shownId)} />}
-        <Btn title="Seizoen en records" kind="secondary" onPress={onSeason} />
-        {!live && <BackupNudge />}
       </View>
-
-      {sessions.length > 0 && <SectionTitle>Eerdere dagen</SectionTitle>}
-      {sessions.map((s) => (
-        <Pressable key={s.id} onPress={() => onOpen(s.id)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, marginBottom: 8 })}>
-          <Card>
-            <T kind="semibold" size={16} style={{ textTransform: 'capitalize' }}>
-              {dayLabel(s)}
-            </T>
-            <T size={13} color={t.c.muted}>
-              {clock(s.start)}
-              {s.end ? `–${clock(s.end)} · ${duration((s.end - s.start) / 1000)}` : ''}
-            </T>
-          </Card>
-        </Pressable>
-      ))}
     </ScrollView>
   );
 }
@@ -1618,31 +1620,80 @@ function SeasonScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (id: num
   );
 }
 
-/** Small reminder on the home screen when there are days without a back-up. */
-function BackupNudge() {
+/** Horizontal strip on the home screen: today/earlier days (swipe), then season & records. */
+function DayStrip({
+  sessions,
+  shownId,
+  activeId,
+  onPick,
+  onSeason,
+}: {
+  sessions: Session[];
+  shownId: number | null;
+  activeId: number | null;
+  onPick: (id: number) => void;
+  onSeason: () => void;
+}) {
   const t = useTheme();
-  const [hidden, setHidden] = useState(false);
-  const last = lastBackupTime();
-  const unsaved = listSessions().filter((s) => s.end != null && (last == null || s.end > last)).length;
-  if (hidden || unsaved < 2) return null;
+  const subs = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const x of sessions) {
+      if (x.end == null) continue; // the running day changes all the time
+      try {
+        const st = getSummary(x).stats;
+        m.set(x.id, `${int(st.descent)} m · ${st.runs}×`);
+      } catch {
+        // leave empty
+      }
+    }
+    return m;
+  }, [sessions]);
+  if (sessions.length === 0) return null;
+  const chip = (on: boolean) => ({
+    minHeight: 52,
+    minWidth: 92,
+    justifyContent: 'center' as const,
+    paddingHorizontal: 14,
+    borderRadius: t.upper ? 10 : 14,
+    backgroundColor: on ? t.c.primary : t.c.surface,
+    borderWidth: on ? 0 : Math.max(1, t.borderWidth),
+    borderColor: on ? t.c.primary : t.borderWidth ? t.c.border : t.c.divider,
+  });
+  const yesterday = new Date(Date.now() - 86400000).toDateString();
+  const name = (x: Session) =>
+    isToday(x.start)
+      ? 'Vandaag'
+      : new Date(x.start).toDateString() === yesterday
+        ? 'Gisteren'
+        : new Date(x.start).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
   return (
-    <Card style={{ borderWidth: 1, borderColor: t.c.accent }}>
-      <T size={14} style={{ marginBottom: 10 }}>
-        {`${unsaved} skidagen staan alleen op deze telefoon. Maak een back-up naar Google Drive of je mail.`}
-      </T>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Btn
-          title="Back-up maken"
-          flex
-          onPress={() =>
-            exportBackup()
-              .then(() => setHidden(true))
-              .catch((e) => Alert.alert('Back-up mislukt', String(e)))
-          }
-        />
-        <Btn title="Later" kind="secondary" onPress={() => setHidden(true)} />
-      </View>
-    </Card>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12, marginHorizontal: -20 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
+      {sessions.map((x) => {
+        const on = x.id === shownId;
+        const running = x.id === activeId;
+        return (
+          <Pressable key={x.id} onPress={() => onPick(x.id)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={({ pressed }) => [chip(on), { opacity: pressed ? 0.7 : 1 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {running && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.c.rec }} />}
+              <T kind="semibold" size={14} color={on ? t.c.onPrimary : t.c.text} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
+                {name(x)}
+              </T>
+            </View>
+            <T size={11} color={on ? t.c.onPrimary : t.c.muted} numberOfLines={1}>
+              {running ? 'loopt nu' : subs.get(x.id) ?? (x.name || clock(x.start))}
+            </T>
+          </Pressable>
+        );
+      })}
+      <Pressable onPress={onSeason} accessibilityRole="button" style={({ pressed }) => [chip(false), { borderColor: t.c.accent, opacity: pressed ? 0.7 : 1 }]}>
+        <T kind="semibold" size={14} color={t.c.accent} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
+          Seizoen
+        </T>
+        <T size={11} color={t.c.muted}>
+          totalen en records
+        </T>
+      </Pressable>
+    </ScrollView>
   );
 }
 
@@ -1781,6 +1832,7 @@ function RecordingSection() {
 function BackupSection() {
   const t = useTheme();
   const [last, setLast] = useState(lastBackupTime());
+  const unsaved = listSessions().filter((x) => x.end != null && (last == null || x.end > last)).length;
   const [busy, setBusy] = useState(false);
   return (
     <Card>
@@ -1791,6 +1843,11 @@ function BackupSection() {
       <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
         {last ? `Laatste back-up: ${shortDate(last)} ${clock(last)}` : 'Nog nooit een back-up gemaakt'}
       </T>
+      {unsaved > 0 && (
+        <T kind="semibold" size={13} color={t.c.rec} style={{ marginTop: 4 }}>
+          {`${unsaved} ${unsaved === 1 ? 'skidag staat' : 'skidagen staan'} alleen op deze telefoon.`}
+        </T>
+      )}
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
         <Btn
           title="Back-up maken"

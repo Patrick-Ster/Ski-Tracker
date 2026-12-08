@@ -206,6 +206,16 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Tests:** `scripts/round4-test.ts` (draait ook in CI) gebruikt nep-Open-Meteo-data in het gedocumenteerde formaat, omdat Open-Meteo vanuit deze omgeving geblokkeerd is. Ook getest: tsc, alle 5 testscripts en `expo export` (924 modules).
 - **Niet getest:** de deelafbeelding en het weer op een echte telefoon. react-native-view-shot is een native module; de CI-build laat zien of hij compileert.
 
+## Update: startscherm opnieuw ingedeeld (feedback build 12)
+- **Dagenstrip bovenaan:**
+  - Een horizontale strip onder de titel (`DayStrip` in `App.tsx`) toont de dag die nu loopt met een rode stip en "loopt nu", en daarna eerdere dagen als "Gisteren", "wo 3 dec" enzovoort, elk met hoogtemeters en het aantal afdalingen uit de samenvatting.
+  - Tik op een dag om het dashboard naar die dag te wisselen. Het laatste kaartje, "Seizoen", opent totalen en records.
+- **Verwijderd van het startscherm:** de grote knop "Start skidag" (de Start-knop rechtsboven blijft), de knop "Seizoen en records", de lijst "Eerdere dagen" en de back-upmelding.
+- **Back-upherinnering:** staat nu in Instellingen → Back-up ("N skidagen staan alleen op deze telefoon"). Op het tandwiel verschijnt een rode stip zolang 2 of meer dagen geen back-up hebben.
+- **Bekijken tijdens een opname:** kijk je tijdens het opnemen naar een eerdere dag, dan stopt het automatisch verversen. De knop Stoppen staat alleen bij de dag die loopt.
+- **Barometer:** de gebruiker meldt dat de OnePlus 12 er geen heeft. De hoogte komt dus uit GPS, gecorrigeerd naar zeeniveau; de barometercode blijft inactief.
+- Getest: tsc, `expo export`, simulate. Visueel nog niet gecontroleerd op een telefoon.
+
 ## What failed + why
 - **`npx expo install` kon geen versie-informatie ophalen**, omdat de netwerkregels van deze sessie `api.expo.dev` blokkeren. Opgelost met `EXPO_OFFLINE=1`: dan gebruikt Expo de versielijst die het al meeneemt.
 - **Lokaal een APK bouwen lukt niet**, omdat `dl.google.com` (de Android SDK) geblokkeerd is. Opgelost door het bouwen via GitHub Actions te laten lopen.
