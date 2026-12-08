@@ -1425,7 +1425,7 @@ function DayScreen({
             </View>
           ) : (
             <Pressable onPress={() => setEditing(true)} accessibilityHint="Tik om de naam te wijzigen">
-              <T kind="heading" size={22} style={{ textTransform: t.upper ? 'uppercase' : 'capitalize' }} numberOfLines={1}>
+              <T kind="heading" size={22} style={{ textTransform: t.upper ? 'uppercase' : 'capitalize' }} numberOfLines={1} adjustsFontSizeToFit>
                 {dayLabel(session)}
               </T>
             </Pressable>

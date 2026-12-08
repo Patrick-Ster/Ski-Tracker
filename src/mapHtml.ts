@@ -92,11 +92,14 @@ var store={get:function(k,v){try{return localStorage.getItem(k)||v}catch(e){retu
 if(window.L){document.getElementById('off').remove();
 var m=L.map('m',{zoomControl:false,preferCanvas:true,attributionControl:true});
 m.attributionControl.setPrefix(false);
+// Esri grey canvas (no API key; CARTO basemaps now require one): base + labels, native tiles up to z16.
+function canvas(k){var u='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_'+k+'_Gray_';var o={maxZoom:19,maxNativeZoom:16,attribution:'© Esri, HERE, Garmin, © OpenStreetMap-bijdragers'};
+ return L.layerGroup([L.tileLayer(u+'Base/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:0},o)),L.tileLayer(u+'Reference/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:1},o))])}
 var bases={
  'Topo':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,subdomains:'abc',attribution:'© OpenStreetMap-bijdragers, © OpenTopoMap (CC-BY-SA)'}),
  'Satelliet':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Beelden © Esri, Maxar, Earthstar Geographics'}),
- 'Licht':L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap-bijdragers © CARTO'}),
- 'Donker':L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap-bijdragers © CARTO'})
+ 'Licht':canvas('Light'),
+ 'Donker':canvas('Dark')
 };
 // Pistes: own vector layer from cached OpenStreetMap data (works offline), else OpenSnowMap tiles.
 var pistes;
@@ -109,7 +112,7 @@ if(d.vec&&(d.vec.pistes.length||d.vec.lifts.length)){
  d.vec.lifts.forEach(function(l){l.l.forEach(function(g){L.polyline(g,{color:d.liftLine,weight:2,opacity:.8,dashArray:'2 5'}).bindPopup(l.n).addTo(pistes)})});
  m.attributionControl.addAttribution('Pistes © OpenStreetMap-bijdragers (ODbL)');
 }else{
- pistes=L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenSnowMap.org'});
+ pistes=L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{maxZoom:18,zIndex:10,attribution:'© OpenSnowMap.org'});
 }
 var base=store.get('base',d.defaultBase); if(!bases[base]) base=d.defaultBase;
 var showPistes=store.get('pistes','1')==='1';
@@ -150,7 +153,7 @@ function legend(){
 function buttons(){
  var b=document.getElementById('bases'); b.innerHTML='';
  Object.keys(bases).forEach(function(k){var e=document.createElement('button');e.textContent=k;if(k===base)e.className='on';
-  e.onclick=function(){m.removeLayer(bases[base]);base=k;bases[base].addTo(m);bases[base].bringToBack();store.set('base',k);buttons()};b.appendChild(e)});
+  e.onclick=function(){m.removeLayer(bases[base]);base=k;bases[base].addTo(m);if(bases[base].bringToBack)bases[base].bringToBack();store.set('base',k);buttons()};b.appendChild(e)});
  var p=document.createElement('button');p.textContent='Pistes';if(showPistes)p.className='on';
  p.onclick=function(){showPistes=!showPistes;if(showPistes){pistes.addTo(m);draw();}else m.removeLayer(pistes);store.set('pistes',showPistes?'1':'0');buttons()};b.appendChild(p);
  var md=document.getElementById('modes'); md.innerHTML='';

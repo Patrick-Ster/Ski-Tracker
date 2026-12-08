@@ -4,7 +4,7 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Barometer } from 'expo-sensors';
-import { addPoints, endSession, getActiveSessionId, getPointsSince, getSetting, setSetting, startSession } from './db';
+import { addPoints, endSession, getActiveSessionId, getPointsSince, getSession, getSetting, setSetting, startSession } from './db';
 import type { Point } from './analysis';
 import { onNewPoints, requestNotificationPermission, settingOn, show } from './notify';
 import { decideMode, GPS_INTERVAL, GpsMode } from './gpsMode';
@@ -109,15 +109,18 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, 
     spd: l.coords.speed,
     prs: pressure,
   }));
-  if (pts.length === 0) return;
+  // Android can hand over a cached fix from before Start (minutes old); keep only points from this session.
+  const since = getSession(sessionId)?.start ?? 0;
+  const fresh = pts.filter((p) => p.t >= since - 5000 && p.t <= Date.now() + 60000);
+  if (fresh.length === 0) return;
   try {
-    addPoints(sessionId, pts);
-    await onNewPoints(sessionId, pts);
+    addPoints(sessionId, fresh);
+    await onNewPoints(sessionId, fresh);
   } catch {
     // never let a storage or notification error kill the location service
   }
   try {
-    await adaptRate(sessionId, pts);
+    await adaptRate(sessionId, fresh);
   } catch {
     // keep recording at the current rate
   }

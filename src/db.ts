@@ -111,7 +111,9 @@ export function getSession(id: number): Session | null {
 
 export function getPoints(sessionId: number): Point[] {
   return getDb().getAllSync<Point>(
-    'SELECT t, lat, lon, alt, acc, spd, prs FROM points WHERE session_id = ? ORDER BY t',
+    // skip stale cached fixes Android delivered right after Start (older builds stored them)
+    'SELECT t, lat, lon, alt, acc, spd, prs FROM points WHERE session_id = ? AND t >= (SELECT start FROM sessions WHERE id = ?) - 5000 ORDER BY t',
+    sessionId,
     sessionId,
   );
 }
