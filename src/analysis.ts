@@ -308,34 +308,130 @@ export function segment(points: Point[], alt: number[], speed: number[]): Segmen
   return segs;
 }
 
-export function analyse(raw: Point[]): Analysis {
-  const points = cleanPoints(raw);
-  const alt = smoothAltitude(points);
-  const speed = estimateSpeed(points);
-  const segments = points.length > 2 ? segment(points, alt, speed) : [];
+function computeStats(points: Point[], alt: number[], segments: Segment[]): DayStats {
   const runs = segments.filter((s) => s.kind === 'run');
   const lifts = segments.filter((s) => s.kind === 'lift');
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const max = (xs: number[]) => xs.reduce((a, b) => (b > a ? b : a), 0);
   const runTime = sum(runs.map((r) => r.duration));
   const skiDistance = sum(runs.map((r) => r.distance));
-  const stats: DayStats = {
+  let maxAlt: number | null = null;
+  let minAlt: number | null = null;
+  for (const v of alt) {
+    if (maxAlt == null || v > maxAlt) maxAlt = v;
+    if (minAlt == null || v < minAlt) minAlt = v;
+  }
+  return {
     runs: runs.length,
     lifts: lifts.length,
     descent: sum(runs.map((r) => r.vertical)),
     ascentByLift: sum(lifts.map((l) => l.vertical)),
     skiDistance,
     totalDistance: points.length > 1 ? pathDistance(points, 0, points.length - 1) : 0,
-    maxSpeed: Math.max(0, ...runs.map((r) => r.maxSpeed)),
+    maxSpeed: max(runs.map((r) => r.maxSpeed)),
     avgRunSpeed: runTime > 0 ? skiDistance / runTime : 0,
     runTime,
     liftTime: sum(lifts.map((l) => l.duration)),
     totalTime: points.length > 1 ? (points[points.length - 1].t - points[0].t) / 1000 : 0,
-    maxAlt: points.length ? Math.max(...alt) : null,
-    minAlt: points.length ? Math.min(...alt) : null,
-    longestRun: Math.max(0, ...runs.map((r) => r.distance)),
-    biggestDrop: Math.max(0, ...runs.map((r) => r.vertical)),
+    maxAlt,
+    minAlt,
+    longestRun: max(runs.map((r) => r.distance)),
+    biggestDrop: max(runs.map((r) => r.vertical)),
   };
-  return { points, alt, speed, segments, stats };
+}
+
+export function analyse(raw: Point[]): Analysis {
+  const points = cleanPoints(raw);
+  const alt = smoothAltitude(points);
+  const speed = estimateSpeed(points);
+  const segments = points.length > 2 ? segment(points, alt, speed) : [];
+  return { points, alt, speed, segments, stats: computeStats(points, alt, segments) };
+}
+
+/** Part of an analysis (point indices from..to inclusive), with segments re-indexed and stats recomputed. */
+export function sliceAnalysis(a: Analysis, from: number, to: number): Analysis {
+  const lo = Math.max(0, from);
+  const hi = Math.min(a.points.length - 1, to);
+  const points = a.points.slice(lo, hi + 1);
+  const alt = a.alt.slice(lo, hi + 1);
+  const speed = a.speed.slice(lo, hi + 1);
+  const segments = a.segments
+    .filter((s) => s.start >= lo && s.end <= hi)
+    .map((s) => ({ ...s, start: s.start - lo, end: s.end - lo }));
+  return { points, alt, speed, segments, stats: computeStats(points, alt, segments) };
+}
+
+export type DayPart = { name: string; from: number; to: number; startTime: number; endTime: number };
+
+const PART_BREAK_SECONDS = 30 * 60;
+
+function partName(startTime: number, endTime: number): string {
+  const mid = new Date((startTime + endTime) / 2).getHours();
+  return mid < 12 ? 'Ochtend' : mid < 17 ? 'Middag' : 'Avond';
+}
+
+/**
+ * Split a day into parts at long breaks (lunch): a gap of 30+ minutes between two runs/lifts.
+ * Without such a break the day is split at 12:00 when it has activity on both sides.
+ * Returns [] when there is only one part.
+ */
+export function dayParts(a: Analysis): DayPart[] {
+  const segs = a.segments;
+  if (segs.length < 2) return [];
+  const groups: { from: number; to: number }[] = [];
+  let gFrom = 0;
+  for (let i = 1; i < segs.length; i++) {
+    if ((segs[i].startTime - segs[i - 1].endTime) / 1000 >= PART_BREAK_SECONDS) {
+      groups.push({ from: gFrom, to: i - 1 });
+      gFrom = i;
+    }
+  }
+  groups.push({ from: gFrom, to: segs.length - 1 });
+
+  let ranges: { s0: number; s1: number }[] = groups.map((g) => ({ s0: g.from, s1: g.to }));
+  if (ranges.length === 1) {
+    const noonOf = (t: number) => {
+      const d = new Date(t);
+      d.setHours(12, 0, 0, 0);
+      return d.getTime();
+    };
+    const noon = noonOf(segs[0].startTime);
+    const firstAfternoon = segs.findIndex((s) => s.startTime >= noon);
+    if (firstAfternoon <= 0) return [];
+    ranges = [
+      { s0: 0, s1: firstAfternoon - 1 },
+      { s0: firstAfternoon, s1: segs.length - 1 },
+    ];
+  }
+
+  // Point ranges: a part runs from its first segment to the start of the next part, so nothing is lost.
+  const parts: DayPart[] = ranges.map((r, i) => {
+    const from = i === 0 ? 0 : segs[r.s0].start;
+    const to = i === ranges.length - 1 ? a.points.length - 1 : segs[ranges[i + 1].s0].start - 1;
+    const startTime = segs[r.s0].startTime;
+    const endTime = segs[r.s1].endTime;
+    return { name: partName(startTime, endTime), from, to, startTime, endTime };
+  });
+  // Make names unique (e.g. two morning blocks)
+  const total: Record<string, number> = {};
+  for (const p of parts) total[p.name] = (total[p.name] ?? 0) + 1;
+  const seen: Record<string, number> = {};
+  return parts.map((p) => {
+    if (total[p.name] < 2) return p;
+    seen[p.name] = (seen[p.name] ?? 0) + 1;
+    return { ...p, name: `${p.name} ${seen[p.name]}` };
+  });
+}
+
+/** Speed (km/h) against distance (m) along one segment, for charts. */
+export function speedProfile(a: Analysis, seg: Segment): { d: number; v: number }[] {
+  const out: { d: number; v: number }[] = [];
+  let d = 0;
+  for (let i = seg.start; i <= seg.end; i++) {
+    if (i > seg.start) d += haversine(a.points[i - 1], a.points[i]);
+    out.push({ d, v: a.speed[i] * 3.6 });
+  }
+  return out;
 }
 
 // --- formatting helpers ---------------------------------------------------

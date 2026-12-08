@@ -66,6 +66,21 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
 - Het secret `KEYSTORE_PASSPHRASE` is ingesteld. **Build 4 is geslaagd:** `SkiTracker-4.apk` (25 MB, arm64). Gecontroleerd dat de ondertekening klopt met de nieuwe sleutel (SHA-256 begint met `6D:4B:B5:5C`).
 - Build 1 is nog ondertekend met de oude, openbare sleutel en mag **niet** geïnstalleerd worden. De gebruiker kan die release verwijderen.
 
+## Update: per afdaling en per dagdeel
+- **Doel:** niet alleen per dag kunnen kijken, maar ook per afdaling en per dagdeel.
+- **Per dagdeel:** `dayParts()` in `src/analysis.ts`. De dag wordt gesplitst bij een pauze van ≥ 30 minuten tussen twee afdalingen of liften (de lunch). Zonder zo'n pauze wordt om 12:00 gesplitst, mits er aan beide kanten activiteit is. Elk deel krijgt een naam (Ochtend/Middag/Avond, naar het midden van het deel), met een nummer als twee delen dezelfde naam krijgen. Het dagscherm heeft knoppen Hele dag / Ochtend / Middag. Statistieken, kaart, hoogteprofiel en lijst gebruiken dan `sliceAnalysis()`.
+- **Nummering:** afdalingen houden hun nummer van de hele dag, ook als je een dagdeel bekijkt.
+- **Per afdaling:** tik op een afdaling en je krijgt een eigen scherm (`RunScreen` in `App.tsx`):
+  - topsnelheid en hoogtemeters, met de plaats van die afdaling binnen de dag;
+  - snelheidsgrafiek over de afgelegde afstand (`src/components/SpeedProfile.tsx`), met een stip op de topsnelheid;
+  - kaart met alleen deze afdaling;
+  - afstand, duur, gemiddelde snelheid en helling;
+  - vergelijking met het daggemiddelde;
+  - knoppen naar de vorige en volgende afdaling.
+- **Navigatie:** de terugknop (ook die van Android) brengt je van een afdaling terug naar de dag, in hetzelfde dagdeel.
+- **Test:** `scripts/simulate.ts` controleert nu ook dat de testdag in 2 delen wordt gesplitst en dat alle afdalingen in een deel vallen. 30 van de 30 geslaagd.
+- **Nog niet:** groeperen op pistenaam. Dat hoort bij fase 2 (koppeling met OpenStreetMap).
+
 ## What failed + why
 - **`npx expo install` kon geen versie-informatie ophalen**, omdat de netwerkregels van deze sessie `api.expo.dev` blokkeren. Opgelost met `EXPO_OFFLINE=1`: dan gebruikt Expo de versielijst die het al meeneemt.
 - **Lokaal een APK bouwen lukt niet**, omdat `dl.google.com` (de Android SDK) geblokkeerd is. Opgelost door het bouwen via GitHub Actions te laten lopen.

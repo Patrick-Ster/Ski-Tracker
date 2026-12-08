@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Generates a synthetic ski day with known runs/lifts and checks the analysis against it.
 // Run: npx tsx scripts/simulate.ts
-import { analyse, Point, kmh, km, meters, duration } from '../src/analysis';
+import { analyse, dayParts, sliceAnalysis, Point, kmh, km, meters, duration } from '../src/analysis';
 
 let seed = Number(process.env.SEED ?? 42);
 const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
@@ -90,7 +90,17 @@ console.log(`descent ${meters(s.descent)} (expected ${meters(exp.descent)})`);
 console.log(`max speed ${kmh(s.maxSpeed)} (expected ~${kmh(exp.maxSpeed)})`);
 console.log(`ski distance ${km(s.skiDistance)}, run time ${duration(s.runTime)}, lift time ${duration(s.liftTime)}`);
 
+const parts = dayParts(a);
+for (const p of parts) {
+  const ps = sliceAnalysis(a, p.from, p.to).stats;
+  console.log(`part ${p.name}: ${ps.runs} runs, ${ps.lifts} lifts, ${meters(ps.descent)}`);
+}
+const partRuns = parts.reduce((n, p) => n + sliceAnalysis(a, p.from, p.to).stats.runs, 0);
+console.log(`day parts: ${parts.length} (expected 2, split at lunch), runs over parts ${partRuns}/${s.runs}`);
+
 const ok =
+  parts.length === 2 &&
+  partRuns === s.runs &&
   s.runs === exp.runs &&
   s.lifts === exp.lifts &&
   Math.abs(s.descent - exp.descent) / exp.descent < 0.1 &&

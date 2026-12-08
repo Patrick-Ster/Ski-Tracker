@@ -20,7 +20,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import Svg, { Path } from 'react-native-svg';
-import { analyse, Analysis, clock, duration, km, meters } from './src/analysis';
+import { analyse, Analysis, clock, DayPart, dayParts, duration, km, sliceAnalysis, speedProfile } from './src/analysis';
 import {
   deleteSession,
   getActiveSessionId,
@@ -36,9 +36,14 @@ import { isTracking, requestPermissions, resumeIfNeeded, startTracking, stopTrac
 import { shareGpx } from './src/gpx';
 import TrackMap from './src/components/TrackMap';
 import AltitudeProfile from './src/components/AltitudeProfile';
+import SpeedProfile from './src/components/SpeedProfile';
 import { DEFAULT_THEME, FONTS, label, Theme, ThemeContext, ThemeId, THEMES, useTheme } from './src/theme';
 
-type Route = { name: 'home' } | { name: 'day'; id: number } | { name: 'settings' };
+type Route =
+  | { name: 'home' }
+  | { name: 'day'; id: number; part: number }
+  | { name: 'run'; id: number; seg: number; part: number }
+  | { name: 'settings' };
 
 const nl1 = (n: number) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const kmhNum = (ms: number) => nl1(ms * 3.6);
@@ -66,7 +71,7 @@ export default function App() {
   useEffect(() => {
     if (route.name === 'home') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setRoute({ name: 'home' });
+      setRoute(route.name === 'run' ? { name: 'day', id: route.id, part: route.part } : { name: 'home' });
       return true;
     });
     return () => sub.remove();
@@ -85,9 +90,26 @@ export default function App() {
       <View style={{ flex: 1, backgroundColor: theme.c.bg, paddingTop: RNStatusBar.currentHeight ?? 24 }}>
         <StatusBar style={theme.dark ? 'light' : 'dark'} />
         {route.name === 'home' && (
-          <HomeScreen onOpen={(id) => setRoute({ name: 'day', id })} onSettings={() => setRoute({ name: 'settings' })} />
+          <HomeScreen onOpen={(id) => setRoute({ name: 'day', id, part: -1 })} onSettings={() => setRoute({ name: 'settings' })} />
         )}
-        {route.name === 'day' && <DayScreen id={route.id} onBack={home} />}
+        {route.name === 'day' && (
+          <DayScreen
+            key={route.id}
+            id={route.id}
+            initialPart={route.part}
+            onBack={home}
+            onOpenRun={(seg, part) => setRoute({ name: 'run', id: route.id, seg, part })}
+          />
+        )}
+        {route.name === 'run' && (
+          <RunScreen
+            key={`${route.id}-${route.seg}`}
+            id={route.id}
+            segIndex={route.seg}
+            onBack={() => setRoute({ name: 'day', id: route.id, part: route.part })}
+            onGo={(seg) => setRoute({ ...route, seg })}
+          />
+        )}
         {route.name === 'settings' && <SettingsScreen onBack={home} current={themeId} onChoose={chooseTheme} />}
       </View>
     </ThemeContext.Provider>
@@ -316,6 +338,12 @@ function IconButton({ onPress, label: a11y, children }: { onPress: () => void; l
 const BackIcon = ({ color }: { color: string }) => (
   <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
     <Path d="M15 18l-6-6 6-6" />
+  </Svg>
+);
+
+const ChevronIcon = ({ color }: { color: string }) => (
+  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M9 18l6-6-6-6" />
   </Svg>
 );
 
@@ -583,11 +611,76 @@ function HomeScreen({ onOpen, onSettings }: { onOpen: (id: number) => void; onSe
 }
 
 // --- Day -------------------------------------------------------------------------
-function DayScreen({ id, onBack }: { id: number; onBack: () => void }) {
+function useDayAnalysis(id: number) {
+  const points = useMemo(() => getPoints(id), [id]);
+  const full = useMemo(() => analyse(points), [points]);
+  const parts = useMemo(() => dayParts(full), [full]);
+  // Day-wide numbering, so "Afdaling 7" keeps its number in every view.
+  const numbers = useMemo(() => {
+    const m = new Map<number, number>();
+    let r = 0;
+    let l = 0;
+    for (const s of full.segments) m.set(s.startTime, s.kind === 'run' ? ++r : ++l);
+    return m;
+  }, [full]);
+  return { points, full, parts, numbers };
+}
+
+function PartChips({ parts, selected, onSelect }: { parts: DayPart[]; selected: number; onSelect: (i: number) => void }) {
+  const t = useTheme();
+  if (parts.length === 0) return null;
+  const items = [{ name: 'Hele dag', sub: '' }, ...parts.map((p) => ({ name: p.name, sub: `${clock(p.startTime)}–${clock(p.endTime)}` }))];
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }} style={{ marginBottom: 12 }}>
+      {items.map((it, i) => {
+        const on = selected === i - 1;
+        return (
+          <Pressable
+            key={it.name}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            onPress={() => onSelect(i - 1)}
+            style={{
+              minHeight: 44,
+              justifyContent: 'center',
+              paddingHorizontal: 14,
+              borderRadius: t.upper ? 8 : 999,
+              backgroundColor: on ? t.c.primary : t.c.surface,
+              borderWidth: on ? 0 : Math.max(1, t.borderWidth === 2 ? 2 : t.borderWidth),
+              borderColor: on ? t.c.primary : t.borderWidth ? t.c.border : t.c.divider,
+            }}
+          >
+            <T kind="semibold" size={14} color={on ? t.c.onPrimary : t.c.text}>
+              {label(t, it.name)}
+            </T>
+            {it.sub ? (
+              <T size={11} color={on ? t.c.onPrimary : t.c.muted}>
+                {it.sub}
+              </T>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+function DayScreen({
+  id,
+  initialPart,
+  onBack,
+  onOpenRun,
+}: {
+  id: number;
+  initialPart: number;
+  onBack: () => void;
+  onOpenRun: (segIndex: number, part: number) => void;
+}) {
   const t = useTheme();
   const [session, setSession] = useState<Session | null>(() => getSession(id));
-  const points = useMemo(() => getPoints(id), [id]);
-  const a = useMemo(() => analyse(points), [points]);
+  const { points, full, parts, numbers } = useDayAnalysis(id);
+  const [part, setPart] = useState(initialPart < parts.length ? initialPart : -1);
+  const a = useMemo(() => (part >= 0 && parts[part] ? sliceAnalysis(full, parts[part].from, parts[part].to) : full), [full, parts, part]);
   const [name, setName] = useState(session?.name ?? '');
   const [editing, setEditing] = useState(false);
   const [showLifts, setShowLifts] = useState(false);
@@ -619,11 +712,9 @@ function DayScreen({ id, onBack }: { id: number; onBack: () => void }) {
     ]);
 
   const s = a.stats;
-  const fastest = Math.max(0, ...a.segments.filter((x) => x.kind === 'run').map((x) => x.maxSpeed));
-  let runNo = 0;
-  let liftNo = 0;
+  const fastest = s.maxSpeed;
   const list = a.segments
-    .map((seg) => ({ seg, n: seg.kind === 'run' ? ++runNo : ++liftNo }))
+    .map((seg) => ({ seg, n: numbers.get(seg.startTime) ?? 0, fullIndex: full.segments.findIndex((f) => f.startTime === seg.startTime) }))
     .filter((x) => showLifts || x.seg.kind === 'run');
 
   const tiles: [string, string][] = [
@@ -661,10 +752,12 @@ function DayScreen({ id, onBack }: { id: number; onBack: () => void }) {
           )}
           <T size={13} color={t.c.muted}>
             {clock(session.start)}
-            {session.end ? `–${clock(session.end)}` : ' · loopt nog'} · {duration(s.totalTime)}
+            {session.end ? `–${clock(session.end)}` : ' · loopt nog'} · {duration(full.stats.totalTime)}
           </T>
         </View>
       </View>
+
+      <PartChips parts={parts} selected={part} onSelect={setPart} />
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {tiles.map(([v, c], i) => (
@@ -723,7 +816,7 @@ function DayScreen({ id, onBack }: { id: number; onBack: () => void }) {
       </View>
       {list.length === 0 && <T color={t.c.muted}>Nog geen afdalingen herkend.</T>}
       <View style={t.id === 'pistebord' ? { borderTopWidth: 3, borderColor: t.c.text } : { gap: 8 }}>
-        {list.map(({ seg, n }) => {
+        {list.map(({ seg, n, fullIndex }) => {
           const isRun = seg.kind === 'run';
           const row = (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -758,16 +851,24 @@ function DayScreen({ id, onBack }: { id: number; onBack: () => void }) {
                   {kmhNum(seg.maxSpeed)}
                 </T>
               )}
+              {isRun && <ChevronIcon color={t.c.muted} />}
             </View>
           );
-          return t.id === 'pistebord' ? (
-            <View key={`${seg.kind}${seg.start}`} style={{ paddingVertical: 10, borderBottomWidth: 1, borderColor: t.c.divider }}>
-              {row}
-            </View>
-          ) : (
-            <Card key={`${seg.kind}${seg.start}`} style={{ paddingVertical: 10 }}>
-              {row}
-            </Card>
+          const open = isRun ? () => onOpenRun(fullIndex, part) : undefined;
+          return (
+            <Pressable
+              key={`${seg.kind}${seg.startTime}`}
+              onPress={open}
+              disabled={!isRun}
+              accessibilityRole={isRun ? 'button' : undefined}
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+            >
+              {t.id === 'pistebord' ? (
+                <View style={{ paddingVertical: 10, borderBottomWidth: 1, borderColor: t.c.divider }}>{row}</View>
+              ) : (
+                <Card style={{ paddingVertical: 10 }}>{row}</Card>
+              )}
+            </Pressable>
           );
         })}
       </View>
@@ -780,6 +881,123 @@ function DayScreen({ id, onBack }: { id: number; onBack: () => void }) {
           onPress={() => shareGpx(dayLabel(session), points).catch((e) => Alert.alert('Export mislukt', String(e)))}
         />
         {session.end != null && <Btn title="Verwijder" kind="danger" onPress={remove} flex />}
+      </View>
+    </ScrollView>
+  );
+}
+
+// --- One run --------------------------------------------------------------------
+function RunScreen({ id, segIndex, onBack, onGo }: { id: number; segIndex: number; onBack: () => void; onGo: (segIndex: number) => void }) {
+  const t = useTheme();
+  const { full, numbers } = useDayAnalysis(id);
+  const seg = full.segments[segIndex];
+  const runIdx = full.segments.map((s, i) => (s.kind === 'run' ? i : -1)).filter((i) => i >= 0);
+  const pos = runIdx.indexOf(segIndex);
+
+  const view = useMemo(() => (seg ? sliceAnalysis(full, seg.start, seg.end) : null), [full, seg]);
+  const profile = useMemo(() => (seg ? speedProfile(full, seg) : []), [full, seg]);
+
+  if (!seg || !view)
+    return (
+      <View style={{ padding: 20 }}>
+        <Btn title="Terug" onPress={onBack} kind="secondary" />
+      </View>
+    );
+
+  const runs = full.segments.filter((s) => s.kind === 'run');
+  const rank = (key: 'maxSpeed' | 'vertical' | 'distance' | 'avgSpeed') => 1 + runs.filter((r) => r[key] > seg[key]).length;
+  const avg = (key: 'maxSpeed' | 'vertical' | 'avgSpeed') => runs.reduce((n, r) => n + r[key], 0) / Math.max(1, runs.length);
+  const n = numbers.get(seg.startTime) ?? pos + 1;
+  const rankText = (r: number) => (r === 1 ? 'beste van de dag' : `${r}e van ${runs.length}`);
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+        <IconButton onPress={onBack} label="Terug naar de dag">
+          <BackIcon color={t.c.text} />
+        </IconButton>
+        <View style={{ flex: 1 }}>
+          <T kind="heading" size={24}>
+            {label(t, `Afdaling ${n}`)}
+          </T>
+          <T size={13} color={t.c.muted}>
+            {clock(seg.startTime)}–{clock(seg.endTime)} · {int(seg.topAlt)} → {int(seg.bottomAlt)} m
+          </T>
+        </View>
+      </View>
+
+      <View
+        style={{
+          backgroundColor: t.id === 'pistebord' ? t.c.hero : t.c.surface,
+          borderRadius: t.radius,
+          borderWidth: t.borderWidth === 1 ? 1 : 0,
+          borderColor: t.c.border,
+          padding: 16,
+          flexDirection: 'row',
+          gap: 16,
+        }}
+      >
+        <View style={{ flex: 1 }}>
+          <T kind="display" size={44} color={t.id === 'pistebord' ? t.c.onHero : t.c.accent}>
+            {kmhNum(seg.maxSpeed)}
+          </T>
+          <T size={12} color={t.id === 'pistebord' ? t.c.heroMuted : t.c.muted}>
+            {label(t, `km/u top · ${rankText(rank('maxSpeed'))}`)}
+          </T>
+        </View>
+        <View style={{ flex: 1 }}>
+          <T kind="display" size={44} color={t.id === 'pistebord' ? t.c.onHero : t.c.text}>
+            {int(seg.vertical)}
+          </T>
+          <T size={12} color={t.id === 'pistebord' ? t.c.heroMuted : t.c.muted}>
+            {label(t, `m omlaag · ${rankText(rank('vertical'))}`)}
+          </T>
+        </View>
+      </View>
+
+      <SectionTitle>Snelheid over de afdaling</SectionTitle>
+      <Card style={{ paddingHorizontal: 8 }}>
+        <SpeedProfile data={profile} />
+        <T size={12} color={t.c.muted} style={{ paddingHorizontal: 8 }}>
+          km/u tegen afgelegde afstand · stip = topsnelheid
+        </T>
+      </Card>
+
+      <SectionTitle>Kaart</SectionTitle>
+      <TrackMap analysis={view} height={240} />
+
+      <SectionTitle>Cijfers</SectionTitle>
+      <StatGrid
+        items={[
+          [km(seg.distance), undefined, 'Afstand'],
+          [duration(seg.duration), undefined, 'Duur'],
+          [kmhNum(seg.avgSpeed), 'km/u', 'Gem. snelheid'],
+          [seg.avgSlope.toFixed(0), '°', 'Gem. helling'],
+        ]}
+      />
+
+      <SectionTitle>Vergeleken met je dag</SectionTitle>
+      <Card>
+        {(
+          [
+            ['Topsnelheid', kmhNum(seg.maxSpeed), kmhNum(avg('maxSpeed')), 'km/u'],
+            ['Gem. snelheid', kmhNum(seg.avgSpeed), kmhNum(avg('avgSpeed')), 'km/u'],
+            ['Hoogtemeters', int(seg.vertical), int(avg('vertical')), 'm'],
+          ] as const
+        ).map(([k, v, d, u], i) => (
+          <View key={k} style={{ flexDirection: 'row', paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+            <T size={14} style={{ flex: 1 }}>
+              {k}
+            </T>
+            <T kind="semibold" size={14} style={{ width: 90, textAlign: 'right' }}>{`${v} ${u}`}</T>
+            <T size={14} color={t.c.muted} style={{ width: 100, textAlign: 'right' }}>{`gem. ${d}`}</T>
+          </View>
+        ))}
+      </Card>
+
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 24 }}>
+        <Btn title="Vorige" kind="secondary" flex disabled={pos <= 0} onPress={() => onGo(runIdx[pos - 1])} />
+        <Btn title="Volgende" kind="secondary" flex disabled={pos < 0 || pos >= runIdx.length - 1} onPress={() => onGo(runIdx[pos + 1])} />
       </View>
     </ScrollView>
   );
