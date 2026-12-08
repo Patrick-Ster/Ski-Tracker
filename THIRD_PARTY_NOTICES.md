@@ -24,7 +24,8 @@ The full license texts are included in each package under `node_modules/` after 
 | Piste and lift data via the Overpass API (overpass-api.de, overpass.private.coffee), cached on the phone | © OpenStreetMap contributors, ODbL |
 | OpenTopoMap tiles | © OpenTopoMap, CC-BY-SA 3.0 – https://opentopomap.org/about |
 | Esri World Imagery (satellite) | © Esri, Maxar, Earthstar Geographics – Esri terms of use |
-| CARTO basemaps (light/dark) | © CARTO, data © OpenStreetMap contributors – https://carto.com/attributions |
+| Esri World Topo Map, Light/Dark Gray Canvas, World Hillshade | © Esri, HERE, Garmin, USGS, OpenStreetMap contributors – Esri terms of use |
+| South Tyrol orthophoto 2023 (Luchtfoto) | © Autonome Provinz Bozen – Südtirol / Provincia Autonoma di Bolzano, CC BY 4.0 |
 | Weather: Open-Meteo.com (forecast and historical API) | CC BY 4.0 – https://open-meteo.com/en/license |
 | Avalanche bulletins: links only (EAWS, avalanche.report, SLF, lawis.at, LWD Bayern, Météo-France, AINEVA, Varsom, …) | content of the respective services |
 | OpenSnowMap piste tiles | © OpenSnowMap.org, data © OpenStreetMap contributors (ODbL) – https://www.opensnowmap.org |

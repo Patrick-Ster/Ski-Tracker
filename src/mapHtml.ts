@@ -78,6 +78,8 @@ html,body,#m{margin:0;height:100%;background:${t.c.surface};font-family:sans-ser
 .bar button{border:0;background:transparent;color:${t.c.text};font-size:12px;font-weight:600;padding:8px 9px;border-radius:8px;min-height:32px}
 .bar button.on{background:${t.c.accent};color:${t.dark ? '#06222E' : '#FFFFFF'}}
 #bases{top:8px;left:8px;flex-wrap:wrap;max-width:calc(100% - 24px)}
+.hs-light{mix-blend-mode:multiply;opacity:.45}
+.hs-dark{mix-blend-mode:screen;opacity:.35}
 #modes{bottom:30px;left:8px}
 .leaflet-control-attribution{font-size:9px;line-height:1.3;max-width:100%}
 #legend{position:absolute;z-index:1000;bottom:30px;right:8px;background:${t.c.surface};border:1px solid ${t.c.divider};border-radius:8px;padding:5px 7px;font-size:11px;color:${t.c.text};line-height:1.5}
@@ -93,11 +95,19 @@ if(window.L){document.getElementById('off').remove();
 var m=L.map('m',{zoomControl:false,preferCanvas:true,attributionControl:true});
 m.attributionControl.setPrefix(false);
 // Esri grey canvas (no API key; CARTO basemaps now require one): base + labels, native tiles up to z16.
-function canvas(k){var u='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_'+k+'_Gray_';var o={maxZoom:19,maxNativeZoom:16,attribution:'© Esri, HERE, Garmin, © OpenStreetMap-bijdragers'};
- return L.layerGroup([L.tileLayer(u+'Base/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:0},o)),L.tileLayer(u+'Reference/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:1},o))])}
+// Grey canvas with Esri relief shading blended in, so mountains show (multiply on light, screen on dark).
+var ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
+function canvas(k){var u=ESRI+'Canvas/World_'+k+'_Gray_';var o={maxZoom:19,maxNativeZoom:16,attribution:'© Esri, HERE, Garmin, USGS, © OpenStreetMap-bijdragers'};
+ var hs=L.tileLayer(ESRI+'Elevation/World_Hillshade'+(k==='Dark'?'_Dark':'')+'/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:1,className:k==='Dark'?'hs-dark':'hs-light'},o));
+ return L.layerGroup([L.tileLayer(u+'Base/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:0},o)),hs,L.tileLayer(u+'Reference/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:2},o))])}
+// South Tyrol (Provincia Autonoma di Bolzano): 2023 aerial photos, ~20 cm, CC BY 4.0, WMS in Web Mercator.
+var ST=[46.20,10.36,47.11,12.50];
+function inST(){var tr=d.track;if(!tr.length)return false;var a=tr[Math.floor(tr.length/2)];return a[0]>ST[0]&&a[0]<ST[2]&&a[1]>ST[1]&&a[1]<ST[3]}
+function stOrtho(){return L.tileLayer.wms('https://geoservices.buergernetz.bz.it/mapproxy/p_bz-Orthoimagery/wms',{layers:'Aerial-2023-RGB',format:'image/jpeg',version:'1.3.0',maxZoom:20,tileSize:512,zoomOffset:-1,attribution:'Luchtfoto © Autonome Provinz Bozen – Südtirol (CC BY 4.0)'})}
 var bases={
  'Topo':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,subdomains:'abc',attribution:'© OpenStreetMap-bijdragers, © OpenTopoMap (CC-BY-SA)'}),
- 'Satelliet':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Beelden © Esri, Maxar, Earthstar Geographics'}),
+ 'Terrein':L.tileLayer(ESRI+'World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'© Esri, HERE, Garmin, USGS, © OpenStreetMap-bijdragers'}),
+ 'Satelliet':L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Beelden © Esri, Maxar, Earthstar Geographics'}),
  'Licht':canvas('Light'),
  'Donker':canvas('Dark')
 };
@@ -114,6 +124,7 @@ if(d.vec&&(d.vec.pistes.length||d.vec.lifts.length)){
 }else{
  pistes=L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{maxZoom:18,zIndex:10,attribution:'© OpenSnowMap.org'});
 }
+if(inST()) bases['Luchtfoto']=stOrtho();
 var base=store.get('base',d.defaultBase); if(!bases[base]) base=d.defaultBase;
 var showPistes=store.get('pistes','1')==='1';
 var mode=store.get('mode','soort');

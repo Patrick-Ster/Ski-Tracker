@@ -263,6 +263,18 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Kaartachtergrond:** valt hier niet onder. Topo en Satelliet blijven gewoon gecachet voor plekken die je eerder bekeek.
 - Getest: tsc, de vijf testscripts, `expo export`. Het downloaden zelf niet: Overpass en Nominatim zijn geblokkeerd vanuit de container.
 
+## Update: mooiere kaarten voor de Dolomieten (build 17)
+- **Nieuwe laag "Terrein":** Esri World Topo Map, een topokaart met reliëf, wereldwijd.
+- **Licht en Donker:** krijgen nu Esri-reliëfschaduw erdoorheen.
+  - Bij Licht met de blend-modus `multiply` (dekking 45%), bij Donker met de donkere variant en `screen` (dekking 35%).
+  - De bergen zijn daardoor zichtbaar in plaats van een vlakke grijze kaart.
+- **Nieuwe laag "Luchtfoto":** de luchtfoto van Zuid-Tirol uit 2023, ongeveer 20 cm, van de Autonome Provinz Bozen (CC BY 4.0).
+  - Via WMS (`geoservices.buergernetz.bz.it/mapproxy/p_bz-Orthoimagery/wms`, laag `Aerial-2023-RGB`, EPSG:3857).
+  - De knop verschijnt alleen als het midden van je track in Zuid-Tirol ligt: lat 46,20–47,11 en lon 10,36–12,50. Dat omvat Val Gardena.
+  - De URL en de projectie komen uit de OSM Editor Layer Index (`sources/europe/it/SouthTyrol-Orthofoto-2023.geojson`).
+- **Satelliet:** gaat nu tot zoom 19, met tegels tot 18.
+- Getest in headless Chromium met een track die naar Val Gardena is verschoven: geen JS-fouten, alle lagen vragen de juiste URL's op en de WMS-aanvraag gebruikt EPSG:3857 met een correcte bbox. De beelden zelf kon ik niet bekijken: de hosts zijn geblokkeerd vanuit de container.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
@@ -273,7 +285,8 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-1. **Op de telefoon (build 16):**
+1. **Op de telefoon (build 17):**
+   - Bekijk een dag in Val Gardena met Luchtfoto, Terrein, Licht en Donker, en zoom flink in.
    - Instellingen → Pistes offline: zoek je skigebied en download het. Open daarna een dag of de kaart en kijk of de pistes er staan.
    - Controleer of Licht en Donker op de kaart nu tegels tonen.
    - Loop de tabbladen van een dag door en probeer het ⋯-menu.
