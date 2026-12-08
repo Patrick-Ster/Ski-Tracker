@@ -30,6 +30,8 @@ jobs:
 
       - name: Test run/lift detection on a simulated ski day
         run: npx tsx scripts/simulate.ts
+      - name: Test piste/lift matching
+        run: npx tsx scripts/pistes-test.ts
 
       - name: Set version
         run: |

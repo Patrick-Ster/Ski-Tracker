@@ -37,6 +37,8 @@ import { isTracking, requestPermissions, resumeIfNeeded, startTracking, stopTrac
 import { shareGpx } from './src/gpx';
 import { exportBackup, lastBackupTime, restoreBackup } from './src/backup';
 import { setupNotifications, settingOn } from './src/notify';
+import { areaFor, backfillPistes, cachedArea, pisteHistory, PisteRun, PISTE_VERSION, saveMatches, topPistes } from './src/osm';
+import { Difficulty, matchDay, OsmArea, pisteLabel, PisteShare, skiBbox } from './src/pistes';
 import { allSummaries, invalidateSummary, newRecordsFor, records, RecordItem, seasonOf, seasonTotals } from './src/season';
 import TrackMap from './src/components/TrackMap';
 import AltitudeProfile from './src/components/AltitudeProfile';
@@ -72,6 +74,9 @@ export default function App() {
 
   useEffect(() => {
     setupNotifications().catch(() => {});
+    // name pistes of earlier days in the background (needs internet once per ski area)
+    const tm = setTimeout(() => backfillPistes().catch(() => {}), 4000);
+    return () => clearTimeout(tm);
   }, []);
 
   const chooseTheme = (id: ThemeId) => {
@@ -712,6 +717,68 @@ function useDayAnalysis(id: number) {
   return { points, full, parts, numbers };
 }
 
+/** Piste/lift names for a day, from cached OpenStreetMap data or downloaded once. */
+function usePisteMatch(id: number, full: Analysis, finished: boolean) {
+  const [res, setRes] = useState<{ area: OsmArea | null; status: string }>(() => {
+    const b = skiBbox(full);
+    const c = b ? cachedArea(b) : null;
+    return { area: c, status: c ? 'cached' : b ? 'loading' : 'none' };
+  });
+  useEffect(() => {
+    if (res.area || res.status === 'none') return;
+    let live = true;
+    areaFor(full, true)
+      .then((r) => live && setRes(r))
+      .catch(() => live && setRes({ area: null, status: 'offline' }));
+    return () => {
+      live = false;
+    };
+  }, [full]); // eslint-disable-line react-hooks/exhaustive-deps
+  const matches = useMemo(() => (res.area ? matchDay(full, res.area) : null), [res.area, full]);
+  useEffect(() => {
+    if (finished && matches && getSetting(`pisteDone:${id}`) !== String(PISTE_VERSION)) saveMatches(id, full, matches);
+  }, [finished, matches, id, full]);
+  return { area: res.area, status: res.status, matches };
+}
+
+/** Piste colour dot (green/blue/red/black, orange for freeride). */
+function DiffDot({ diff, size = 12 }: { diff: Difficulty | string | null; size?: number }) {
+  const t = useTheme();
+  const c =
+    diff === 'novice' ? '#2E9E4F'
+    : diff === 'easy' ? t.c.pisteBlue
+    : diff === 'intermediate' ? t.c.pisteRed
+    : diff === 'advanced' || diff === 'expert' ? t.c.pisteBlack
+    : diff === 'freeride' || diff === 'extreme' ? '#F08A24'
+    : t.c.other;
+  const black = diff === 'advanced' || diff === 'expert';
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: c,
+        borderWidth: black ? 1.5 : 0,
+        borderColor: t.c.pisteBlackBorder,
+      }}
+    />
+  );
+}
+
+function PisteLine({ p, parts, size = 13 }: { p: PisteShare; parts?: PisteShare[]; size?: number }) {
+  const t = useTheme();
+  const text = parts && parts.length > 1 ? parts.map(pisteLabel).join(' → ') : pisteLabel(p);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <DiffDot diff={p.diff} size={size - 3} />
+      <T size={size} color={t.c.text} numberOfLines={1} style={{ flex: 1 }}>
+        {text}
+      </T>
+    </View>
+  );
+}
+
 function PartChips({ parts, selected, onSelect }: { parts: DayPart[]; selected: number; onSelect: (i: number) => void }) {
   const t = useTheme();
   if (parts.length === 0) return null;
@@ -770,6 +837,25 @@ function DayScreen({
   const [name, setName] = useState(session?.name ?? '');
   const [editing, setEditing] = useState(false);
   const [showLifts, setShowLifts] = useState(false);
+  const { area, status: pisteStatus, matches } = usePisteMatch(id, full, session?.end != null);
+  const perPiste = useMemo(() => {
+    const g = new Map<string, { p: PisteShare; n: number; top: number; avg: number; vert: number; waits: number[] }>();
+    if (!matches) return { runs: [], lifts: [] };
+    for (const sg of a.segments) {
+      const p = matches.get(sg.startTime)?.primary;
+      if (!p) continue;
+      const k = `${sg.kind}:${p.key}`;
+      const x = g.get(k) ?? { p, n: 0, top: 0, avg: 0, vert: 0, waits: [] };
+      x.n++;
+      x.top = Math.max(x.top, sg.maxSpeed);
+      x.avg = Math.max(x.avg, sg.avgSpeed);
+      x.vert += sg.vertical;
+      if (sg.wait != null) x.waits.push(sg.wait);
+      g.set(k, x);
+    }
+    const all = [...g.entries()].sort((x, y) => y[1].n - x[1].n || y[1].vert - x[1].vert);
+    return { runs: all.filter(([k]) => k.startsWith('run:')).map(([, v]) => v), lifts: all.filter(([k]) => k.startsWith('lift:')).map(([, v]) => v) };
+  }, [matches, a]);
 
   if (!session)
     return (
@@ -869,7 +955,16 @@ function DayScreen({
       </View>
 
       <SectionTitle>Kaart</SectionTitle>
-      <TrackMap analysis={a} height={260} />
+      <TrackMap analysis={a} area={area} height={260} />
+      {!area && pisteStatus !== 'none' && (
+        <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
+          {pisteStatus === 'loading'
+            ? 'Pistenamen laden uit OpenStreetMap…'
+            : pisteStatus === 'too-big'
+              ? 'Gebied te groot om pistenamen te laden.'
+              : 'Pistenamen volgen zodra je internet hebt.'}
+        </T>
+      )}
 
       <SectionTitle>Hoogteprofiel</SectionTitle>
       <Card style={{ paddingHorizontal: 8 }}>
@@ -900,6 +995,45 @@ function DayScreen({
           [s.minAlt != null ? int(s.minAlt) : '–', 'm', 'Laagste punt'],
         ]}
       />
+
+      {perPiste.runs.length > 0 && (
+        <>
+          <SectionTitle>Per piste</SectionTitle>
+          <Card>
+            {perPiste.runs.map((x, i) => (
+              <View key={x.p.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+                <View style={{ flex: 1 }}>
+                  <PisteLine p={x.p} size={15} />
+                  <T size={12} color={t.c.muted} style={{ marginLeft: 18 }}>
+                    {`${x.n}× · ${int(x.vert)} m · beste gem. ${kmhNum(x.avg)} km/u`}
+                  </T>
+                </View>
+                <T kind="display" size={17}>
+                  {kmhNum(x.top)}
+                </T>
+              </View>
+            ))}
+          </Card>
+        </>
+      )}
+
+      {perPiste.lifts.length > 0 && (
+        <>
+          <SectionTitle>Per lift</SectionTitle>
+          <Card>
+            {perPiste.lifts.map((x, i) => (
+              <View key={x.p.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+                <T kind="semibold" size={15} numberOfLines={1} style={{ flex: 1 }}>
+                  {x.p.name}
+                </T>
+                <T size={13} color={t.c.muted}>
+                  {`${x.n}×${x.waits.length ? ` · gem. ${duration(x.waits.reduce((q, w) => q + w, 0) / x.waits.length)} wachten` : ''}`}
+                </T>
+              </View>
+            ))}
+          </Card>
+        </>
+      )}
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
         <SectionTitle>{showLifts ? 'Afdalingen en liften' : 'Afdalingen'}</SectionTitle>
@@ -940,6 +1074,17 @@ function DayScreen({
                     ? `${int(seg.vertical)} m · ${km(seg.distance)} · ${duration(seg.duration)} · ${seg.avgSlope.toFixed(0)}°`
                     : `${int(seg.vertical)} m omhoog · ${duration(seg.duration)}${seg.wait != null ? ` · ${duration(seg.wait)} wachten` : ''}`}
                 </T>
+                {(() => {
+                  const mt = matches?.get(seg.startTime);
+                  if (!mt?.primary) return null;
+                  return isRun ? (
+                    <PisteLine p={mt.primary} parts={mt.parts} size={12} />
+                  ) : (
+                    <T size={12} color={t.c.text} numberOfLines={1}>
+                      {mt.primary.name}
+                    </T>
+                  );
+                })()}
               </View>
               {isRun && (
                 <T kind="display" size={18} color={seg.maxSpeed === fastest ? t.c.accent : t.c.text}>
@@ -991,6 +1136,17 @@ function RunScreen({ id, segIndex, onBack, onGo }: { id: number; segIndex: numbe
 
   const view = useMemo(() => (seg ? sliceAnalysis(full, seg.start, seg.end) : null), [full, seg]);
   const profile = useMemo(() => (seg ? speedProfile(full, seg) : []), [full, seg]);
+  const finished = useMemo(() => getSession(id)?.end != null, [id]);
+  const { area, matches } = usePisteMatch(id, full, finished);
+  const match = seg ? matches?.get(seg.startTime) : undefined;
+  const pm = match?.primary ?? null;
+  const history = useMemo(() => {
+    if (!pm || !seg) return [];
+    const h = pisteHistory(pm.key);
+    if (!h.some((r) => r.start_t === seg.startTime))
+      h.push({ session_id: id, start_t: seg.startTime, duration: seg.duration, distance: seg.distance, vertical: seg.vertical, max_speed: seg.maxSpeed, avg_speed: seg.avgSpeed, wait: null });
+    return h.sort((x, y) => x.start_t - y.start_t);
+  }, [pm, seg, id]);
 
   if (!seg || !view)
     return (
@@ -1018,6 +1174,7 @@ function RunScreen({ id, segIndex, onBack, onGo }: { id: number; segIndex: numbe
           <T size={13} color={t.c.muted}>
             {clock(seg.startTime)}–{clock(seg.endTime)} · {int(seg.topAlt)} → {int(seg.bottomAlt)} m
           </T>
+          {pm && <PisteLine p={pm} parts={match?.parts} size={14} />}
         </View>
       </View>
 
@@ -1059,7 +1216,7 @@ function RunScreen({ id, segIndex, onBack, onGo }: { id: number; segIndex: numbe
       </Card>
 
       <SectionTitle>Kaart</SectionTitle>
-      <TrackMap analysis={view} height={240} />
+      <TrackMap analysis={view} area={area} height={240} />
 
       <SectionTitle>Cijfers</SectionTitle>
       <StatGrid
@@ -1090,6 +1247,8 @@ function RunScreen({ id, segIndex, onBack, onGo }: { id: number; segIndex: numbe
         ))}
       </Card>
 
+      {pm && history.length >= 2 && <PisteHistory name={pisteLabel(pm)} history={history} current={seg.startTime} />}
+
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 24 }}>
         <Btn title="Vorige" kind="secondary" flex disabled={pos <= 0} onPress={() => onGo(runIdx[pos - 1])} />
         <Btn title="Volgende" kind="secondary" flex disabled={pos < 0 || pos >= runIdx.length - 1} onPress={() => onGo(runIdx[pos + 1])} />
@@ -1099,6 +1258,68 @@ function RunScreen({ id, segIndex, onBack, onGo }: { id: number; segIndex: numbe
 }
 
 // --- Season & records -----------------------------------------------------------
+/** All runs on the same piste (all days), compared on average and top speed. */
+function PisteHistory({ name, history, current }: { name: string; history: PisteRun[]; current: number }) {
+  const t = useTheme();
+  const byAvg = [...history].sort((x, y) => y.avg_speed - x.avg_speed);
+  const rank = byAvg.findIndex((r) => r.start_t === current) + 1;
+  const bestAvg = byAvg[0];
+  const bestTop = Math.max(...history.map((r) => r.max_speed));
+  const days = new Set(history.map((r) => new Date(r.start_t).toDateString())).size;
+  const shown = [...history].reverse().slice(0, 12);
+  return (
+    <>
+      <SectionTitle>Op deze piste</SectionTitle>
+      <Card>
+        <T kind="semibold" size={15}>
+          {name}
+        </T>
+        <T size={13} color={t.c.muted} style={{ marginBottom: 8 }}>
+          {`${history.length}× gereden op ${days} ${days === 1 ? 'dag' : 'dagen'} · deze afdaling ${rank === 1 ? 'is je snelste' : `is ${rank}e van ${history.length}`} (gem. snelheid)`}
+        </T>
+        <View style={{ flexDirection: 'row', paddingVertical: 4 }}>
+          <T size={11} color={t.c.muted} style={{ flex: 1 }}>
+            {label(t, 'Wanneer')}
+          </T>
+          <T size={11} color={t.c.muted} style={{ width: 56, textAlign: 'right' }}>
+            {label(t, 'Duur')}
+          </T>
+          <T size={11} color={t.c.muted} style={{ width: 52, textAlign: 'right' }}>
+            {label(t, 'Gem.')}
+          </T>
+          <T size={11} color={t.c.muted} style={{ width: 52, textAlign: 'right' }}>
+            {label(t, 'Top')}
+          </T>
+        </View>
+        {shown.map((r) => {
+          const me = r.start_t === current;
+          const col = me ? t.c.accent : t.c.text;
+          const kind = me ? 'semibold' : 'body';
+          return (
+            <View key={r.start_t} style={{ flexDirection: 'row', paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider }}>
+              <T kind={kind} size={13} color={col} style={{ flex: 1 }} numberOfLines={1}>
+                {`${new Date(r.start_t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })} ${clock(r.start_t)}${me ? ' · deze' : ''}`}
+              </T>
+              <T kind={kind} size={13} color={col} style={{ width: 56, textAlign: 'right' }}>
+                {duration(r.duration)}
+              </T>
+              <T kind={r === bestAvg ? 'semibold' : kind} size={13} color={r === bestAvg ? t.c.accent : col} style={{ width: 52, textAlign: 'right' }}>
+                {kmhNum(r.avg_speed)}
+              </T>
+              <T kind={r.max_speed === bestTop ? 'semibold' : kind} size={13} color={r.max_speed === bestTop ? t.c.accent : col} style={{ width: 52, textAlign: 'right' }}>
+                {kmhNum(r.max_speed)}
+              </T>
+            </View>
+          );
+        })}
+        <T size={11} color={t.c.muted} style={{ marginTop: 6 }}>
+          km/u. Vergelijk vooral de gemiddelde snelheid: niet elke afdaling begint of eindigt op hetzelfde punt.
+        </T>
+      </Card>
+    </>
+  );
+}
+
 const fmtRecord = (r: RecordItem) =>
   r.unit === 'km/u' || r.unit === 'km' ? `${nl1(r.value)} ${r.unit}` : `${int(r.value)}${r.unit ? ` ${r.unit}` : ''}`;
 const shortDate = (t: number) => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -1109,6 +1330,7 @@ function SeasonScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (id: num
   const totals = useMemo(() => seasonTotals(days), [days]);
   const recs = useMemo(() => records(days), [days]);
   const current = totals.find((x) => x.season === seasonOf(Date.now())) ?? totals[0];
+  const favourites = useMemo(() => topPistes(8), []);
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
@@ -1177,6 +1399,27 @@ function SeasonScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (id: num
           );
         })}
       </View>
+
+      {favourites.length > 0 && (
+        <>
+          <SectionTitle>Meest gereden pistes</SectionTitle>
+          <Card>
+            {favourites.map((f, i) => (
+              <View key={f.piste_key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+                <View style={{ flex: 1 }}>
+                  <PisteLine p={{ key: f.piste_key, name: f.name, diff: f.diff as Difficulty | null, share: 1 }} size={15} />
+                  <T size={12} color={t.c.muted} style={{ marginLeft: 18 }}>
+                    {`${f.n}× · ${int(f.vertical)} m`}
+                  </T>
+                </View>
+                <T kind="display" size={17}>
+                  {kmhNum(f.best)}
+                </T>
+              </View>
+            ))}
+          </Card>
+        </>
+      )}
 
       {totals.length > 1 && (
         <>
@@ -1396,7 +1639,7 @@ function SettingsScreen({ onBack, current, onChoose }: { onBack: () => void; cur
       <SectionTitle>Over</SectionTitle>
       <T size={13} color={t.c.muted} style={{ lineHeight: 19 }}>
         © 2026 Patrick-Ster. Alle rechten voorbehouden.{'\n'}Kaartdata © OpenStreetMap-bijdragers (ODbL), kaart ©
-        OpenTopoMap (CC-BY-SA), CARTO, satellietbeelden © Esri/Maxar, pistes © OpenSnowMap.org. Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open
+        OpenTopoMap (CC-BY-SA), CARTO, satellietbeelden © Esri/Maxar, pistes © OpenSnowMap.org, piste- en liftnamen via Overpass API. Kaartbibliotheek Leaflet (BSD-2). Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open
         Font License).
       </T>
     </ScrollView>

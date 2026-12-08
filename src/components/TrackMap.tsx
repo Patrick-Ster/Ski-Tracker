@@ -5,13 +5,15 @@ import { WebView } from 'react-native-webview';
 import type { Analysis } from '../analysis';
 import { buildMapHtml } from '../mapHtml';
 import { useTheme } from '../theme';
+import type { OsmArea } from '../pistes';
 
 // Leaflet map. Map views (base layers): Topo, Satelliet, Licht, Donker; overlay: Pistes (OpenSnowMap).
 // Track colouring: by kind (run/lift) or by speed. Choices are remembered inside the map page.
-// Needs internet for the tiles; the profiles elsewhere work offline.
-export default function TrackMap({ analysis, height = 300 }: { analysis: Analysis; height?: number }) {
+// Leaflet is bundled and the piste layer comes from cached OSM data, so the map and pistes work
+// offline; background tiles come from the network, or from the WebView cache when seen before.
+export default function TrackMap({ analysis, area, height = 300 }: { analysis: Analysis; area?: OsmArea | null; height?: number }) {
   const t = useTheme();
-  const html = useMemo(() => buildMapHtml(analysis, t), [analysis, t]);
+  const html = useMemo(() => buildMapHtml(analysis, t, area), [analysis, t, area]);
 
   return (
     <View
@@ -29,6 +31,8 @@ export default function TrackMap({ analysis, height = 300 }: { analysis: Analysi
         source={{ html, baseUrl: 'https://skitracker.app/' }}
         style={{ flex: 1, backgroundColor: 'transparent' }}
         domStorageEnabled
+        cacheEnabled
+        cacheMode="LOAD_CACHE_ELSE_NETWORK"
         nestedScrollEnabled
       />
     </View>

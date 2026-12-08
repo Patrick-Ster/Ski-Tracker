@@ -129,6 +129,31 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
   - Zichtbaar op het dashboard, in het dagoverzicht en per lift in de lijst.
   - Simulatie: gemeten 4m02s bij een echte wachtrij van 4m00s; 30 van de 30 geslaagd.
 
+## Update: ronde 2 – pistenamen (OSM), offline kaart, afdalingen vergelijken
+- **Piste- en liftdata** (`src/pistes.ts`, puur, getest):
+  - Bron: alle `piste:type=downhill`-wegen en -relaties plus `aerialway`-lijnen uit OpenStreetMap.
+  - Een piste die OSM in stukken heeft geknipt, wordt op naam + moeilijkheid weer één piste. Wegen die in een benoemde relatie zitten, tellen niet dubbel.
+  - Pistevlakken (`area=yes`): een punt binnen het vlak ligt op afstand 0.
+- **Koppelen:**
+  - Elk GPS-punt van een afdaling gaat naar de dichtstbijzijnde piste binnen 30 m (lift: 40 m), met een meerderheidsfilter over 5 punten.
+  - Aandeel per piste naar afgelegde afstand. Hoofdpiste vanaf 30% (lift: 50%). Een afdaling over meerdere pistes ziet eruit als "A → B".
+  - Snelheid: een vooraf-filter op bounding box maakt het ~10× sneller, 27 ms voor 60 segmenten tegen 400 pistes (Node).
+- **Laden en cache** (`src/osm.ts`):
+  - Overpass API, met een tweede server als reserve. Gebied: de runs en liften van de dag ±2 km (niet de autorit). Boven 0,5° wordt overgeslagen.
+  - Opgeslagen in de tabel `osm_areas`. Een volgende dag in hetzelfde gebied gebruikt de cache, ook offline.
+  - De koppelingen van afgesloten dagen gaan naar `run_piste`, voor vergelijkingen over meerdere dagen. Eerdere dagen worden 4 s na het openen van de app op de achtergrond bijgewerkt, en dat stopt bij geen internet.
+- **In de app:**
+  - Dag: pistenaam met kleurstip per afdaling, liftnaam per lift, blokken "Per piste" (aantal, hoogtemeters, beste gemiddelde, top) en "Per lift" (aantal, gem. wachttijd).
+  - Afdaling: pistenaam en "Op deze piste": alle keren op die piste over alle dagen, met plaats op gemiddelde snelheid en de beste waarden gemarkeerd. Er wordt op gemiddelde snelheid vergeleken, want afdalingen beginnen niet altijd op hetzelfde punt.
+  - Seizoen: "Meest gereden pistes".
+- **Offline kaart:**
+  - Leaflet zit nu in de app (`src/leafletAsset.ts`, gegenereerd door `scripts/embed-leaflet.ts`) in plaats van van unpkg.
+  - De laag "Pistes" tekent de opgeslagen OSM-pistes in pistekleur, met liften gestippeld en naam bij aantikken. Zonder OSM-data valt hij terug op de OpenSnowMap-tegels.
+  - De WebView gebruikt `cacheMode=LOAD_CACHE_ELSE_NETWORK`: kaarttegels die je eerder online zag, blijven offline beschikbaar.
+  - Getest in Chromium met alle netwerk geblokkeerd: Leaflet laadt, de pistelaag en het spoor worden getekend, geen JS-fouten.
+- **Bewust niet gedaan: kaarttegels vooraf in bulk downloaden.** De gebruiksvoorwaarden van OpenTopoMap, Esri en CARTO staan bulk-download niet toe. Echte offline achtergrondkaarten vragen een eigen tegelbron, bijvoorbeeld een MBTiles-bestand dat je zelf maakt.
+- **Test:** `scripts/pistes-test.ts` (draait ook in CI) gebruikt een synthetische dag met pistes langs het echte pad, lokpistes op 80 m afstand, een gesplitste piste en een relatie. 20 van de 20 seeds slagen.
+
 ## What failed + why
 - **`npx expo install` kon geen versie-informatie ophalen**, omdat de netwerkregels van deze sessie `api.expo.dev` blokkeren. Opgelost met `EXPO_OFFLINE=1`: dan gebruikt Expo de versielijst die het al meeneemt.
 - **Lokaal een APK bouwen lukt niet**, omdat `dl.google.com` (de Android SDK) geblokkeerd is. Opgelost door het bouwen via GitHub Actions te laten lopen.
@@ -137,8 +162,12 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-0. Thema's controleren op de telefoon (vooral het live-scherm van Topokaart met de hoogtelijnen, en de donkere kaart van Gletsjer).
-1. De gebruiker zet het secret `KEYSTORE_PASSPHRASE` in de repo (Settings → Secrets and variables → Actions). Daarna de workflow opnieuw starten en de build controleren. Mislukt die, dan los ik de fouten op.
-2. De gebruiker opent de nieuwste Release op de telefoon, installeert de APK (eenmalig "installeren uit onbekende bron" toestaan) en zet de batterij-instellingen zoals in de app staat.
-3. Eerste test: een korte wandeling met het scherm uit, daarna een halve dag op de piste. Exporteer die dag als GPX en deel het bestand, dan kan ik de drempels in `src/analysis.ts` afstellen op echte data.
-4. Daarna fase 2: pistenamen en moeilijkheidsgraad via OpenStreetMap/Overpass, eventueel de barometer, en vergelijken tussen dagen.
+1. **Op de telefoon (build 9):**
+   - Open een skidag met internet. Onder de kaart staat kort "Pistenamen laden…", daarna verschijnen namen bij de afdalingen.
+   - Controleer of de namen kloppen. Bij foute koppelingen: GPX plus de juiste pistenamen sturen, dan stel ik de 30 m-drempel bij.
+   - Zet daarna de vliegtuigmodus aan en open de kaart: de pistelaag en het spoor moeten blijven werken.
+2. **Nog steeds gewenst:** een GPX van een echte dag plus de cijfers van Ski Tracks, om de herkenning af te stellen.
+3. **Ronde 3:**
+   - GPS-frequentie aanpassen aan wat je doet (lager in de lift en bij stilstand, om accu te sparen).
+   - Hoogte via de barometer (de OnePlus 12 heeft er een; via expo-sensors `Barometer`).
+   - Automatisch starten bij de eerste lift.

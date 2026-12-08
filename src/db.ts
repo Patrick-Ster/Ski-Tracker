@@ -35,6 +35,18 @@ export function getDb(): SQLite.SQLiteDatabase {
     CREATE INDEX IF NOT EXISTS points_session ON points(session_id, t);
     CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
     CREATE TABLE IF NOT EXISTS summaries (session_id INTEGER PRIMARY KEY, version INTEGER NOT NULL, json TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS osm_areas (id INTEGER PRIMARY KEY AUTOINCREMENT, s REAL, w REAL, n REAL, e REAL, fetched INTEGER, json TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS run_piste (
+      session_id INTEGER NOT NULL,
+      start_t INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      piste_key TEXT NOT NULL,
+      name TEXT NOT NULL,
+      diff TEXT,
+      duration REAL, distance REAL, vertical REAL, max_speed REAL, avg_speed REAL, wait REAL,
+      PRIMARY KEY (session_id, start_t)
+    );
+    CREATE INDEX IF NOT EXISTS run_piste_key ON run_piste(piste_key);
   `);
   return db;
 }
@@ -118,6 +130,8 @@ export function deleteSession(id: number): void {
     d.runSync('DELETE FROM points WHERE session_id = ?', id);
     d.runSync('DELETE FROM sessions WHERE id = ?', id);
     d.runSync('DELETE FROM summaries WHERE session_id = ?', id);
+    d.runSync('DELETE FROM run_piste WHERE session_id = ?', id);
+    d.runSync('DELETE FROM state WHERE key = ?', `setting:pisteDone:${id}`);
   });
 }
 

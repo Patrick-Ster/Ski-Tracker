@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "leaflet": "^1.9.4",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3"
   },

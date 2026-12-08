@@ -2,8 +2,37 @@
 // Builds the Leaflet map page. Pure function (no React Native), so it can be tested in a browser.
 import type { Analysis } from './analysis';
 import type { Theme } from './theme';
+import type { OsmArea } from './pistes';
+import { LEAFLET_CSS, LEAFLET_JS } from './leafletAsset';
 
-export function buildMapHtml(analysis: Analysis, t: Theme): string {
+const DIFF_COLOR = (t: Theme): Record<string, string> => ({
+  novice: '#2E9E4F',
+  easy: t.c.pisteBlue,
+  intermediate: t.c.pisteRed,
+  advanced: t.dark ? '#E6E6E6' : '#111111',
+  expert: t.dark ? '#E6E6E6' : '#111111',
+  freeride: '#F08A24',
+  extreme: '#F08A24',
+  unknown: '#8A8A8A',
+});
+
+/** Pistes and lifts near the track, as compact arrays for the page. */
+function vectorData(area: OsmArea | null | undefined, analysis: Analysis) {
+  if (!area || analysis.points.length === 0) return null;
+  let s = 90, w = 180, n = -90, e = -180;
+  for (const p of analysis.points) {
+    s = Math.min(s, p.lat); n = Math.max(n, p.lat); w = Math.min(w, p.lon); e = Math.max(e, p.lon);
+  }
+  const pad = 0.012; // ~1 km around the track
+  const near = (b: number[]) => b[0] <= n + pad && b[2] >= s - pad && b[1] <= e + pad && b[3] >= w - pad;
+  const r5 = (l: [number, number][]) => l.map(([a, o]) => [Math.round(a * 1e5) / 1e5, Math.round(o * 1e5) / 1e5]);
+  return {
+    pistes: area.pistes.filter((p) => near(p.bbox)).map((p) => ({ n: p.name, d: p.diff, l: p.lines.map(r5), a: p.areas.map(r5) })),
+    lifts: area.lifts.filter((l) => near(l.bbox)).map((l) => ({ n: l.name, l: l.lines.map(r5) })),
+  };
+}
+
+export function buildMapHtml(analysis: Analysis, t: Theme, area?: OsmArea | null): string {
     const { points, segments, speed } = analysis;
     const step = Math.max(1, Math.floor(points.length / 3000)); // keep the page light
     const idx: number[] = [];
@@ -29,12 +58,15 @@ export function buildMapHtml(analysis: Analysis, t: Theme): string {
       lift: t.c.lift,
       other: t.c.other,
       defaultBase: t.darkMap ? 'Donker' : 'Topo',
+      vec: vectorData(area, analysis),
+      diff: DIFF_COLOR(t),
+      liftLine: t.dark ? '#C9D2DB' : '#333333',
       ui: { bg: t.c.surface, text: t.c.text, muted: t.c.muted, accent: t.c.accent, border: t.c.divider },
     });
     return `<!DOCTYPE html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>${LEAFLET_CSS}</style>
+<script>${LEAFLET_JS}</script>
 <style>
 html,body,#m{margin:0;height:100%;background:${t.c.surface};font-family:sans-serif}
 #off{position:absolute;top:40%;width:100%;text-align:center;color:${t.c.muted}}
@@ -42,24 +74,38 @@ html,body,#m{margin:0;height:100%;background:${t.c.surface};font-family:sans-ser
 .bar button{border:0;background:transparent;color:${t.c.text};font-size:12px;font-weight:600;padding:8px 9px;border-radius:8px;min-height:32px}
 .bar button.on{background:${t.c.accent};color:${t.dark ? '#06222E' : '#FFFFFF'}}
 #bases{top:8px;left:8px;flex-wrap:wrap;max-width:calc(100% - 24px)}
-#modes{bottom:24px;left:8px}
-#legend{position:absolute;z-index:1000;bottom:24px;right:8px;background:${t.c.surface};border:1px solid ${t.c.divider};border-radius:8px;padding:5px 7px;font-size:11px;color:${t.c.text};line-height:1.5}
+#modes{bottom:30px;left:8px}
+.leaflet-control-attribution{font-size:9px;line-height:1.3;max-width:100%}
+#legend{position:absolute;z-index:1000;bottom:30px;right:8px;background:${t.c.surface};border:1px solid ${t.c.divider};border-radius:8px;padding:5px 7px;font-size:11px;color:${t.c.text};line-height:1.5}
 #legend i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
 </style></head>
-<body><div id="m"></div><div id="off">Kaart laden… (internet nodig)</div>
+<body><div id="m"></div><div id="off">Kaart kon niet laden.</div>
 <div class="bar" id="bases"></div><div class="bar" id="modes"></div><div id="legend"></div>
 <script>
 var d=${data};
 var store={get:function(k,v){try{return localStorage.getItem(k)||v}catch(e){return v}},set:function(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 if(window.L){document.getElementById('off').remove();
 var m=L.map('m',{zoomControl:false,preferCanvas:true,attributionControl:true});
+m.attributionControl.setPrefix(false);
 var bases={
  'Topo':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,subdomains:'abc',attribution:'© OpenStreetMap-bijdragers, © OpenTopoMap (CC-BY-SA)'}),
  'Satelliet':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Beelden © Esri, Maxar, Earthstar Geographics'}),
  'Licht':L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap-bijdragers © CARTO'}),
  'Donker':L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap-bijdragers © CARTO'})
 };
-var pistes=L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenSnowMap.org'});
+// Pistes: own vector layer from cached OpenStreetMap data (works offline), else OpenSnowMap tiles.
+var pistes;
+if(d.vec&&(d.vec.pistes.length||d.vec.lifts.length)){
+ pistes=L.layerGroup();
+ d.vec.pistes.forEach(function(p){var c=d.diff[p.d]||d.diff.unknown;var nm=p.n||'Piste zonder naam';
+  p.a.forEach(function(g){L.polygon(g,{color:c,weight:1,opacity:.5,fillColor:c,fillOpacity:.12,interactive:false}).addTo(pistes)});
+  p.l.forEach(function(g){L.polyline(g,{color:c,weight:4,opacity:.55,dashArray:(p.d==='freeride'||p.d==='extreme')?'4 6':null}).bindPopup(nm).addTo(pistes)});
+ });
+ d.vec.lifts.forEach(function(l){l.l.forEach(function(g){L.polyline(g,{color:d.liftLine,weight:2,opacity:.8,dashArray:'2 5'}).bindPopup(l.n).addTo(pistes)})});
+ m.attributionControl.addAttribution('Pistes © OpenStreetMap-bijdragers (ODbL)');
+}else{
+ pistes=L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenSnowMap.org'});
+}
 var base=store.get('base',d.defaultBase); if(!bases[base]) base=d.defaultBase;
 var showPistes=store.get('pistes','1')==='1';
 var mode=store.get('mode','soort');
@@ -101,7 +147,7 @@ function buttons(){
  Object.keys(bases).forEach(function(k){var e=document.createElement('button');e.textContent=k;if(k===base)e.className='on';
   e.onclick=function(){m.removeLayer(bases[base]);base=k;bases[base].addTo(m);bases[base].bringToBack();store.set('base',k);buttons()};b.appendChild(e)});
  var p=document.createElement('button');p.textContent='Pistes';if(showPistes)p.className='on';
- p.onclick=function(){showPistes=!showPistes;if(showPistes)pistes.addTo(m);else m.removeLayer(pistes);store.set('pistes',showPistes?'1':'0');buttons()};b.appendChild(p);
+ p.onclick=function(){showPistes=!showPistes;if(showPistes){pistes.addTo(m);draw();}else m.removeLayer(pistes);store.set('pistes',showPistes?'1':'0');buttons()};b.appendChild(p);
  var md=document.getElementById('modes'); md.innerHTML='';
  [['soort','Soort'],['snelheid','Snelheid']].forEach(function(x){var e=document.createElement('button');e.textContent=x[1];if(x[0]===mode)e.className='on';
   e.onclick=function(){mode=x[0];store.set('mode',mode);draw();buttons()};md.appendChild(e)});
