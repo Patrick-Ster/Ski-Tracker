@@ -136,6 +136,7 @@ export function deleteSession(id: number): void {
     d.runSync('DELETE FROM summaries WHERE session_id = ?', id);
     d.runSync('DELETE FROM run_piste WHERE session_id = ?', id);
     d.runSync('DELETE FROM state WHERE key = ?', `setting:pisteDone:${id}`);
+    d.runSync('DELETE FROM state WHERE key = ?', `setting:weather:${id}`);
   });
 }
 
@@ -165,4 +166,15 @@ export function insertSession(start: number, end: number | null, name: string | 
 
 export function sessionExistsAt(start: number): boolean {
   return getDb().getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM sessions WHERE start = ?', start)!.n > 0;
+}
+
+/** True when a day already covers part of this time span (to skip duplicate imports). */
+export function sessionOverlaps(start: number, end: number): boolean {
+  return (
+    getDb().getFirstSync<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM sessions WHERE start <= ? AND COALESCE(end, start) >= ?',
+      end,
+      start,
+    )!.n > 0
+  );
 }

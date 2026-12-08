@@ -11,9 +11,19 @@ import type { OsmArea } from '../pistes';
 // Track colouring: by kind (run/lift) or by speed. Choices are remembered inside the map page.
 // Leaflet is bundled and the piste layer comes from cached OSM data, so the map and pistes work
 // offline; background tiles come from the network, or from the WebView cache when seen before.
-export default function TrackMap({ analysis, area, height = 300 }: { analysis: Analysis; area?: OsmArea | null; height?: number }) {
+export default function TrackMap({
+  analysis,
+  area,
+  height = 300,
+  replay = false,
+}: {
+  analysis: Analysis;
+  area?: OsmArea | null;
+  height?: number;
+  replay?: boolean;
+}) {
   const t = useTheme();
-  const html = useMemo(() => buildMapHtml(analysis, t, area), [analysis, t, area]);
+  const html = useMemo(() => buildMapHtml(analysis, t, area, { replay }), [analysis, t, area, replay]);
 
   return (
     <View

@@ -32,18 +32,19 @@ function vectorData(area: OsmArea | null | undefined, analysis: Analysis) {
   };
 }
 
-export function buildMapHtml(analysis: Analysis, t: Theme, area?: OsmArea | null): string {
+export function buildMapHtml(analysis: Analysis, t: Theme, area?: OsmArea | null, opts: { replay?: boolean } = {}): string {
     const { points, segments, speed } = analysis;
     const step = Math.max(1, Math.floor(points.length / 3000)); // keep the page light
     const idx: number[] = [];
     for (let i = 0; i < points.length; i += step) idx.push(i);
     if (points.length && idx[idx.length - 1] !== points.length - 1) idx.push(points.length - 1);
-    // compact track: [lat, lon, km/h, kind] with kind 0 other, 1 run, 2 lift
+    // compact track: [lat, lon, km/h, kind, seconds since start] with kind 0 other, 1 run, 2 lift
     const kindAt = new Array<number>(points.length).fill(0);
     segments.forEach((s) => {
       for (let i = s.start; i <= s.end; i++) kindAt[i] = s.kind === 'run' ? 1 : 2;
     });
-    const track = idx.map((i) => [+points[i].lat.toFixed(6), +points[i].lon.toFixed(6), Math.round(speed[i] * 3.6), kindAt[i]]);
+    const t0 = points.length ? points[0].t : 0;
+    const track = idx.map((i) => [+points[i].lat.toFixed(6), +points[i].lon.toFixed(6), Math.round(speed[i] * 3.6), kindAt[i], Math.round((points[i].t - t0) / 1000)]);
     const labels: { lat: number; lon: number; txt: string; kind: string }[] = [];
     let r = 0;
     let l = 0;
@@ -59,6 +60,8 @@ export function buildMapHtml(analysis: Analysis, t: Theme, area?: OsmArea | null
       other: t.c.other,
       defaultBase: t.darkMap ? 'Donker' : 'Topo',
       vec: vectorData(area, analysis),
+      replay: !!opts.replay,
+      t0,
       diff: DIFF_COLOR(t),
       liftLine: t.dark ? '#C9D2DB' : '#333333',
       ui: { bg: t.c.surface, text: t.c.text, muted: t.c.muted, accent: t.c.accent, border: t.c.divider },
@@ -77,6 +80,7 @@ html,body,#m{margin:0;height:100%;background:${t.c.surface};font-family:sans-ser
 #modes{bottom:30px;left:8px}
 .leaflet-control-attribution{font-size:9px;line-height:1.3;max-width:100%}
 #legend{position:absolute;z-index:1000;bottom:30px;right:8px;background:${t.c.surface};border:1px solid ${t.c.divider};border-radius:8px;padding:5px 7px;font-size:11px;color:${t.c.text};line-height:1.5}
+#legend .big{font-size:15px;font-weight:700}
 #legend i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
 </style></head>
 <body><div id="m"></div><div id="off">Kaart kon niet laden.</div>
@@ -149,8 +153,41 @@ function buttons(){
  var p=document.createElement('button');p.textContent='Pistes';if(showPistes)p.className='on';
  p.onclick=function(){showPistes=!showPistes;if(showPistes){pistes.addTo(m);draw();}else m.removeLayer(pistes);store.set('pistes',showPistes?'1':'0');buttons()};b.appendChild(p);
  var md=document.getElementById('modes'); md.innerHTML='';
- [['soort','Soort'],['snelheid','Snelheid']].forEach(function(x){var e=document.createElement('button');e.textContent=x[1];if(x[0]===mode)e.className='on';
-  e.onclick=function(){mode=x[0];store.set('mode',mode);draw();buttons()};md.appendChild(e)});
+ function btn(txt,on,fn){var e=document.createElement('button');e.textContent=txt;if(on)e.className='on';e.onclick=fn;md.appendChild(e);}
+ if(rp){
+  btn(rp.playing?'Pauze':'Afspelen',false,function(){ if(!rp.playing && rp.tt>=d.track[d.track.length-1][4]){rp.tt=0;rp.i=0;} rp.playing=!rp.playing; buttons(); });
+  btn(rp.speed+'×',true,function(){ rp.speed=rp.speed===60?300:rp.speed===300?1000:60; buttons(); });
+  btn('Sluit',false,stopReplay);
+  return;
+ }
+ [['soort','Soort'],['snelheid','Snelheid']].forEach(function(x){btn(x[1],x[0]===mode,function(){mode=x[0];store.set('mode',mode);draw();buttons()})});
+ if(d.replay && d.track.length>1) btn('▶ Afspelen',false,startReplay);
+}
+// --- replay: a dot follows the day, with clock and speed; breaks of 5+ minutes are skipped ---
+var rp=null;
+function clockAt(sec){return new Date(d.t0+sec*1000).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'})}
+function startReplay(){
+ var tr=d.track; if(tr.length<2) return;
+ rp={tt:0,speed:300,playing:true,last:null,i:0};
+ rp.dot=L.circleMarker([tr[0][0],tr[0][1]],{radius:8,color:'#FFFFFF',weight:3,fillColor:d.ui.accent,fillOpacity:1}).addTo(m);
+ m.setView([tr[0][0],tr[0][1]],Math.max(m.getZoom(),14));
+ buttons(); rp.raf=requestAnimationFrame(step);
+}
+function stopReplay(){ if(!rp) return; cancelAnimationFrame(rp.raf); m.removeLayer(rp.dot); rp=null; buttons(); legend(); }
+function step(ts){
+ if(!rp) return;
+ var tr=d.track, end=tr[tr.length-1][4];
+ if(rp.playing){ if(rp.last!=null) rp.tt+=(ts-rp.last)/1000*rp.speed; rp.last=ts; } else rp.last=null;
+ while(rp.i<tr.length-2 && tr[rp.i+1][4]<=rp.tt) rp.i++;
+ if(rp.i<tr.length-1 && tr[rp.i+1][4]-tr[rp.i][4]>300 && rp.tt>tr[rp.i][4]+5) rp.tt=tr[rp.i+1][4];
+ if(rp.tt>=end){ rp.tt=end; rp.i=tr.length-2; if(rp.playing){rp.playing=false; buttons();} }
+ var a=tr[rp.i], b=tr[Math.min(rp.i+1,tr.length-1)], span=Math.max(1,b[4]-a[4]), f=Math.min(1,Math.max(0,(rp.tt-a[4])/span));
+ var ll=L.latLng(a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f);
+ rp.dot.setLatLng(ll);
+ if(!m.getBounds().pad(-0.15).contains(ll)) m.panTo(ll,{animate:false});
+ var kind=a[3]===1?'afdaling':a[3]===2?'lift':'';
+ document.getElementById('legend').innerHTML='<div class="big">'+clockAt(rp.tt)+'</div><div>'+Math.round(a[2])+' km/u'+(kind?' · '+kind:'')+'</div>';
+ rp.raf=requestAnimationFrame(step);
 }
 buttons(); draw();
 if(d.track.length>1){m.fitBounds(L.latLngBounds(d.track.map(function(p){return [p[0],p[1]]})),{padding:[40,40]});}

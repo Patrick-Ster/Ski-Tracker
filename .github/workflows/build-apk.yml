@@ -36,6 +36,8 @@ jobs:
         run: npx tsx scripts/altitude-test.ts
       - name: Test adaptive GPS rate
         run: npx tsx scripts/gpsmode-test.ts
+      - name: Test import, calories, weather summary and avalanche links
+        run: npx tsx scripts/round4-test.ts
 
       - name: Set version
         run: |

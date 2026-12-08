@@ -3,7 +3,7 @@
 import { analyse, DayStats } from './analysis';
 import { getDb, getPoints, listSessions, Session } from './db';
 
-const SUMMARY_VERSION = 3; // bump when the analysis changes, so cached summaries are recomputed (3: sea-level altitude, barometer)
+const SUMMARY_VERSION = 4; // bump when the analysis changes, so cached summaries are recomputed (3: sea-level altitude, barometer; 4: metHours)
 
 export type DaySummary = { id: number; start: number; end: number | null; name: string | null; stats: DayStats };
 
@@ -47,6 +47,7 @@ export type SeasonTotals = {
   runTime: number;
   liftWait: number;
   maxSpeed: number;
+  metHours: number;
 };
 
 export type RecordItem = { key: string; label: string; value: number; unit: string; dayId: number; dayStart: number };
@@ -74,7 +75,7 @@ export function seasonTotals(days: DaySummary[]): SeasonTotals[] {
     const key = seasonOf(d.start);
     const t =
       by.get(key) ??
-      { season: key, days: 0, runs: 0, descent: 0, skiDistance: 0, totalDistance: 0, runTime: 0, liftWait: 0, maxSpeed: 0 };
+      { season: key, days: 0, runs: 0, descent: 0, skiDistance: 0, totalDistance: 0, runTime: 0, liftWait: 0, maxSpeed: 0, metHours: 0 };
     t.days++;
     t.runs += d.stats.runs;
     t.descent += d.stats.descent;
@@ -83,6 +84,7 @@ export function seasonTotals(days: DaySummary[]): SeasonTotals[] {
     t.runTime += d.stats.runTime;
     t.liftWait += d.stats.liftWait ?? 0;
     t.maxSpeed = Math.max(t.maxSpeed, d.stats.maxSpeed);
+    t.metHours += d.stats.metHours ?? 0;
     by.set(key, t);
   }
   return [...by.values()].sort((a, b) => b.season.localeCompare(a.season));

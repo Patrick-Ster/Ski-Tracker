@@ -7,6 +7,7 @@ import {
   AppState,
   BackHandler,
   Linking,
+  Modal,
   Pressable,
   ScrollView,
   Switch,
@@ -21,7 +22,12 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import Svg, { Path } from 'react-native-svg';
-import { analyse, Analysis, clock, DayPart, dayParts, duration, km, sliceAnalysis, speedProfile } from './src/analysis';
+import { analyse, Analysis, clock, DayPart, dayParts, duration, kcal, km, sliceAnalysis, speedProfile } from './src/analysis';
+import { captureRef } from 'react-native-view-shot';
+import * as Sharing from 'expo-sharing';
+import ShareCard from './src/components/ShareCard';
+import { dayWeather, DayWeather } from './src/weather';
+import { bulletinsFor } from './src/avalanche';
 import {
   deleteSession,
   getActiveSessionId,
@@ -37,7 +43,7 @@ import { gpsModeNow, hasBarometer, isTracking, requestPermissions, resumeIfNeede
 import { knownRegions, syncGeofences } from './src/autostart';
 import { GPS_MODE_WORD } from './src/gpsMode';
 import { shareGpx } from './src/gpx';
-import { exportBackup, lastBackupTime, restoreBackup } from './src/backup';
+import { exportBackup, importTrackFile, lastBackupTime, restoreBackup } from './src/backup';
 import { setupNotifications, SettingKey, settingOn } from './src/notify';
 import { areaFor, backfillPistes, cachedArea, pisteHistory, PisteRun, PISTE_VERSION, saveMatches, topPistes } from './src/osm';
 import { Difficulty, matchDay, OsmArea, pisteLabel, PisteShare, skiBbox } from './src/pistes';
@@ -62,6 +68,10 @@ const int = (n: number) => Math.round(n).toLocaleString('nl-NL');
 const hm = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}`;
 const hms = (sec: number) =>
   `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+const weightKg = () => {
+  const v = Number(getSetting('weight'));
+  return v >= 30 && v <= 200 ? v : 75;
+};
 const dayLabel = (s: Session) =>
   s.name || new Date(s.start).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -670,6 +680,11 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
           [dash(st?.maxLiftWait, (x) => nl1(x / 60)), 'min', 'Langste rij'],
         ]}
       />
+      {st && st.totalTime > 0 && (
+        <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
+          {`≈ ${int(kcal(st, weightKg()))} kcal verbrand (schatting voor ${weightKg()} kg)`}
+        </T>
+      )}
 
       {data && data.points.length > 1 && (
         <>
@@ -833,6 +848,132 @@ function PartChips({ parts, selected, onSelect }: { parts: DayPart[]; selected: 
   );
 }
 
+function useWeather(id: number, full: Analysis, live: boolean) {
+  const [state, setState] = useState<{ w: DayWeather | null; status: 'loading' | 'ok' | 'offline' }>(() => {
+    const c = getSetting(`weather:${id}`);
+    return { w: c ? (JSON.parse(c) as DayWeather) : null, status: c ? 'ok' : 'loading' };
+  });
+  useEffect(() => {
+    let alive = true;
+    dayWeather(id, full, live, { get: (k) => getSetting(k), set: (k, v) => setSetting(k, v) })
+      .then((w) => alive && setState({ w, status: w ? 'ok' : 'offline' }))
+      .catch(() => alive && setState((x) => ({ ...x, status: x.w ? 'ok' : 'offline' })));
+    return () => {
+      alive = false;
+    };
+  }, [id, full, live]);
+  return state;
+}
+
+function WeatherCard({ w, status }: { w: DayWeather | null; status: string }) {
+  const t = useTheme();
+  const deg = (x: number) => `${Math.round(x)}°`;
+  return (
+    <>
+      <SectionTitle>Weer</SectionTitle>
+      {!w ? (
+        <T size={13} color={t.c.muted}>
+          {status === 'loading' ? 'Weer laden…' : 'Weer volgt zodra je internet hebt.'}
+        </T>
+      ) : (
+        <Card>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+            <T kind="semibold" size={16}>
+              {w.sky}
+            </T>
+            {!w.final && (
+              <T size={11} color={t.c.muted}>
+                {`bijgewerkt ${clock(w.fetched)}`}
+              </T>
+            )}
+          </View>
+          {(
+            [
+              [`Boven (${int(w.topAlt)} m)`, `${deg(w.tempTop.min)} … ${deg(w.tempTop.max)} C`],
+              [`Dal (${int(w.bottomAlt)} m)`, `${deg(w.tempBottom.min)} … ${deg(w.tempBottom.max)} C`],
+              ['Wind boven', `${Math.round(w.windTop)} km/u, stoten ${Math.round(w.gustTop)}`],
+              ['Verse sneeuw (48 u ervoor)', `${nl1(w.freshSnow48h)} cm${w.snowDuring >= 0.5 ? ` · ${nl1(w.snowDuring)} cm tijdens` : ''}`],
+              ...(w.freezingLevel != null ? [['Nulgradengrens', `${int(Math.round(w.freezingLevel / 50) * 50)} m`]] : []),
+            ] as [string, string][]
+          ).map(([k, v], i) => (
+            <View key={k} style={{ flexDirection: 'row', paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, marginTop: i ? 0 : 6 }}>
+              <T size={14} color={t.c.muted} style={{ flex: 1 }}>
+                {k}
+              </T>
+              <T kind="semibold" size={14}>
+                {v}
+              </T>
+            </View>
+          ))}
+          <T size={10} color={t.c.muted} style={{ marginTop: 4 }}>
+            Modeldata Open-Meteo.com (CC BY 4.0), op de hoogte van je hoogste en laagste punt.
+          </T>
+        </Card>
+      )}
+    </>
+  );
+}
+
+function AvalancheLinks({ lat, lon }: { lat: number; lon: number }) {
+  const t = useTheme();
+  const list = bulletinsFor(lat, lon);
+  return (
+    <>
+      <SectionTitle>Lawinebulletin</SectionTitle>
+      <Card>
+        <T size={13} color={t.c.muted} style={{ marginBottom: 8 }}>
+          Officieel bulletin van vandaag. Lees het vóór je naast de piste gaat.
+        </T>
+        {list.map((b, i) => (
+          <Pressable
+            key={b.url + b.name}
+            onPress={() => Linking.openURL(b.url)}
+            accessibilityRole="link"
+            style={({ pressed }) => ({ paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, opacity: pressed ? 0.6 : 1, flexDirection: 'row', alignItems: 'center' })}
+          >
+            <T kind="semibold" size={15} color={t.c.accent} style={{ flex: 1 }}>
+              {b.name}
+            </T>
+            <ChevronIcon color={t.c.muted} />
+          </Pressable>
+        ))}
+      </Card>
+    </>
+  );
+}
+
+function ShareModal({ visible, onClose, analysis, title, subtitle }: { visible: boolean; onClose: () => void; analysis: Analysis; title: string; subtitle: string }) {
+  const t = useTheme();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ref = useRef<any>(null);
+  const [busy, setBusy] = useState(false);
+  const share = async () => {
+    setBusy(true);
+    try {
+      const uri = await captureRef(ref, { format: 'png', quality: 1, width: 1080, height: 1350, result: 'tmpfile' });
+      await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Deel je skidag' });
+    } catch (e) {
+      Alert.alert('Delen mislukt', e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <ShareCard ref={ref} analysis={analysis} title={title} subtitle={subtitle} kcal={kcal(analysis.stats, weightKg())} />
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 16, width: 360 }}>
+          <Btn title="Sluiten" kind="secondary" flex onPress={onClose} />
+          <Btn title={busy ? 'Bezig…' : 'Delen'} flex onPress={share} disabled={busy} />
+        </View>
+        <T size={11} color="#D0D0D0" style={{ marginTop: 8 }}>
+          {t.name}-stijl · wissel van stijl in Instellingen
+        </T>
+      </View>
+    </Modal>
+  );
+}
+
 function DayScreen({
   id,
   initialPart,
@@ -853,6 +994,8 @@ function DayScreen({
   const [editing, setEditing] = useState(false);
   const [showLifts, setShowLifts] = useState(false);
   const { area, status: pisteStatus, matches } = usePisteMatch(id, full, session?.end != null);
+  const weather = useWeather(id, full, session?.end == null);
+  const [sharing, setSharing] = useState(false);
   const perPiste = useMemo(() => {
     const g = new Map<string, { p: PisteShare; n: number; top: number; avg: number; vert: number; waits: number[] }>();
     if (!matches) return { runs: [], lifts: [] };
@@ -970,7 +1113,7 @@ function DayScreen({
       </View>
 
       <SectionTitle>Kaart</SectionTitle>
-      <TrackMap analysis={a} area={area} height={260} />
+      <TrackMap analysis={a} area={area} height={280} replay />
       {!area && pisteStatus !== 'none' && (
         <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
           {pisteStatus === 'loading'
@@ -1008,8 +1151,15 @@ function DayScreen({
           [nl1(s.totalDistance / 1000), 'km', 'Totale afstand'],
           [s.maxAlt != null ? int(s.maxAlt) : '–', 'm', 'Hoogste punt'],
           [s.minAlt != null ? int(s.minAlt) : '–', 'm', 'Laagste punt'],
+          [`≈ ${int(kcal(s, weightKg()))}`, 'kcal', `Calorieën (${weightKg()} kg)`],
+          [String(s.lifts ? Math.round(s.ascentByLift / s.lifts) : 0), 'm', 'Gem. per lift'],
         ]}
       />
+
+      <WeatherCard w={weather.w} status={weather.status} />
+      {isToday(session.start) && full.points.length > 0 && (
+        <AvalancheLinks lat={full.points[full.points.length - 1].lat} lon={full.points[full.points.length - 1].lon} />
+      )}
 
       {perPiste.runs.length > 0 && (
         <>
@@ -1128,7 +1278,17 @@ function DayScreen({
         })}
       </View>
 
-      <View style={{ flexDirection: 'row', gap: 10, marginTop: 24 }}>
+      <View style={{ marginTop: 24 }}>
+        <Btn title="Deel als afbeelding" onPress={() => setSharing(true)} disabled={a.points.length < 2} />
+      </View>
+      <ShareModal
+        visible={sharing}
+        onClose={() => setSharing(false)}
+        analysis={a}
+        title={dayLabel(session) + (part >= 0 && parts[part] ? ` · ${parts[part].name}` : '')}
+        subtitle={`${new Date(session.start).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })}${weather.w ? ` · ${weather.w.sky}, ${Math.round(weather.w.tempTop.avg)} °C boven` : ''}`}
+      />
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
         <Btn
           title="Exporteer GPX"
           kind="secondary"
@@ -1381,6 +1541,9 @@ function SeasonScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (id: num
               [nl1(current.totalDistance / 1000), 'km', 'Totaal'],
             ]}
           />
+          <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
+            {`≈ ${int(current.metHours * weightKg())} kcal verbrand dit seizoen (schatting)`}
+          </T>
         </>
       )}
 
@@ -1523,6 +1686,41 @@ function SettingSwitch({
   );
 }
 
+function WeightSetting() {
+  const t = useTheme();
+  const [v, setV] = useState(() => String(weightKg()));
+  const save = () => {
+    const n = Math.round(Number(v.replace(',', '.')));
+    if (n >= 30 && n <= 200) setSetting('weight', String(n));
+    setV(String(weightKg()));
+  };
+  return (
+    <Card>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <T kind="semibold" size={15}>
+            Gewicht
+          </T>
+          <T size={12} color={t.c.muted}>
+            Alleen voor de calorie-schatting (MET-waarden). Blijft op je telefoon.
+          </T>
+        </View>
+        <TextInput
+          value={v}
+          onChangeText={setV}
+          onEndEditing={save}
+          onSubmitEditing={save}
+          keyboardType="numeric"
+          maxLength={3}
+          accessibilityLabel="Gewicht in kilo"
+          style={{ width: 64, textAlign: 'right', backgroundColor: t.c.surface, color: t.c.text, borderRadius: 10, paddingHorizontal: 10, fontFamily: t.f.semibold, fontSize: 16, borderWidth: 1, borderColor: t.c.divider }}
+        />
+        <T size={14}>kg</T>
+      </View>
+    </Card>
+  );
+}
+
 /** Auto-start, battery saver and barometer status. */
 function RecordingSection() {
   const t = useTheme();
@@ -1629,6 +1827,40 @@ function BackupSection() {
           }}
         />
       </View>
+      <View style={{ height: 1, backgroundColor: t.c.divider, marginVertical: 12 }} />
+      <T kind="semibold" size={15}>
+        Importeren uit Ski Tracks
+      </T>
+      <T size={12} color={t.c.muted} style={{ marginTop: 2 }}>
+        Exporteer in Ski Tracks een dag als GPX (of KML) en kies het bestand hier. Elke dag wordt een skidag met alle analyses;
+        dagen die al bestaan, worden overgeslagen.
+      </T>
+      <View style={{ height: 10 }} />
+      <Btn
+        title="Importeer GPX/KML"
+        kind="secondary"
+        disabled={busy}
+        onPress={async () => {
+          setBusy(true);
+          try {
+            const r = await importTrackFile();
+            if (r) {
+              Alert.alert(
+                'Import klaar',
+                `${r.added} ${r.added === 1 ? 'dag' : 'dagen'} toegevoegd${r.skipped ? `, ${r.skipped} overgeslagen (bestond al)` : ''}.${r.warning ? `\n\n${r.warning}` : ''}`,
+              );
+              backfillPistes()
+                .catch(() => 0)
+                .then(() => syncGeofences())
+                .catch(() => {});
+            }
+          } catch (e) {
+            Alert.alert('Import mislukt', e instanceof Error ? e.message : String(e));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
     </Card>
   );
 }
@@ -1707,6 +1939,9 @@ function SettingsScreen({ onBack, current, onChoose }: { onBack: () => void; cur
       <SectionTitle>Opnemen</SectionTitle>
       <RecordingSection />
 
+      <SectionTitle>Profiel</SectionTitle>
+      <WeightSetting />
+
       <SectionTitle>Back-up</SectionTitle>
       <BackupSection />
 
@@ -1727,7 +1962,7 @@ function SettingsScreen({ onBack, current, onChoose }: { onBack: () => void; cur
       <SectionTitle>Over</SectionTitle>
       <T size={13} color={t.c.muted} style={{ lineHeight: 19 }}>
         © 2026 Patrick-Ster. Alle rechten voorbehouden.{'\n'}Kaartdata © OpenStreetMap-bijdragers (ODbL), kaart ©
-        OpenTopoMap (CC-BY-SA), CARTO, satellietbeelden © Esri/Maxar, pistes © OpenSnowMap.org, piste- en liftnamen via Overpass API. Kaartbibliotheek Leaflet (BSD-2). Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open
+        OpenTopoMap (CC-BY-SA), CARTO, satellietbeelden © Esri/Maxar, pistes © OpenSnowMap.org, piste- en liftnamen via Overpass API, weer © Open-Meteo.com (CC BY 4.0). Kaartbibliotheek Leaflet (BSD-2). Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open
         Font License).
       </T>
     </ScrollView>

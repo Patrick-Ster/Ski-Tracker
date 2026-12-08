@@ -3,7 +3,8 @@
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import type { Point } from './analysis';
-import { getPoints, getSetting, insertSession, listSessions, sessionExistsAt, setSetting } from './db';
+import { getPoints, getSetting, insertSession, listSessions, sessionExistsAt, sessionOverlaps, setSetting } from './db';
+import { parseTrackFile } from './importTrack';
 
 type BackupV1 = {
   format: 'skitracker-backup';
@@ -19,7 +20,7 @@ export async function exportBackup(): Promise<{ days: number; bytes: number }> {
     format: 'skitracker-backup',
     version: 1,
     exportedAt: new Date().toISOString(),
-    settings: Object.fromEntries(['theme', 'notifyRuns', 'stopReminder'].map((k) => [k, getSetting(k) ?? '']).filter(([, v]) => v)),
+    settings: Object.fromEntries(['theme', 'notifyRuns', 'stopReminder', 'gpsSaver', 'autoStart', 'weight'].map((k) => [k, getSetting(k) ?? '']).filter(([, v]) => v)),
     sessions: sessions.map((s) => ({
       start: s.start,
       end: s.end,
@@ -78,4 +79,26 @@ export async function restoreBackup(): Promise<RestoreResult> {
 export function lastBackupTime(): number | null {
   const v = getSetting('lastBackup');
   return v ? Number(v) : null;
+}
+
+export type ImportFileResult = { added: number; skipped: number; warning?: string } | null;
+
+/** Pick a GPX or KML file (e.g. from Ski Tracks) and add its days. Days that overlap an existing day are skipped. */
+export async function importTrackFile(): Promise<ImportFileResult> {
+  const picked = await File.pickFileAsync({
+    mimeTypes: ['application/gpx+xml', 'application/vnd.google-earth.kml+xml', 'application/xml', 'text/xml', '*/*'],
+  });
+  if (picked.canceled || !picked.result) return null;
+  const res = parseTrackFile(await picked.result.text());
+  let added = 0;
+  let skipped = 0;
+  for (const d of res.days) {
+    if (sessionOverlaps(d.start, d.end)) {
+      skipped++;
+      continue;
+    }
+    insertSession(d.start, d.end, d.name, d.points);
+    added++;
+  }
+  return { added, skipped, warning: res.warning };
 }

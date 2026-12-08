@@ -90,7 +90,7 @@ const runs = a.segments.filter((s) => s.kind === 'run').map((s) => m.get(s.start
 if (runs[0] !== runs[2]) { console.log('FAIL same piste key'); ok = false; }
 if (!skiBbox(a)) ok = false;
 const html = buildMapHtml(a, THEMES.pistebord, area);
-if (process.env.MAP_OUT) require('node:fs').writeFileSync(process.env.MAP_OUT, html);
+if (process.env.MAP_OUT) require('node:fs').writeFileSync(process.env.MAP_OUT, buildMapHtml(a, THEMES.pistebord, area, { replay: true }));
 if (!html.includes('Hahnenkamm') || html.includes('unpkg.com')) { console.log('FAIL map html'); ok = false; }
 console.log(ok ? 'PASS' : 'FAIL');
 process.exit(ok ? 0 : 1);

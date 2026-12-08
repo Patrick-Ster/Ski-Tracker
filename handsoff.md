@@ -178,6 +178,34 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
   - Standaard aan. Werkt pas vanaf de tweede dag in een gebied.
 - Getest: tsc, alle 4 testscripts, `expo export` (916 modules) en `expo prebuild`. De permissies zijn ongewijzigd en er is geen nieuwe permissie nodig.
 
+## Update: ronde 4 – import, calorieën, weer, lawinebulletin, afspelen, deelafbeelding
+Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
+- **Import uit Ski Tracks** (`src/importTrack.ts`, knop onder Instellingen → Back-up):
+  - GPX: `trkpt` of `rtept` met tijd, eventueel `<speed>`.
+  - KML: `gx:Track`. Een LineString met TimeSpan krijgt tijden verdeeld per stuk, met een waarschuwing. Een KML zonder tijden wordt afgewezen met uitleg.
+  - Elk bestand wordt per kalenderdag gesplitst. Hoogte boven zeeniveau gaat terug naar ruwe GPS-hoogte (+ geoïde). Dagen die overlappen met een bestaande dag worden overgeslagen. Daarna komen de pistenamen en geofences.
+- **Gevonden en opgelost:** een GPX zonder GPS-snelheid gaf 5 in plaats van 6 runs en +8 km/u topsnelheid, omdat positieruis over 2 s als loopsnelheid telde.
+  - `estimateSpeed` gebruikt nu buren op minstens ±4 s. Resultaat: 6/6 runs en topsnelheid 74,9 tegen 74,7 km/u.
+  - De hoogtemeters wijken 3,9% af van de opname met GPS-snelheid; de werkelijke waarde (2000 m) ligt ertussen.
+- **Calorieën:** MET volgens het Compendium (skiën 4,3/5,3/6,8 naar gemiddelde snelheid, lift 1,8, wachtrij 2,0, rest 1,8) maal tijd. Opgeslagen als `metHours` in DayStats (`SUMMARY_VERSION` 4); kcal = metHours × gewicht.
+  - Gewicht onder Instellingen → Profiel, standaard 75 kg.
+  - Te zien op het startscherm, per dag, per seizoen en op de deelafbeelding.
+- **Weer** (`src/weather.ts`):
+  - Open-Meteo zonder key. Twee punten op dezelfde plek: de hoogte van je hoogste en je laagste punt.
+  - Toont temperatuur min/max boven en in het dal, wind en windstoten boven, verse sneeuw in de 48 u ervoor, sneeuw tijdens de dag, nulgradengrens en het overheersende weertype.
+  - Per dag bewaard (`setting:weather:<id>`); voor vandaag wordt het na 30 min ververst. Dagen ouder dan 85 dagen komen uit de archief-API.
+- **Lawinebulletin** (`src/avalanche.ts`):
+  - Alleen voor vandaag: links naar de officiële dienst bij je positie (grove vakken per dienst), plus altijd de EAWS-kaart.
+  - Bewust geen eigen gevarencijfer: dat zou per dienst een andere API vragen, en een fout cijfer is gevaarlijker dan een link.
+- **Afspelen:** knop "▶ Afspelen" op de dagkaart.
+  - Een stip volgt de dag met klok, snelheid en afdaling/lift, op 60×, 300× of 1000×. Pauzes van 5 min of meer worden overgeslagen en de kaart schuift mee.
+  - Getest in Chromium: geen JS-fouten.
+- **Deelafbeelding** (`src/components/ShareCard.tsx`, `react-native-view-shot`):
+  - PNG van 1080×1350 met de route getekend uit je GPS-punten (geen kaarttegels), 3 grote cijfers en 4 kleine, in je gekozen stijl.
+  - Delen via het Android-deelmenu.
+- **Tests:** `scripts/round4-test.ts` (draait ook in CI) gebruikt nep-Open-Meteo-data in het gedocumenteerde formaat, omdat Open-Meteo vanuit deze omgeving geblokkeerd is. Ook getest: tsc, alle 5 testscripts en `expo export` (924 modules).
+- **Niet getest:** de deelafbeelding en het weer op een echte telefoon. react-native-view-shot is een native module; de CI-build laat zien of hij compileert.
+
 ## What failed + why
 - **`npx expo install` kon geen versie-informatie ophalen**, omdat de netwerkregels van deze sessie `api.expo.dev` blokkeren. Opgelost met `EXPO_OFFLINE=1`: dan gebruikt Expo de versielijst die het al meeneemt.
 - **Lokaal een APK bouwen lukt niet**, omdat `dl.google.com` (de Android SDK) geblokkeerd is. Opgelost door het bouwen via GitHub Actions te laten lopen.
@@ -186,10 +214,9 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-1. **Op de telefoon (build 10):**
-   - Kijk onder Instellingen → Opnemen of er een barometer is. Dat beantwoordt de vraag over de OnePlus 12.
-   - Controleer de hoogte: de hoogste waarde van een dag moet nu ongeveer overeenkomen met het bord bij het bergstation. Eerder was het ~50 m te hoog.
-   - Zet de accubesparing een halve dag aan en vergelijk het accuverbruik met een dag zonder. Komt de melding "Accubesparing uitgezet", dan weigert Android het wisselen en laten we hem uit.
-   - Automatisch starten: zet locatie op "Altijd toestaan". Op de tweede ochtend in hetzelfde gebied hoort de opname vanzelf te starten.
-2. **Nog steeds gewenst:** een GPX van een echte dag plus de cijfers van Ski Tracks.
-3. **Ronde 4:** GPX/KML-import (Ski Tracks), Health Connect/Strava, een deelkaart als afbeelding, calorieën, weer en lawinegevaar, een animatie van de dag.
+1. **Op de telefoon (build 12):**
+   - Open een dag en controleer het weerblok, "▶ Afspelen" op de kaart en "Deel als afbeelding" (stuur de afbeelding naar jezelf).
+   - Stel je gewicht in onder Instellingen → Profiel.
+   - Importeer een Ski Tracks-GPX van een eerdere dag en vergelijk de cijfers met wat Ski Tracks zelf toont. Dat is meteen de afstemming die nog openstaat.
+2. **Geparkeerd:** Strava en Health Connect.
+3. **Ronde 5:** Android-widget (startscherm: live snelheid en hoogtemeters, start/stop) en Wear OS.

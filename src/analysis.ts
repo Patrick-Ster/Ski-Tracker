@@ -51,6 +51,7 @@ export type DayStats = {
   liftWait: number; // s, total queue time
   avgLiftWait: number; // s, per lift with a known wait
   maxLiftWait: number; // s
+  metHours: number; // energy use in MET-hours; kcal ≈ metHours × body weight (kg)
 };
 
 export type Analysis = {
@@ -139,9 +140,17 @@ export function smoothAltitude(points: Point[], windowSec = 20): number[] {
 export function estimateSpeed(points: Point[]): number[] {
   const n = points.length;
   const derived: number[] = new Array(n).fill(0);
+  // Without Doppler speed (imported GPX/KML), position noise of a few metres per fix would read as
+  // walking speed while standing still. Use neighbours at least ~4 s away on each side.
+  const HALF = 4000;
+  let lo = 0;
+  let hi = 0;
   for (let i = 0; i < n; i++) {
-    const a = points[Math.max(0, i - 1)];
-    const b = points[Math.min(n - 1, i + 1)];
+    while (lo < i && points[i].t - points[lo + 1].t >= HALF) lo++;
+    if (hi < i) hi = i;
+    while (hi < n - 1 && points[hi].t - points[i].t < HALF) hi++;
+    const a = points[Math.min(lo, Math.max(0, i - 1))];
+    const b = points[Math.max(hi, Math.min(n - 1, i + 1))];
     const dt = (b.t - a.t) / 1000;
     derived[i] = dt > 0 ? haversine(a, b) / dt : 0;
   }
@@ -349,8 +358,33 @@ function computeStats(points: Point[], alt: number[], segments: Segment[]): DayS
     liftWait: sum(waits),
     avgLiftWait: waits.length ? sum(waits) / waits.length : 0,
     maxLiftWait: max(waits),
+    metHours: metHours(runs, lifts, sum(waits), points.length > 1 ? (points[points.length - 1].t - points[0].t) / 1000 : 0),
   };
 }
+
+/** MET values from the Compendium of Physical Activities (2011): downhill skiing light 4.3,
+ *  moderate 5.3, vigorous 8.0 (we use 6.8 for fast free skiing, 8.0 is racing). Lift riding and
+ *  standing in ski boots ~1.8-2.0. Gross energy, resting metabolism included. */
+function metHours(runs: Segment[], lifts: Segment[], waitSec: number, totalSec: number): number {
+  let mh = 0;
+  let used = 0;
+  for (const r of runs) {
+    const kmh = r.avgSpeed * 3.6;
+    mh += (kmh < 25 ? 4.3 : kmh < 40 ? 5.3 : 6.8) * (r.duration / 3600);
+    used += r.duration;
+  }
+  for (const l of lifts) {
+    mh += 1.8 * (l.duration / 3600);
+    used += l.duration;
+  }
+  mh += 2.0 * (waitSec / 3600);
+  used += waitSec;
+  mh += 1.8 * (Math.max(0, totalSec - used) / 3600); // walking, standing, breaks
+  return mh;
+}
+
+/** Calorie estimate for a day (kcal). */
+export const kcal = (s: DayStats, weightKg: number) => Math.round((s.metHours ?? 0) * weightKg);
 
 const MAX_QUEUE_SECONDS = 25 * 60; // longer than this is a break, not a queue
 
