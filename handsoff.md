@@ -101,6 +101,13 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
 - **In drie kolommen** zijn de getallen kleiner (20 px) en blijven ze op één regel.
 - **Nog niet visueel gecontroleerd op een apparaat.**
 
+## Update: kaartweergaven
+- **Ondergronden:** Topo (OpenTopoMap), Satelliet (Esri World Imagery), Licht en Donker (CARTO). De laag Pistes (OpenSnowMap) staat los daarvan aan of uit.
+- **Route kleuren:** op Soort (afdaling/lift/overig, in de themakleuren) of op Snelheid (<15 / 15–30 / 30–45 / 45–60 / 60+ km/u, liften grijs gestippeld). Bij beide hoort een legenda. Startpunten van afdalingen hebben een stip met popup.
+- **Keuzes worden onthouden** in de opslag van de kaartpagina (`localStorage` van de WebView, `domStorageEnabled`). Standaard: Donker bij Gletsjer, anders Topo.
+- **Code:** de kaartpagina wordt opgebouwd in `src/mapHtml.ts` (`buildMapHtml`), een losse functie zonder React Native, zodat hij in een browser te testen is. Lettertypes staan nu in `src/fonts.ts`, zodat `src/theme.ts` geen fontbestanden meer importeert.
+- **Getest** in headless Chromium met Leaflet uit npm: geen JS-fouten, beide kleurmodi en de knoppen werken. De tegels zelf kon ik niet testen, omdat de tegelservers vanuit de testomgeving geblokkeerd zijn.
+
 ## What failed + why
 - **`npx expo install` kon geen versie-informatie ophalen**, omdat de netwerkregels van deze sessie `api.expo.dev` blokkeren. Opgelost met `EXPO_OFFLINE=1`: dan gebruikt Expo de versielijst die het al meeneemt.
 - **Lokaal een APK bouwen lukt niet**, omdat `dl.google.com` (de Android SDK) geblokkeerd is. Opgelost door het bouwen via GitHub Actions te laten lopen.

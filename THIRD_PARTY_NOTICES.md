@@ -19,6 +19,8 @@ The full license texts are included in each package under `node_modules/` after 
 |---|---|
 | OpenStreetMap data | © OpenStreetMap contributors, Open Database License (ODbL) – https://www.openstreetmap.org/copyright |
 | OpenTopoMap tiles | © OpenTopoMap, CC-BY-SA 3.0 – https://opentopomap.org/about |
+| Esri World Imagery (satellite) | © Esri, Maxar, Earthstar Geographics – Esri terms of use |
+| CARTO basemaps (light/dark) | © CARTO, data © OpenStreetMap contributors – https://carto.com/attributions |
 | OpenSnowMap piste tiles | © OpenSnowMap.org, data © OpenStreetMap contributors (ODbL) – https://www.opensnowmap.org |
 
 SkiTracker is an independent project and is not affiliated with or endorsed by Ski Tracks / Core Coders Ltd.

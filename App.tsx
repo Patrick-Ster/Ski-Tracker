@@ -38,7 +38,8 @@ import TrackMap from './src/components/TrackMap';
 import AltitudeProfile from './src/components/AltitudeProfile';
 import SpeedProfile from './src/components/SpeedProfile';
 import SpeedTimeline from './src/components/SpeedTimeline';
-import { DEFAULT_THEME, FONTS, label, Theme, ThemeContext, ThemeId, THEMES, useTheme } from './src/theme';
+import { FONTS } from './src/fonts';
+import { DEFAULT_THEME, label, Theme, ThemeContext, ThemeId, THEMES, useTheme } from './src/theme';
 
 type Route =
   | { name: 'home' }
@@ -1138,7 +1139,7 @@ function SettingsScreen({ onBack, current, onChoose }: { onBack: () => void; cur
       <SectionTitle>Over</SectionTitle>
       <T size={13} color={t.c.muted} style={{ lineHeight: 19 }}>
         © 2026 Patrick-Ster. Alle rechten voorbehouden.{'\n'}Kaartdata © OpenStreetMap-bijdragers (ODbL), kaart ©
-        OpenTopoMap (CC-BY-SA), pistes © OpenSnowMap.org. Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open
+        OpenTopoMap (CC-BY-SA), CARTO, satellietbeelden © Esri/Maxar, pistes © OpenSnowMap.org. Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open
         Font License).
       </T>
     </ScrollView>
