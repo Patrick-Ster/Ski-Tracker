@@ -4,17 +4,20 @@ import { Text, View } from 'react-native';
 import Svg, { Line, Polygon, Polyline, Text as SvgText } from 'react-native-svg';
 import { Analysis, speedTimeline } from '../analysis';
 import { useTheme } from '../theme';
+import { enoughForChart, indexAt, ScrubLabel, ScrubLine, useScrub } from './scrub';
 
 // Speed over the whole day (km/h against clock time). Works offline.
 export default function SpeedTimeline({ analysis, height = 140 }: { analysis: Analysis; height?: number }) {
   const t = useTheme();
   const [width, setWidth] = useState(0);
+  const padL = 34;
+  const padB = 18;
+  const w = width - padL - 4;
+  const scrub = useScrub(padL, w);
+  const ok = enoughForChart(analysis);
 
   const content = useMemo(() => {
-    const padL = 34;
-    const padB = 18;
-    const w = width - padL - 4;
-    if (width === 0 || analysis.points.length < 2) return null;
+    if (width === 0 || !ok) return null;
     const data = speedTimeline(analysis, Math.max(20, Math.floor(w / 2)));
     if (data.length < 2) return null;
     const h = height - padB - 6;
@@ -47,12 +50,22 @@ export default function SpeedTimeline({ analysis, height = 140 }: { analysis: An
         <Polyline points={pts} fill="none" stroke={t.c.run} strokeWidth={2} strokeLinejoin="round" />
       </Svg>
     );
-  }, [width, height, analysis, t]);
+  }, [width, height, analysis, t, ok, w]);
 
+  const pts = analysis.points;
+  const i = scrub.x != null && ok ? indexAt(analysis, pts[0].t + ((scrub.x - padL) / Math.max(1, w)) * (pts[pts.length - 1].t - pts[0].t)) : -1;
   return (
-    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height }}>
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height }} {...(ok ? scrub.handlers : {})}>
       {content ?? (
-        <Text style={{ color: t.c.muted, fontFamily: t.f.body, paddingTop: 20, textAlign: 'center' }}>Nog geen snelheidsgegevens.</Text>
+        <Text style={{ color: t.c.muted, fontFamily: t.f.body, paddingTop: 20, textAlign: 'center' }}>Nog te weinig data voor een snelheidsprofiel.</Text>
+      )}
+      {i >= 0 && scrub.x != null && (
+        <>
+          <Svg width={width} height={height} style={{ position: 'absolute' }} pointerEvents="none">
+            <ScrubLine x={scrub.x} top={6} bottom={height - padB} />
+          </Svg>
+          <ScrubLabel x={scrub.x} width={width} a={analysis} i={i} />
+        </>
       )}
     </View>
   );

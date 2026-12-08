@@ -4,15 +4,20 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Polygon, Polyline, Text as SvgText } from 'react-native-svg';
 import type { Analysis } from '../analysis';
 import { useTheme } from '../theme';
+import { enoughForChart, indexAt, ScrubLabel, ScrubLine, useScrub } from './scrub';
 
 // Altitude over time; runs in red, lifts in blue. Works offline.
 export default function AltitudeProfile({ analysis, height = 140 }: { analysis: Analysis; height?: number }) {
   const t = useTheme();
   const [width, setWidth] = useState(0);
   const { points, alt, segments } = analysis;
+  const padL = 40;
+  const w = width - padL - 4;
+  const scrub = useScrub(padL, w);
+  const ok = enoughForChart(analysis);
 
   const content = useMemo(() => {
-    if (width === 0 || points.length < 2) return null;
+    if (width === 0 || !ok) return null;
     const t0 = points[0].t;
     const t1 = points[points.length - 1].t;
     let lo = Math.min(...alt);
@@ -21,8 +26,6 @@ export default function AltitudeProfile({ analysis, height = 140 }: { analysis: 
       lo -= 25;
       hi += 25;
     }
-    const padL = 40;
-    const w = width - padL - 4;
     const h = height - 18;
     const x = (t: number) => padL + ((t - t0) / Math.max(1, t1 - t0)) * w;
     const y = (a: number) => 4 + (1 - (a - lo) / (hi - lo)) * (h - 8);
@@ -63,11 +66,20 @@ export default function AltitudeProfile({ analysis, height = 140 }: { analysis: 
         ))}
       </Svg>
     );
-  }, [width, height, points, alt, segments, t]);
+  }, [width, height, points, alt, segments, t, ok, w]);
 
+  const i = scrub.x != null && ok ? indexAt(analysis, points[0].t + ((scrub.x - padL) / Math.max(1, w)) * (points[points.length - 1].t - points[0].t)) : -1;
   return (
-    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height }}>
-      {content ?? <Text style={[styles.empty, { color: t.c.muted, fontFamily: t.f.body }]}>Nog te weinig punten voor een hoogteprofiel.</Text>}
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height }} {...(ok ? scrub.handlers : {})}>
+      {content ?? <Text style={[styles.empty, { color: t.c.muted, fontFamily: t.f.body }]}>Nog te weinig data voor een hoogteprofiel.</Text>}
+      {i >= 0 && scrub.x != null && (
+        <>
+          <Svg width={width} height={height} style={{ position: 'absolute' }} pointerEvents="none">
+            <ScrubLine x={scrub.x} top={4} bottom={height - 18} />
+          </Svg>
+          <ScrubLabel x={scrub.x} width={width} a={analysis} i={i} />
+        </>
+      )}
     </View>
   );
 }

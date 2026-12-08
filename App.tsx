@@ -6,6 +6,7 @@ import {
   Animated,
   AppState,
   BackHandler,
+  Easing,
   Linking,
   Modal,
   Pressable,
@@ -20,11 +21,13 @@ import {
   ViewStyle,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useFonts } from 'expo-font';
 import Svg, { Path } from 'react-native-svg';
 import { analyse, Analysis, clock, DayPart, dayParts, duration, kcal, km, sliceAnalysis, speedProfile } from './src/analysis';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
+import * as Haptics from 'expo-haptics';
 import ShareCard from './src/components/ShareCard';
 import { dayWeather, DayWeather } from './src/weather';
 import { bulletinsFor } from './src/avalanche';
@@ -60,7 +63,8 @@ type Route =
   | { name: 'day'; id: number; part: number }
   | { name: 'run'; id: number; seg: number; part: number }
   | { name: 'settings' }
-  | { name: 'season' };
+  | { name: 'season' }
+  | { name: 'live' };
 
 const nl1 = (n: number) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const kmhNum = (ms: number) => nl1(ms * 3.6);
@@ -68,6 +72,80 @@ const int = (n: number) => Math.round(n).toLocaleString('nl-NL');
 const hm = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}`;
 const hms = (sec: number) =>
   `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+const haptic = {
+  select: () => Haptics.selectionAsync().catch(() => {}),
+  tap: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}),
+  success: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}),
+};
+// run screens are keyed per day, not per run, so stepping between runs doesn't replay the transition
+const routeKey = (r: Route) => (r.name === 'day' || r.name === 'run' ? `${r.name}-${r.id}` : r.name);
+
+/** Fade + short slide when a screen appears. */
+function ScreenIn({ children, back }: { children: ReactNode; back?: boolean }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(v, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [v]);
+  return (
+    <Animated.View
+      style={{
+        flex: 1,
+        opacity: v,
+        transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [back ? -24 : 24, 0] }) }],
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Shows a spinner for one frame so the transition starts before a heavy screen computes. */
+function Deferred({ children }: { children: ReactNode }) {
+  const t = useTheme();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    // two frames: the spinner and the first transition frame are painted before the analysis blocks JS
+    let f2 = 0;
+    const f1 = requestAnimationFrame(() => {
+      f2 = requestAnimationFrame(() => setReady(true));
+    });
+    return () => {
+      cancelAnimationFrame(f1);
+      cancelAnimationFrame(f2);
+    };
+  }, []);
+  if (ready) return <>{children}</>;
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+      <ActivityIndicator color={t.c.accent} size="large" />
+      <T size={13} color={t.c.muted}>
+        Dag analyseren…
+      </T>
+    </View>
+  );
+}
+
+/** Number that counts up to its value when it changes (not while live). */
+function CountUp({ value, format, animate, ...rest }: { value: number; format: (n: number) => string; animate: boolean } & Omit<Parameters<typeof T>[0], 'children'>) {
+  const [shown, setShown] = useState(animate ? 0 : value);
+  const anim = useRef(new Animated.Value(animate ? 0 : value)).current;
+  useEffect(() => {
+    if (!animate) {
+      anim.stopAnimation();
+      anim.setValue(value);
+      setShown(value);
+      return;
+    }
+    const id = anim.addListener(({ value: x }) => setShown(x));
+    Animated.timing(anim, { toValue: value, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+    return () => anim.removeListener(id);
+  }, [value, animate, anim]);
+  return <T {...rest}>{format(shown)}</T>;
+}
+
+// Analyses of finished days, so going back and forth between day and run doesn't recompute.
+const dayCache = new Map<string, { points: ReturnType<typeof getPoints>; full: Analysis }>();
+
 const weightKg = () => {
   const v = Number(getSetting('weight'));
   return v >= 30 && v <= 200 ? v : 75;
@@ -125,14 +203,18 @@ export default function App() {
     <ThemeContext.Provider value={theme}>
       <View style={{ flex: 1, backgroundColor: theme.c.bg, paddingTop: RNStatusBar.currentHeight ?? 24 }}>
         <StatusBar style={theme.dark ? 'light' : 'dark'} />
+        <ScreenIn key={routeKey(route)} back={route.name === 'home'}>
         {route.name === 'home' && (
           <HomeScreen
             onOpen={(id) => setRoute({ name: 'day', id, part: -1 })}
             onSettings={() => setRoute({ name: 'settings' })}
             onSeason={() => setRoute({ name: 'season' })}
+            onLive={() => setRoute({ name: 'live' })}
           />
         )}
+        {route.name === 'live' && <LiveScreen onBack={home} />}
         {route.name === 'day' && (
+          <Deferred>
           <DayScreen
             key={route.id}
             id={route.id}
@@ -140,8 +222,10 @@ export default function App() {
             onBack={home}
             onOpenRun={(seg, part) => setRoute({ name: 'run', id: route.id, seg, part })}
           />
+          </Deferred>
         )}
         {route.name === 'run' && (
+          <Deferred>
           <RunScreen
             key={`${route.id}-${route.seg}`}
             id={route.id}
@@ -149,9 +233,11 @@ export default function App() {
             onBack={() => setRoute({ name: 'day', id: route.id, part: route.part })}
             onGo={(seg) => setRoute({ ...route, seg })}
           />
+          </Deferred>
         )}
         {route.name === 'settings' && <SettingsScreen onBack={home} current={themeId} onChoose={chooseTheme} />}
         {route.name === 'season' && <SeasonScreen onBack={home} onOpen={(id) => setRoute({ name: 'day', id, part: -1 })} />}
+        </ScreenIn>
       </View>
     </ThemeContext.Provider>
   );
@@ -165,6 +251,7 @@ function T({
   color,
   size = 15,
   numberOfLines,
+  adjustsFontSizeToFit,
 }: {
   children: ReactNode;
   style?: StyleProp<TextStyle>;
@@ -172,10 +259,11 @@ function T({
   color?: string;
   size?: number;
   numberOfLines?: number;
+  adjustsFontSizeToFit?: boolean;
 }) {
   const t = useTheme();
   return (
-    <Text numberOfLines={numberOfLines} style={[{ fontFamily: t.f[kind], fontSize: size, color: color ?? t.c.text }, style]}>
+    <Text numberOfLines={numberOfLines} adjustsFontSizeToFit={adjustsFontSizeToFit} style={[{ fontFamily: t.f[kind], fontSize: size, color: color ?? t.c.text }, style]}>
       {children}
     </Text>
   );
@@ -240,8 +328,8 @@ function Btn({
         flex && { flex: 1 },
       ]}
     >
-      <T kind="semibold" size={16} color={fg}>
-        {label(t, title)}
+      <T kind="semibold" size={16} color={fg} numberOfLines={1}>
+        {title}
       </T>
     </Pressable>
   );
@@ -268,7 +356,10 @@ function HoldButton({ title, hint, onHold, height = 68 }: { title: string; hint:
         Animated.timing(progress, { toValue: 0, duration: 150, useNativeDriver: false }).start();
       }}
       onPress={() => setShowHint(true)}
-      onLongPress={onHold}
+      onLongPress={() => {
+        haptic.success();
+        onHold();
+      }}
       style={{
         flex: 1,
         height,
@@ -292,8 +383,8 @@ function HoldButton({ title, hint, onHold, height = 68 }: { title: string; hint:
           width: progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
         }}
       />
-      <T kind="semibold" size={filled ? 17 : 18} color={filled ? '#FFFFFF' : t.c.recSoftText}>
-        {label(t, title)}
+      <T kind="semibold" size={18} color={filled ? '#FFFFFF' : t.c.recSoftText}>
+        {title}
       </T>
       <T size={12} color={filled ? '#FFFFFF' : t.c.recSoftText}>
         {showHint ? 'Houd de knop ingedrukt' : hint}
@@ -389,6 +480,97 @@ const ChevronIcon = ({ color }: { color: string }) => (
   </Svg>
 );
 
+const MoreIcon = ({ color }: { color: string }) => (
+  <Svg width={24} height={24} viewBox="0 0 24 24">
+    <Path d="M5 12h.01M12 12h.01M19 12h.01" stroke={color} strokeWidth={3.2} strokeLinecap="round" />
+  </Svg>
+);
+
+/** Segmented tabs; sticks to the top of a ScrollView via stickyHeaderIndices. */
+function TabBar<K extends string>({ tabs, value, onChange }: { tabs: [K, string][]; value: K; onChange: (k: K) => void }) {
+  const t = useTheme();
+  return (
+    <View style={{ backgroundColor: t.c.bg, paddingVertical: 8, marginHorizontal: -20, paddingHorizontal: 20 }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          backgroundColor: t.c.surface,
+          borderRadius: t.radius,
+          borderWidth: t.borderWidth ? 1 : 0,
+          borderColor: t.c.divider,
+          padding: 3,
+        }}
+      >
+        {tabs.map(([k, txt]) => {
+          const on = k === value;
+          return (
+            <Pressable
+              key={k}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              onPress={() => {
+                if (!on) haptic.select();
+                onChange(k);
+              }}
+              style={{
+                flex: 1,
+                minHeight: 40,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: t.radius - 3,
+                backgroundColor: on ? t.c.primary : 'transparent',
+              }}
+            >
+              <T kind="semibold" size={13} color={on ? t.c.onPrimary : t.c.muted} numberOfLines={1}>
+                {txt}
+              </T>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+type MenuItem = { label: string; onPress: () => void; danger?: boolean; disabled?: boolean };
+/** Bottom sheet with actions. */
+function ActionMenu({ visible, onClose, items }: { visible: boolean; onClose: () => void; items: MenuItem[] }) {
+  const t = useTheme();
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }}>
+        <Pressable
+          onPress={() => {}}
+          style={{ backgroundColor: t.c.surface, borderTopLeftRadius: t.radius + 6, borderTopRightRadius: t.radius + 6, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 28 }}
+        >
+          <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: t.c.divider, marginBottom: 8 }} />
+          {items.map((it, i) => (
+            <Pressable
+              key={it.label}
+              disabled={it.disabled}
+              onPress={() => {
+                onClose();
+                setTimeout(it.onPress, 150);
+              }}
+              style={({ pressed }) => ({
+                minHeight: 52,
+                justifyContent: 'center',
+                borderTopWidth: i ? 1 : 0,
+                borderColor: t.c.divider,
+                opacity: it.disabled ? 0.4 : pressed ? 0.6 : 1,
+              })}
+            >
+              <T kind="semibold" size={16} color={it.danger ? t.c.rec : t.c.text}>
+                {it.label}
+              </T>
+            </Pressable>
+          ))}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
 const GearIcon = ({ color }: { color: string }) => (
   <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
     <Path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />
@@ -422,7 +604,17 @@ function SectionTitle({ children }: { children: string }) {
 // --- Home: dashboard ------------------------------------------------------------
 const isToday = (t: number) => new Date(t).toDateString() === new Date().toDateString();
 
-function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => void; onSettings: () => void; onSeason: () => void }) {
+function HomeScreen({
+  onOpen,
+  onSettings,
+  onSeason,
+  onLive,
+}: {
+  onOpen: (id: number) => void;
+  onSettings: () => void;
+  onSeason: () => void;
+  onLive: () => void;
+}) {
   const t = useTheme();
   const [tracking, setTracking] = useState(false);
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -482,6 +674,7 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
         return;
       }
       await startTracking();
+      haptic.tap();
       pickedRef.current = null;
       setPicked(null);
       await refresh();
@@ -497,8 +690,27 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
     await stopTracking();
     await refresh();
     if (id == null) return;
+    const ended = getSession(id);
+    const pts = getPoints(id);
+    const mins = ended?.end != null ? (ended.end - ended.start) / 60000 : 0;
+    if (mins < 3 || pts.length < 20) {
+      Alert.alert('Korte opname', `Deze opname duurde ${Math.max(0, Math.round(mins))} min met ${pts.length} GPS-punten. Verwijderen?`, [
+        { text: 'Bewaren' },
+        {
+          text: 'Verwijderen',
+          style: 'destructive',
+          onPress: () => {
+            deleteSession(id);
+            invalidateSummary(id);
+            refresh();
+          },
+        },
+      ]);
+      return;
+    }
     invalidateSummary(id);
     const fresh = newRecordsFor(id);
+    if (fresh.length) haptic.success();
     if (fresh.length)
       Alert.alert(
         fresh.length === 1 ? 'Nieuw record!' : `${fresh.length} nieuwe records!`,
@@ -633,9 +845,21 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
           <T kind="semibold" size={12} color={t.c.heroMuted} style={{ letterSpacing: 1.2 }}>
             {live ? 'SNELHEID NU' : 'TOPSNELHEID'}
           </T>
-          <T kind="display" size={96} color={t.c.onHero} style={{ lineHeight: 100, letterSpacing: t.id === 'gletsjer' ? -3 : -2 }}>
-            {kmhNum(live ? currentSpeed : st?.maxSpeed ?? 0)}
-          </T>
+          {data || live ? (
+            <CountUp
+              kind="display"
+              size={96}
+              color={t.c.onHero}
+              style={{ lineHeight: 100, letterSpacing: t.id === 'gletsjer' ? -3 : -2 }}
+              value={live ? currentSpeed : st?.maxSpeed ?? 0}
+              format={kmhNum}
+              animate={!live}
+            />
+          ) : (
+            <T kind="display" size={96} color={t.c.heroMuted} style={{ lineHeight: 100 }}>
+              –
+            </T>
+          )}
           <T size={15} color={t.c.heroMuted}>
             km/u
           </T>
@@ -652,6 +876,33 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
         )}
       </View>
 
+      {live && (
+        <View style={{ marginTop: 12 }}>
+          <Btn title="Groot scherm (handschoenen)" kind="secondary" onPress={onLive} />
+        </View>
+      )}
+
+      {sessions.length === 0 && !recording && (
+        <Card style={{ marginTop: 16, gap: 8 }}>
+          <T kind="heading" size={18}>
+            Welkom
+          </T>
+          <T size={14}>
+            Tik op Start bij de eerste lift en stop de telefoon weg. Afdalingen, liften, wachttijden en pistenamen worden vanzelf
+            herkend; dat werkt ook zonder internet.
+          </T>
+          <T size={14} color={t.c.muted}>
+            Tip: zet de batterijoptimalisatie voor SkiTracker uit, dan stopt Android de opname niet. Zie Instellingen → Betrouwbaar opnemen.
+          </T>
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+            <View style={{ flex: 1 }}>
+              <Btn title="Instellingen" kind="secondary" onPress={onSettings} />
+            </View>
+          </View>
+        </Card>
+      )}
+
+      {(data || recording) && <>
       {/* groups */}
       <SectionTitle>Snelheid</SectionTitle>
       <StatGrid
@@ -719,10 +970,11 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
           </Card>
         </>
       )}
+      </>}
 
       {/* actions */}
       <View style={{ marginTop: 20, gap: 10 }}>
-        {shownId != null && <Btn title="Kaart, afdalingen en details" kind="secondary" onPress={() => onOpen(shownId)} />}
+        {shownId != null && <Btn title="Details van deze dag" kind="secondary" onPress={() => onOpen(shownId)} />}
         {live && (
           <View style={{ flexDirection: 'row' }}>
             <HoldButton title="Stoppen" hint="Houd vast om de dag af te sluiten" onHold={stop} />
@@ -733,10 +985,104 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
   );
 }
 
+// --- Live (big numbers, screen stays on) ------------------------------------------
+function LiveScreen({ onBack }: { onBack: () => void }) {
+  useKeepAwake();
+  const t = useTheme();
+  const [now, setNow] = useState(Date.now());
+  const [a, setA] = useState<Analysis | null>(null);
+  const id = getActiveSessionId();
+  useEffect(() => {
+    const load = () => {
+      const cur = getActiveSessionId();
+      setA(cur != null ? analyse(getPoints(cur)) : null);
+    };
+    load();
+    const d = setInterval(load, 3000);
+    const c = setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      clearInterval(d);
+      clearInterval(c);
+    };
+  }, []);
+  const last = a?.points[a.points.length - 1];
+  const fresh = last ? now - last.t < 30000 : false;
+  const speed = fresh && a ? a.speed[a.speed.length - 1] : 0;
+  const st = a?.stats;
+  const sess = id != null ? getSession(id) : null;
+  const Big = ({ v, u, c }: { v: string; u: string; c: string }) => (
+    <View style={{ flex: 1, paddingVertical: 10 }}>
+      <T size={14} color={t.c.muted} kind="semibold">
+        {c}
+      </T>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+        <T kind="display" size={54} style={{ lineHeight: 60 }} numberOfLines={1} adjustsFontSizeToFit>
+          {v}
+        </T>
+        <T size={16} color={t.c.muted}>
+          {u}
+        </T>
+      </View>
+    </View>
+  );
+  return (
+    <View style={{ flex: 1, padding: 20 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: id != null ? t.c.rec : t.c.muted }} />
+          <T kind="semibold" size={18}>
+            {sess ? hms((now - sess.start) / 1000) : 'Geen opname'}
+          </T>
+        </View>
+        <T kind="semibold" size={18} color={t.c.muted}>
+          {clock(now)}
+        </T>
+      </View>
+      <View style={{ flex: 1, justifyContent: 'center' }}>
+        <T size={16} color={t.c.muted} kind="semibold">
+          km/u
+        </T>
+        <T kind="display" size={180} style={{ lineHeight: 190, letterSpacing: -4 }} numberOfLines={1} adjustsFontSizeToFit>
+          {Math.round(speed * 3.6)}
+        </T>
+        <T size={16} color={t.c.muted}>
+          {`max ${st ? kmhNum(st.maxSpeed) : '–'} km/u`}
+        </T>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 12, borderTopWidth: 1, borderColor: t.c.divider }}>
+        <Big v={last?.alt != null ? int(last.alt) : '–'} u="m" c="Hoogte" />
+        <Big v={st ? int(st.descent) : '–'} u="m" c="Omlaag" />
+      </View>
+      <View style={{ flexDirection: 'row', gap: 12, borderTopWidth: 1, borderColor: t.c.divider }}>
+        <Big v={st ? String(st.runs) : '–'} u="" c="Afdalingen" />
+        <Big v={st ? nl1(st.skiDistance / 1000) : '–'} u="km" c="Skiën" />
+      </View>
+      <View style={{ marginTop: 12 }}>
+        <Btn title="Terug" kind="secondary" onPress={onBack} />
+      </View>
+      <T size={12} color={t.c.muted} style={{ textAlign: 'center', marginTop: 8 }}>
+        Het scherm blijft aan zolang dit scherm open is.
+      </T>
+    </View>
+  );
+}
+
 // --- Day -------------------------------------------------------------------------
 function useDayAnalysis(id: number) {
-  const points = useMemo(() => getPoints(id), [id]);
-  const full = useMemo(() => analyse(points), [points]);
+  const { points, full } = useMemo(() => {
+    const sess = getSession(id);
+    const key = sess?.end != null ? `${id}:${sess.end}:${sess.name ?? ''}` : null;
+    const hit = key ? dayCache.get(key) : undefined;
+    if (hit) return hit;
+    const pts = getPoints(id);
+    const res = { points: pts, full: analyse(pts) };
+    if (key) {
+      for (const k of dayCache.keys()) if (k.startsWith(`${id}:`)) dayCache.delete(k);
+      if (dayCache.size > 6) dayCache.delete(dayCache.keys().next().value!);
+      dayCache.set(key, res);
+    }
+    return res;
+  }, [id]);
   const parts = useMemo(() => dayParts(full), [full]);
   // Day-wide numbering, so "Afdaling 7" keeps its number in every view.
   const numbers = useMemo(() => {
@@ -777,11 +1123,11 @@ function usePisteMatch(id: number, full: Analysis, finished: boolean) {
 function DiffDot({ diff, size = 12 }: { diff: Difficulty | string | null; size?: number }) {
   const t = useTheme();
   const c =
-    diff === 'novice' ? '#2E9E4F'
+    diff === 'novice' ? t.c.pisteGreen
     : diff === 'easy' ? t.c.pisteBlue
     : diff === 'intermediate' ? t.c.pisteRed
     : diff === 'advanced' || diff === 'expert' ? t.c.pisteBlack
-    : diff === 'freeride' || diff === 'extreme' ? '#F08A24'
+    : diff === 'freeride' || diff === 'extreme' ? t.c.pisteOrange
     : t.c.other;
   const black = diff === 'advanced' || diff === 'expert';
   return (
@@ -867,7 +1213,7 @@ function useWeather(id: number, full: Analysis, live: boolean) {
   return state;
 }
 
-function WeatherCard({ w, status }: { w: DayWeather | null; status: string }) {
+function WeatherCard({ w, status }: { w: DayWeather | null; status: string; first?: boolean }) {
   const t = useTheme();
   const deg = (x: number) => `${Math.round(x)}°`;
   return (
@@ -998,6 +1344,8 @@ function DayScreen({
   const { area, status: pisteStatus, matches } = usePisteMatch(id, full, session?.end != null);
   const weather = useWeather(id, full, session?.end == null);
   const [sharing, setSharing] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [tab, setTab] = useState<'overzicht' | 'afdalingen' | 'kaart' | 'weer'>('overzicht');
   const perPiste = useMemo(() => {
     const g = new Map<string, { p: PisteShare; n: number; top: number; avg: number; vert: number; waits: number[] }>();
     if (!matches) return { runs: [], lifts: [] };
@@ -1056,7 +1404,7 @@ function DayScreen({
   ];
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }} stickyHeaderIndices={[2]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
         <IconButton onPress={onBack} label="Terug">
           <BackIcon color={t.c.text} />
@@ -1087,10 +1435,26 @@ function DayScreen({
             {session.end ? `–${clock(session.end)}` : ' · loopt nog'} · {duration(full.stats.totalTime)}
           </T>
         </View>
+        <IconButton onPress={() => setMenu(true)} label="Meer acties">
+          <MoreIcon color={t.c.text} />
+        </IconButton>
       </View>
 
-      <PartChips parts={parts} selected={part} onSelect={setPart} />
-
+      <View>
+        <PartChips parts={parts} selected={part} onSelect={setPart} />
+      </View>
+      <TabBar
+        tabs={[
+          ['overzicht', 'Overzicht'],
+          ['afdalingen', `Afdalingen${s.runs ? ` ${s.runs}` : ''}`],
+          ['kaart', 'Kaart'],
+          ['weer', 'Weer'],
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === 'overzicht' && (
+        <View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {tiles.map(([v, c], i) => (
           <View
@@ -1113,18 +1477,6 @@ function DayScreen({
           </View>
         ))}
       </View>
-
-      <SectionTitle>Kaart</SectionTitle>
-      <TrackMap analysis={a} area={area} height={280} replay />
-      {!area && pisteStatus !== 'none' && (
-        <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
-          {pisteStatus === 'loading'
-            ? 'Pistenamen laden uit OpenStreetMap…'
-            : pisteStatus === 'too-big'
-              ? 'Gebied te groot om pistenamen te laden.'
-              : 'Pistenamen volgen zodra je internet hebt.'}
-        </T>
-      )}
 
       <SectionTitle>Hoogteprofiel</SectionTitle>
       <Card style={{ paddingHorizontal: 8 }}>
@@ -1158,11 +1510,10 @@ function DayScreen({
         ]}
       />
 
-      <WeatherCard w={weather.w} status={weather.status} />
-      {isToday(session.start) && full.points.length > 0 && (
-        <AvalancheLinks lat={full.points[full.points.length - 1].lat} lon={full.points[full.points.length - 1].lon} />
+        </View>
       )}
-
+      {tab === 'afdalingen' && (
+        <View>
       {perPiste.runs.length > 0 && (
         <>
           <SectionTitle>Per piste</SectionTitle>
@@ -1254,9 +1605,21 @@ function DayScreen({
                 })()}
               </View>
               {isRun && (
-                <T kind="display" size={18} color={seg.maxSpeed === fastest ? t.c.accent : t.c.text}>
-                  {kmhNum(seg.maxSpeed)}
-                </T>
+                <View style={{ width: 64, alignItems: 'flex-end' }}>
+                  <T kind="display" size={18} color={seg.maxSpeed === fastest ? t.c.accent : t.c.text}>
+                    {kmhNum(seg.maxSpeed)}
+                  </T>
+                  <View style={{ width: 64, height: 4, borderRadius: 2, backgroundColor: t.c.divider, marginTop: 3 }}>
+                    <View
+                      style={{
+                        width: `${Math.max(6, (seg.maxSpeed / Math.max(0.1, fastest)) * 100)}%`,
+                        height: 4,
+                        borderRadius: 2,
+                        backgroundColor: seg.maxSpeed === fastest ? t.c.accent : t.c.run,
+                      }}
+                    />
+                  </View>
+                </View>
               )}
               {isRun && <ChevronIcon color={t.c.muted} />}
             </View>
@@ -1280,9 +1643,33 @@ function DayScreen({
         })}
       </View>
 
-      <View style={{ marginTop: 24 }}>
-        <Btn title="Deel als afbeelding" onPress={() => setSharing(true)} disabled={a.points.length < 2} />
-      </View>
+        </View>
+      )}
+      {tab === 'kaart' && (
+        <View style={{ marginTop: 12 }}>
+      <TrackMap analysis={a} area={area} height={460} replay />
+      <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
+        Kies boven een kaartweergave, onder Soort of Snelheid, of speel je dag af.
+      </T>
+      {!area && pisteStatus !== 'none' && (
+        <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
+          {pisteStatus === 'loading'
+            ? 'Pistenamen laden uit OpenStreetMap…'
+            : pisteStatus === 'too-big'
+              ? 'Gebied te groot om pistenamen te laden.'
+              : 'Pistenamen volgen zodra je internet hebt.'}
+        </T>
+      )}
+
+        </View>
+      )}
+      {tab === 'weer' && <View>
+      <WeatherCard w={weather.w} status={weather.status} first />
+      {isToday(session.start) && full.points.length > 0 && (
+        <AvalancheLinks lat={full.points[full.points.length - 1].lat} lon={full.points[full.points.length - 1].lon} />
+      )}
+
+      </View>}
       <ShareModal
         visible={sharing}
         onClose={() => setSharing(false)}
@@ -1290,15 +1677,16 @@ function DayScreen({
         title={dayLabel(session) + (part >= 0 && parts[part] ? ` · ${parts[part].name}` : '')}
         subtitle={`${new Date(session.start).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })}${weather.w ? ` · ${weather.w.sky}, ${Math.round(weather.w.tempTop.avg)} °C boven` : ''}`}
       />
-      <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-        <Btn
-          title="Exporteer GPX"
-          kind="secondary"
-          flex
-          onPress={() => shareGpx(dayLabel(session), points).catch((e) => Alert.alert('Export mislukt', String(e)))}
-        />
-        {session.end != null && <Btn title="Verwijder" kind="danger" onPress={remove} flex />}
-      </View>
+      <ActionMenu
+        visible={menu}
+        onClose={() => setMenu(false)}
+        items={[
+          { label: 'Deel als afbeelding', onPress: () => setSharing(true), disabled: a.points.length < 2 },
+          { label: 'Exporteer GPX', onPress: () => shareGpx(dayLabel(session), points).catch((e) => Alert.alert('Export mislukt', String(e))) },
+          { label: 'Naam wijzigen', onPress: () => setEditing(true) },
+          ...(session.end != null ? [{ label: 'Dag verwijderen', onPress: remove, danger: true }] : []),
+        ]}
+      />
     </ScrollView>
   );
 }

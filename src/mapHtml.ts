@@ -6,13 +6,13 @@ import type { OsmArea } from './pistes';
 import { LEAFLET_CSS, LEAFLET_JS } from './leafletAsset';
 
 const DIFF_COLOR = (t: Theme): Record<string, string> => ({
-  novice: '#2E9E4F',
+  novice: t.c.pisteGreen,
   easy: t.c.pisteBlue,
   intermediate: t.c.pisteRed,
   advanced: t.dark ? '#E6E6E6' : '#111111',
   expert: t.dark ? '#E6E6E6' : '#111111',
-  freeride: '#F08A24',
-  extreme: '#F08A24',
+  freeride: t.c.pisteOrange,
+  extreme: t.c.pisteOrange,
   unknown: '#8A8A8A',
 });
 
@@ -64,6 +64,7 @@ export function buildMapHtml(analysis: Analysis, t: Theme, area?: OsmArea | null
       t0,
       diff: DIFF_COLOR(t),
       liftLine: t.dark ? '#C9D2DB' : '#333333',
+      speedColors: t.c.speed,
       ui: { bg: t.c.surface, text: t.c.text, muted: t.c.muted, accent: t.c.accent, border: t.c.divider },
     });
     return `<!DOCTYPE html><html><head>
@@ -116,7 +117,7 @@ var mode=store.get('mode','soort');
 bases[base].addTo(m); if(showPistes) pistes.addTo(m);
 var trackLayer=L.layerGroup().addTo(m);
 
-function speedColorSafe(v){return v<15?'#3B6FB6':v<30?'#55A868':v<45?'#E1C340':v<60?'#F08A24':'#C8102E'}
+function speedColorSafe(v){var c=d.speedColors;return v<15?c[0]:v<30?c[1]:v<45?c[2]:v<60?c[3]:c[4]}
 function draw(){
  trackLayer.clearLayers();
  var tr=d.track; if(tr.length<2) return;
@@ -141,7 +142,7 @@ function draw(){
 function legend(){
  var el=document.getElementById('legend');
  if(mode==='snelheid'){
-  el.innerHTML=[['<15','#3B6FB6'],['15–30','#55A868'],['30–45','#E1C340'],['45–60','#F08A24'],['60+','#C8102E']].map(function(x){return '<div><i style="background:'+x[1]+'"></i>'+x[0]+' km/u</div>'}).join('');
+  el.innerHTML=[['<15',d.speedColors[0]],['15–30',d.speedColors[1]],['30–45',d.speedColors[2]],['45–60',d.speedColors[3]],['60+',d.speedColors[4]]].map(function(x){return '<div><i style="background:'+x[1]+'"></i>'+x[0]+' km/u</div>'}).join('');
  }else{
   el.innerHTML='<div><i style="background:'+d.run+'"></i>afdaling</div><div><i style="background:'+d.lift+'"></i>lift</div><div><i style="background:'+d.other+'"></i>overig</div>';
  }

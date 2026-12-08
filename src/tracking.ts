@@ -8,6 +8,7 @@ import { addPoints, endSession, getActiveSessionId, getPointsSince, getSetting, 
 import type { Point } from './analysis';
 import { onNewPoints, requestNotificationPermission, settingOn, show } from './notify';
 import { decideMode, GPS_INTERVAL, GpsMode } from './gpsMode';
+import { DEFAULT_THEME, THEMES, ThemeId } from './theme';
 
 export const LOCATION_TASK = 'ski-location-task';
 
@@ -55,7 +56,7 @@ function locationOptions(mode: GpsMode): Location.LocationTaskOptions {
     foregroundService: {
       notificationTitle: 'SkiTracker neemt op',
       notificationBody: 'Je dag wordt bijgehouden. Open de app om te stoppen.',
-      notificationColor: '#1565c0',
+      notificationColor: THEMES[(getSetting('theme') as ThemeId | null) ?? DEFAULT_THEME]?.c.rec ?? '#D7262E',
       killServiceOnDestroy: false,
     },
   };
