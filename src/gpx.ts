@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import type { Point } from './analysis';

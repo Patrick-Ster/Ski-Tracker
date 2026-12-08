@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Pure analysis functions: no React Native imports, so they can be tested in Node.
 
 export type Point = {

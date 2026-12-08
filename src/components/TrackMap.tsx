@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
@@ -32,8 +33,8 @@ export default function TrackMap({ analysis, height = 320 }: { analysis: Analysi
 var d=${data};
 if(window.L){document.getElementById('off').remove();
 var m=L.map('m',{zoomControl:false});
-L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,subdomains:'abc',attribution:'© OpenStreetMap, OpenTopoMap'}).addTo(m);
-L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{maxZoom:17,attribution:'OpenSnowMap'}).addTo(m);
+L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,subdomains:'abc',attribution:'© OpenStreetMap-bijdragers, © OpenTopoMap (CC-BY-SA)'}).addTo(m);
+L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenSnowMap.org'}).addTo(m);
 if(d.all.length>1){
 L.polyline(d.all,{color:'#777',weight:2,opacity:.6}).addTo(m);
 d.segs.forEach(function(s){

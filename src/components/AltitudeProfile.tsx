@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';

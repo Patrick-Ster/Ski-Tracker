@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Background GPS tracking. Imported from index.ts so the task is defined at module scope,
 // also when Android starts the JS runtime headless for a location update.
 import * as Location from 'expo-location';

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 import * as SQLite from 'expo-sqlite';
 import type { Point } from './analysis';
 

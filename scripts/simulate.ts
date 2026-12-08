@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Generates a synthetic ski day with known runs/lifts and checks the analysis against it.
 // Run: npx tsx scripts/simulate.ts
 import { analyse, Point, kmh, km, meters, duration } from '../src/analysis';

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,

@@ -41,7 +41,16 @@ jobs:
           CI: 1
 
       - name: Use the fixed signing key (so updates install over the old version)
-        run: cp credentials/skitracker.keystore android/app/debug.keystore
+        env:
+          KEYSTORE_PASSPHRASE: ${{ secrets.KEYSTORE_PASSPHRASE }}
+        run: |
+          if [ -z "$KEYSTORE_PASSPHRASE" ]; then
+            echo "::error::Secret KEYSTORE_PASSPHRASE ontbreekt (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in credentials/skitracker.keystore.enc -out android/app/debug.keystore \
+            -pass env:KEYSTORE_PASSPHRASE
 
       - name: Build release APK
         working-directory: android

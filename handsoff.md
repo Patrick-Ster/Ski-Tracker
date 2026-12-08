@@ -26,7 +26,8 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
 | `src/components/AltitudeProfile.tsx` | Hoogteprofiel als SVG; werkt offline |
 | `scripts/simulate.ts` | Test: maakt een nep-skidag en controleert de analyse (`npx tsx scripts/simulate.ts`, of met `SEED=n` voor een andere ruisvariant) |
 | `.github/workflows/build-apk.yml` | Bouwt bij elke push naar `main` de APK en publiceert die als GitHub Release |
-| `credentials/skitracker.keystore` | Vaste ondertekensleutel, zodat updates over de oude versie heen installeren en je data blijft. **Houd de repo privé.** |
+| `credentials/skitracker.keystore.enc` | Vaste ondertekensleutel (AES-256 versleuteld), zodat updates over de oude versie heen installeren en je data blijft. GitHub Actions ontsleutelt hem met het secret `KEYSTORE_PASSPHRASE` |
+| `LICENSE`, `THIRD_PARTY_NOTICES.md`, `README.md` | Copyright: alle rechten voorbehouden, plus de licenties van gebruikte software en kaartdata |
 | `app.json` | Pakketnaam `nl.skitracker.app`, rechten en de instellingen voor locatie op de achtergrond |
 
 ## What changed
@@ -42,6 +43,12 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
 - Op het startscherm staat een uitleg over de batterij-instellingen van OnePlus/OxygenOS, met een knop naar de app-instellingen.
 - Overbodige pakketten verwijderd: `expo-sensors`, `expo-keep-awake` en `expo-build-properties`.
 
+## Update: repo openbaar + copyright
+- De repo `Patrick-Ster/ski-tracker` is **openbaar**. Daardoor stond de eerste ondertekensleutel open en bloot in commit `4b32870`. Die sleutel is vervangen door een nieuwe, versleutelde sleutel; de oude is nooit gebruikt om een APK te maken.
+- `LICENSE` was het MIT-bestand van het Expo-sjabloon (met copyright van Expo). Vervangen door "All rights reserved" op naam van Patrick-Ster.
+- Copyrightregel bovenaan elk bronbestand; `package.json` heeft nu `license: UNLICENSED`.
+- Bronvermelding voor OpenStreetMap, OpenTopoMap, OpenSnowMap en Leaflet in `THIRD_PARTY_NOTICES.md` en op de kaart.
+
 ## What failed + why
 - **`npx expo install` kon geen versie-informatie ophalen**, omdat de netwerkregels van deze sessie `api.expo.dev` blokkeren. Opgelost met `EXPO_OFFLINE=1`: dan gebruikt Expo de versielijst die het al meeneemt.
 - **Lokaal een APK bouwen lukt niet**, omdat `dl.google.com` (de Android SDK) geblokkeerd is. Opgelost door het bouwen via GitHub Actions te laten lopen.
@@ -50,7 +57,7 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-1. De gebruiker maakt een **privé** GitHub-repo aan, bijvoorbeeld `skitracker`, leeg en zonder README. Daarna koppel ik die met add_repo, push ik `main` en controleer ik de build van GitHub Actions. Mislukt die, dan los ik de fouten op.
+1. De gebruiker zet het secret `KEYSTORE_PASSPHRASE` in de repo (Settings → Secrets and variables → Actions). Daarna de workflow opnieuw starten en de build controleren. Mislukt die, dan los ik de fouten op.
 2. De gebruiker opent de nieuwste Release op de telefoon, installeert de APK (eenmalig "installeren uit onbekende bron" toestaan) en zet de batterij-instellingen zoals in de app staat.
 3. Eerste test: een korte wandeling met het scherm uit, daarna een halve dag op de piste. Exporteer die dag als GPX en deel het bestand, dan kan ik de drempels in `src/analysis.ts` afstellen op echte data.
 4. Daarna fase 2: pistenamen en moeilijkheidsgraad via OpenStreetMap/Overpass, eventueel de barometer, en vergelijken tussen dagen.
