@@ -19,7 +19,8 @@ type Region = Location.LocationRegion & { identifier: string };
 /** One circular region per known ski area (the runs/lifts of earlier days, without padding). */
 export function knownRegions(): Region[] {
   const rows = getDb().getAllSync<{ id: number; s: number; w: number; n: number; e: number }>(
-    'SELECT id, s, w, n, e FROM osm_areas ORDER BY fetched DESC LIMIT 90',
+    // only areas of real ski days: a downloaded 10 km box would also cover the hotel
+    'SELECT id, s, w, n, e FROM osm_areas WHERE name IS NULL ORDER BY fetched DESC LIMIT 90',
   );
   return rows.map((r) => {
     const s = r.s + PAD, w = r.w + PAD, n = r.n - PAD, e = r.e - PAD;

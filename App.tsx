@@ -28,6 +28,8 @@ import { analyse, Analysis, clock, DayPart, dayParts, duration, kcal, km, sliceA
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import * as Haptics from 'expo-haptics';
+import * as Location from 'expo-location';
+import * as Network from 'expo-network';
 import ShareCard from './src/components/ShareCard';
 import { dayWeather, DayWeather } from './src/weather';
 import { bulletinsFor } from './src/avalanche';
@@ -48,7 +50,21 @@ import { GPS_MODE_WORD } from './src/gpsMode';
 import { shareGpx } from './src/gpx';
 import { exportBackup, importTrackFile, lastBackupTime, restoreBackup } from './src/backup';
 import { setupNotifications, SettingKey, settingOn } from './src/notify';
-import { areaFor, backfillPistes, cachedArea, pisteHistory, PisteRun, PISTE_VERSION, saveMatches, topPistes } from './src/osm';
+import {
+  areaFor,
+  backfillPistes,
+  cachedArea,
+  deleteArea,
+  downloadAround,
+  findPlace,
+  pisteHistory,
+  PisteRun,
+  PISTE_VERSION,
+  saveMatches,
+  StoredArea,
+  storedAreas,
+  topPistes,
+} from './src/osm';
 import { Difficulty, matchDay, OsmArea, pisteLabel, PisteShare, skiBbox } from './src/pistes';
 import { allSummaries, getSummary, invalidateSummary, newRecordsFor, records, RecordItem, seasonOf, seasonTotals } from './src/season';
 import TrackMap from './src/components/TrackMap';
@@ -2217,6 +2233,140 @@ function RecordingSection() {
   );
 }
 
+/** Download pistes and lifts of a ski area in advance, so names and the piste map work without signal. */
+function OfflineSection() {
+  const t = useTheme();
+  const [areas, setAreas] = useState<StoredArea[]>(() => storedAreas());
+  const [net, setNet] = useState<string>('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [q, setQ] = useState('');
+  const KM = 10;
+
+  useEffect(() => {
+    Network.getNetworkStateAsync()
+      .then((n) =>
+        setNet(
+          !n.isConnected || n.isInternetReachable === false
+            ? 'none'
+            : n.type === Network.NetworkStateType.WIFI
+              ? 'wifi'
+              : n.type === Network.NetworkStateType.CELLULAR
+                ? 'cell'
+                : 'other',
+        ),
+      )
+      .catch(() => setNet(''));
+  }, [busy]);
+
+  const run = async (what: string, f: () => Promise<{ lat: number; lon: number; name: string | null } | null>) => {
+    setBusy(what);
+    try {
+      const at = await f();
+      if (!at) return;
+      const a = await downloadAround(at.lat, at.lon, KM, at.name);
+      haptic.success();
+      setAreas(storedAreas());
+      syncGeofences().catch(() => {});
+      Alert.alert('Klaar voor offline', `${a.pistes} pistes en ${a.lifts} liften${at.name ? ` rond ${at.name}` : ''} opgeslagen (${nl1(a.bytes / 1e6)} MB).`);
+    } catch (e) {
+      Alert.alert('Downloaden mislukt', e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const here = () =>
+    run('here', async () => {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (perm.status !== 'granted') throw new Error('Geen toestemming voor je locatie.');
+      const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const g = await Location.reverseGeocodeAsync(p.coords).catch(() => []);
+      const place = g[0]?.city ?? g[0]?.district ?? g[0]?.subregion ?? null;
+      return { lat: p.coords.latitude, lon: p.coords.longitude, name: place ?? 'Huidige positie' };
+    });
+  const search = () =>
+    q.trim() &&
+    run('search', async () => {
+      const p = await findPlace(q.trim());
+      if (!p) throw new Error(`"${q.trim()}" niet gevonden. Probeer de naam van het dorp, bv. "Lech" of "Val Thorens".`);
+      return p;
+    });
+  const remove = (a: StoredArea) =>
+    Alert.alert('Gebied verwijderen?', 'Pistenamen van dagen hier worden opnieuw geladen zodra je internet hebt.', [
+      { text: 'Annuleren' },
+      {
+        text: 'Verwijderen',
+        style: 'destructive',
+        onPress: () => {
+          deleteArea(a.id);
+          setAreas(storedAreas());
+          syncGeofences().catch(() => {});
+        },
+      },
+    ]);
+
+  return (
+    <Card style={{ gap: 10 }}>
+      <T size={14} style={{ lineHeight: 20 }}>
+        {`Download de pistes en liften van je skigebied vooraf, dan werken pistenamen, kleuren en de pisteslaag op de kaart ook zonder bereik. Een gebied is ${KM} km rondom en meestal 0,5–3 MB.`}
+      </T>
+      <T size={13} color={net === 'cell' ? t.c.recSoftText : t.c.muted} kind={net === 'cell' ? 'semibold' : 'body'}>
+        {net === 'wifi'
+          ? 'Je zit op wifi.'
+          : net === 'cell'
+            ? 'Je gebruikt mobiele data (4G/5G). Dat kan prima, het gaat om een paar MB.'
+            : net === 'none'
+              ? 'Geen internet. Probeer het op wifi of met mobiele data.'
+              : 'Werkt op wifi en op mobiele data (4G/5G).'}
+      </T>
+      <Btn title={busy === 'here' ? 'Bezig met downloaden…' : 'Pistes hier downloaden'} onPress={here} disabled={busy != null} />
+      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+        <TextInput
+          value={q}
+          onChangeText={setQ}
+          placeholder="Of zoek een plaats, bv. St. Anton"
+          placeholderTextColor={t.c.muted}
+          onSubmitEditing={search}
+          returnKeyType="search"
+          style={{ flex: 1, height: 48, backgroundColor: t.c.bg, color: t.c.text, borderRadius: 10, paddingHorizontal: 12, fontFamily: t.f.body, fontSize: 15, borderWidth: 1, borderColor: t.c.divider }}
+        />
+        <Btn title={busy === 'search' ? '…' : 'Download'} kind="secondary" onPress={search} disabled={busy != null || !q.trim()} height={48} />
+      </View>
+      {areas.length > 0 && (
+        <View style={{ marginTop: 4 }}>
+          <T size={13} color={t.c.muted} kind="semibold" style={{ marginBottom: 4 }}>
+            Opgeslagen gebieden
+          </T>
+          {areas.map((a, i) => (
+            <Pressable
+              key={a.id}
+              onLongPress={() => remove(a)}
+              style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, gap: 8 }}
+            >
+              <View style={{ flex: 1 }}>
+                <T kind="semibold" size={14} numberOfLines={1}>
+                  {a.name ?? `Rond ${a.lat.toFixed(2)}, ${a.lon.toFixed(2)}`}
+                </T>
+                <T size={12} color={t.c.muted}>
+                  {`${a.pistes} pistes · ${a.lifts} liften · ${nl1(a.bytes / 1e6)} MB · ${new Date(a.fetched).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}`}
+                </T>
+              </View>
+              <Pressable onPress={() => remove(a)} hitSlop={10} accessibilityLabel="Verwijder gebied">
+                <T size={20} color={t.c.muted}>
+                  ×
+                </T>
+              </Pressable>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      <T size={12} color={t.c.muted}>
+        De kaartachtergrond zelf (Topo, Satelliet) wordt bewaard voor plekken die je al eens bekeken hebt.
+      </T>
+    </Card>
+  );
+}
+
 function BackupSection() {
   const t = useTheme();
   const [last, setLast] = useState(lastBackupTime());
@@ -2386,6 +2536,9 @@ function SettingsScreen({ onBack, current, onChoose }: { onBack: () => void; cur
 
       <SectionTitle>Profiel</SectionTitle>
       <WeightSetting />
+
+      <SectionTitle>Pistes offline</SectionTitle>
+      <OfflineSection />
 
       <SectionTitle>Back-up</SectionTitle>
       <BackupSection />

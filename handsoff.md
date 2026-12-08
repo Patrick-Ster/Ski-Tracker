@@ -251,6 +251,18 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - Bij het inlezen van een dag worden zulke punten ook genegeerd, dus de testopname van 8 december is ook rechtgezet.
 - **Dagtitel:** krimpt nu tot hij past, in plaats van afgekapt te worden ("DINSDAG 8 DEC…").
 
+## Update: pistes vooraf downloaden (build 16)
+- **Nieuw blok in Instellingen → Pistes offline:**
+  - "Pistes hier downloaden" haalt alle pistes en liften binnen 10 km van je huidige positie uit OpenStreetMap. De plaatsnaam komt via de Android-geocoder.
+  - Of zoek een plaats ("St. Anton", "Val Thorens"); de plaats wordt opgezocht via OpenStreetMap Nominatim. Zo kun je thuis of in het hotel op wifi downloaden.
+  - De kaart toont of je op wifi of mobiele data (4G/5G) zit, via `expo-network`.
+  - Een lijst toont de opgeslagen gebieden: aantallen, MB en datum. Verwijderen kan met × of door het gebied lang ingedrukt te houden.
+  - Is er niets te vinden (bijvoorbeeld thuis), dan meldt de app "Geen pistes of liften gevonden" en slaat hij niets op.
+- **Opslag:** de bestaande tabel `osm_areas` heeft een nieuwe kolom `name`. Bij een gebied dat automatisch voor een skidag is geladen is die leeg; bij een gedownload gebied staat de plaatsnaam erin.
+- **Automatisch starten:** gebruikt alleen gebieden van echte skidagen (`name IS NULL`). Een gedownload vak van 10 km omvat ook het hotel; als geofence zou de opname dan in het dorp starten, of nooit, omdat je er al binnen bent.
+- **Kaartachtergrond:** valt hier niet onder. Topo en Satelliet blijven gewoon gecachet voor plekken die je eerder bekeek.
+- Getest: tsc, de vijf testscripts, `expo export`. Het downloaden zelf niet: Overpass en Nominatim zijn geblokkeerd vanuit de container.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
@@ -261,7 +273,8 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-1. **Op de telefoon (build 15):**
+1. **Op de telefoon (build 16):**
+   - Instellingen → Pistes offline: zoek je skigebied en download het. Open daarna een dag of de kaart en kijk of de pistes er staan.
    - Controleer of Licht en Donker op de kaart nu tegels tonen.
    - Loop de tabbladen van een dag door en probeer het ⋯-menu.
    - Sleep over een grafiek.

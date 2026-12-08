@@ -154,3 +154,60 @@ export async function backfillPistes(): Promise<number> {
   }
   return done;
 }
+
+// --- Download an area in advance (Settings), for offline use on the slopes --------------
+
+/** Box of about km kilometres around a point. */
+export function boxAround(lat: number, lon: number, km: number): [number, number, number, number] {
+  const dLat = km / 111.32;
+  const dLon = km / (111.32 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+  return [lat - dLat, lon - dLon, lat + dLat, lon + dLon];
+}
+
+export type StoredArea = { id: number; name: string | null; fetched: number; bytes: number; pistes: number; lifts: number; lat: number; lon: number };
+
+/** Downloads pistes and lifts within km of a point and keeps them. Throws when nothing is there. */
+export async function downloadAround(lat: number, lon: number, km: number, name: string | null): Promise<StoredArea> {
+  const b = boxAround(lat, lon, km);
+  const area = await fetchArea(b);
+  if (area.pistes.length + area.lifts.length === 0) throw new Error(`Geen pistes of liften gevonden binnen ${km} km.`);
+  const json = JSON.stringify(area);
+  const r = getDb().runSync(
+    'INSERT INTO osm_areas (s, w, n, e, fetched, json, name) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    b[0], b[1], b[2], b[3], Date.now(), json, name,
+  );
+  const id = Number(r.lastInsertRowId);
+  memo.set(id, area);
+  return { id, name, fetched: Date.now(), bytes: json.length, pistes: area.pistes.length, lifts: area.lifts.length, lat, lon };
+}
+
+/** All stored areas, newest first (also the ones loaded automatically for a ski day). */
+export function storedAreas(): StoredArea[] {
+  const rows = getDb().getAllSync<{ id: number; name: string | null; fetched: number; s: number; w: number; n: number; e: number; bytes: number }>(
+    'SELECT id, name, fetched, s, w, n, e, length(json) AS bytes FROM osm_areas ORDER BY fetched DESC',
+  );
+  return rows.map((r) => {
+    let a = memo.get(r.id);
+    if (!a) {
+      const row = getDb().getFirstSync<{ json: string }>('SELECT json FROM osm_areas WHERE id = ?', r.id);
+      a = row ? (JSON.parse(row.json) as OsmArea) : { pistes: [], lifts: [] };
+      memo.set(r.id, a);
+    }
+    return { id: r.id, name: r.name, fetched: r.fetched, bytes: r.bytes, pistes: a.pistes.length, lifts: a.lifts.length, lat: (r.s + r.n) / 2, lon: (r.w + r.e) / 2 };
+  });
+}
+
+export function deleteArea(id: number): void {
+  getDb().runSync('DELETE FROM osm_areas WHERE id = ?', id);
+  memo.delete(id);
+}
+
+/** Place search (OpenStreetMap Nominatim), e.g. "St. Anton am Arlberg". */
+export async function findPlace(q: string): Promise<{ lat: number; lon: number; name: string } | null> {
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=nl&q=${encodeURIComponent(q)}`;
+  const res = await fetch(url, { headers: { 'User-Agent': 'SkiTracker/1 (personal Android app)' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const j = (await res.json()) as { lat: string; lon: string; display_name: string }[];
+  if (!j.length) return null;
+  return { lat: Number(j[0].lat), lon: Number(j[0].lon), name: j[0].display_name.split(',')[0] };
+}

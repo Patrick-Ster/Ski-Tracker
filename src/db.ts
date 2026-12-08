@@ -51,6 +51,8 @@ export function getDb(): SQLite.SQLiteDatabase {
   // air pressure (barometer), added in round 3
   const cols = db.getAllSync<{ name: string }>('PRAGMA table_info(points)');
   if (!cols.some((c) => c.name === 'prs')) db.execSync('ALTER TABLE points ADD COLUMN prs REAL');
+  const acols = db.getAllSync<{ name: string }>('PRAGMA table_info(osm_areas)');
+  if (!acols.some((c) => c.name === 'name')) db.execSync('ALTER TABLE osm_areas ADD COLUMN name TEXT');
   return db;
 }
 
