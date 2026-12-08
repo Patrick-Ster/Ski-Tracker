@@ -3,53 +3,51 @@
 // also when Android starts the JS runtime headless for a location update.
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { addPoints, endSession, getActiveSessionId, startSession } from './db';
+import { Barometer } from 'expo-sensors';
+import { addPoints, endSession, getActiveSessionId, getPointsSince, getSetting, setSetting, startSession } from './db';
 import type { Point } from './analysis';
-import { onNewPoints, requestNotificationPermission } from './notify';
+import { onNewPoints, requestNotificationPermission, settingOn, show } from './notify';
+import { decideMode, GPS_INTERVAL, GpsMode } from './gpsMode';
 
 export const LOCATION_TASK = 'ski-location-task';
 
-TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, async ({ data, error }) => {
-  if (error || !data) return;
-  const sessionId = getActiveSessionId();
-  if (sessionId == null) return;
-  const pts: Point[] = data.locations.map((l) => ({
-    t: l.timestamp,
-    lat: l.coords.latitude,
-    lon: l.coords.longitude,
-    alt: l.coords.altitude,
-    acc: l.coords.accuracy,
-    spd: l.coords.speed,
-  }));
+// --- barometer (only on phones that have one) ----------------------------------------
+let baro: { hPa: number; at: number } | null = null;
+let baroSub: { remove: () => void } | null = null;
+let baroChecked = false;
+
+async function ensureBarometer() {
+  if (baroSub || baroChecked) return;
+  baroChecked = true;
   try {
-    addPoints(sessionId, pts);
-    await onNewPoints(sessionId, pts);
+    if (!(await Barometer.isAvailableAsync())) return;
+    Barometer.setUpdateInterval(1000);
+    baroSub = Barometer.addListener(({ pressure }) => {
+      if (pressure > 300 && pressure < 1100) baro = { hPa: pressure, at: Date.now() };
+    });
   } catch {
-    // never let a storage or notification error kill the location service
+    baroSub = null;
   }
-});
-
-export type PermissionResult = { ok: boolean; background: boolean; message?: string };
-
-export async function requestPermissions(): Promise<PermissionResult> {
-  const fg = await Location.requestForegroundPermissionsAsync();
-  if (fg.status !== 'granted')
-    return { ok: false, background: false, message: 'Locatietoestemming is nodig om te kunnen tracken.' };
-  // A foreground service started from the app keeps working with "while in use";
-  // "always" is a safety net for when Android restarts the service.
-  await requestNotificationPermission();
-  const bg = await Location.requestBackgroundPermissionsAsync().catch(() => ({ status: 'denied' }));
-  return { ok: true, background: bg.status === 'granted' };
 }
 
-export async function isTracking(): Promise<boolean> {
-  return Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
+function stopBarometer() {
+  baroSub?.remove();
+  baroSub = null;
+  baroChecked = false;
+  baro = null;
 }
 
-async function startUpdates() {
-  await Location.startLocationUpdatesAsync(LOCATION_TASK, {
-    accuracy: Location.Accuracy.BestForNavigation,
-    timeInterval: 2000, // ms
+export async function hasBarometer(): Promise<boolean> {
+  return Barometer.isAvailableAsync().catch(() => false);
+}
+
+// --- adaptive GPS rate ------------------------------------------------------------------
+const currentMode = (): GpsMode => (getSetting('gpsMode') as GpsMode | null) ?? 'active';
+
+function locationOptions(mode: GpsMode): Location.LocationTaskOptions {
+  return {
+    accuracy: mode === 'active' ? Location.Accuracy.BestForNavigation : Location.Accuracy.High,
+    timeInterval: GPS_INTERVAL[mode],
     distanceInterval: 0,
     pausesUpdatesAutomatically: false,
     activityType: Location.LocationActivityType.Fitness,
@@ -60,23 +58,108 @@ async function startUpdates() {
       notificationColor: '#1565c0',
       killServiceOnDestroy: false,
     },
-  });
+  };
+}
+
+async function startUpdates(mode: GpsMode = 'active') {
+  setSetting('gpsMode', mode);
+  setSetting('gpsModeAt', String(Date.now()));
+  await Location.startLocationUpdatesAsync(LOCATION_TASK, locationOptions(mode));
+}
+
+/** Switches the GPS rate when the battery saver is on. Safety net: if the first fix after a switch
+ *  comes more than 3 minutes late, Android probably refused to keep the foreground service; then
+ *  the saver turns itself off and asks to open the app (which restores the service). */
+async function adaptRate(sessionId: number, pts: Point[]) {
+  const now = pts[pts.length - 1].t;
+  const pending = getSetting('gpsCheckPending');
+  if (pending) {
+    setSetting('gpsCheckPending', '');
+    if (pts[0].t - Number(pending) > 180000) {
+      setSetting('gpsSaver', '0');
+      await startUpdates('active');
+      await show('Accubesparing uitgezet', 'Android hield de GPS niet actief na het wisselen. Open de app even, dan neemt hij weer volledig op.');
+      return;
+    }
+  }
+  if (!settingOn('gpsSaver', false)) {
+    if (currentMode() !== 'active') await startUpdates('active');
+    return;
+  }
+  const cur = currentMode();
+  const next = decideMode(getPointsSince(sessionId, now - 240000), now, cur, Number(getSetting('gpsModeAt') ?? 0));
+  if (next === cur) return;
+  await startUpdates(next);
+  setSetting('gpsCheckPending', String(now));
+}
+
+TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, async ({ data, error }) => {
+  if (error || !data) return;
+  const sessionId = getActiveSessionId();
+  if (sessionId == null) return;
+  await ensureBarometer();
+  const pressure = baro && Date.now() - baro.at < 10000 ? baro.hPa : null;
+  const pts: Point[] = data.locations.map((l) => ({
+    t: l.timestamp,
+    lat: l.coords.latitude,
+    lon: l.coords.longitude,
+    alt: l.coords.altitude,
+    acc: l.coords.accuracy,
+    spd: l.coords.speed,
+    prs: pressure,
+  }));
+  if (pts.length === 0) return;
+  try {
+    addPoints(sessionId, pts);
+    await onNewPoints(sessionId, pts);
+  } catch {
+    // never let a storage or notification error kill the location service
+  }
+  try {
+    await adaptRate(sessionId, pts);
+  } catch {
+    // keep recording at the current rate
+  }
+});
+
+export type PermissionResult = { ok: boolean; background: boolean; message?: string };
+
+export async function requestPermissions(): Promise<PermissionResult> {
+  const fg = await Location.requestForegroundPermissionsAsync();
+  if (fg.status !== 'granted')
+    return { ok: false, background: false, message: 'Locatietoestemming is nodig om te kunnen tracken.' };
+  // A foreground service started from the app keeps working with "while in use";
+  // "always" is a safety net for when Android restarts the service, and needed for auto-start.
+  await requestNotificationPermission();
+  const bg = await Location.requestBackgroundPermissionsAsync().catch(() => ({ status: 'denied' }));
+  return { ok: true, background: bg.status === 'granted' };
+}
+
+export async function isTracking(): Promise<boolean> {
+  return Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
 }
 
 export async function startTracking(): Promise<void> {
   if (getActiveSessionId() == null) startSession();
-  await startUpdates();
+  setSetting('gpsCheckPending', '');
+  await startUpdates('active');
 }
 
 /** After an app restart: if a session is active but the service is gone, start it again. */
 export async function resumeIfNeeded(): Promise<void> {
   if (getActiveSessionId() != null && !(await isTracking())) {
     const fg = await Location.getForegroundPermissionsAsync();
-    if (fg.status === 'granted') await startUpdates();
+    if (fg.status === 'granted') await startUpdates('active');
   }
 }
 
 export async function stopTracking(): Promise<void> {
   if (await isTracking()) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+  stopBarometer();
+  setSetting('gpsMode', 'active');
   endSession();
+}
+
+export function gpsModeNow(): GpsMode {
+  return currentMode();
 }

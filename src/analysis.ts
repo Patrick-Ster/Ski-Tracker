@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Pure analysis functions: no React Native imports, so they can be tested in Node.
+import { geoidHeight } from './geoid';
 
 export type Point = {
   t: number; // ms since epoch
@@ -8,6 +9,7 @@ export type Point = {
   alt: number | null; // metres (GPS)
   acc: number | null; // horizontal accuracy in metres
   spd: number | null; // GPS (Doppler) speed in m/s, null/negative if unknown
+  prs?: number | null; // air pressure in hPa (barometer), when the phone has one
 };
 
 export type SegmentKind = 'run' | 'lift';
@@ -361,8 +363,79 @@ function annotateWaits(segments: Segment[]): Segment[] {
   });
 }
 
+/** Air pressure (hPa) to altitude in the standard atmosphere (m). Only the shape matters: scale and
+ *  offset are calibrated against GPS, because temperature and weather change both. */
+const baroAltitude = (hPa: number) => 44330 * (1 - Math.pow(hPa / 1013.25, 0.190295));
+
+/** Barometer altitude calibrated on GPS: scale over the whole day (temperature), offset per ±15 min
+ *  (weather). Smooth and precise for differences; absolute level comes from GPS. */
+export function fuseBarometer(pts: Point[]): Point[] {
+  const b = pts.map((p) => (p.prs != null && p.prs > 300 && p.prs < 1100 ? baroAltitude(p.prs) : null));
+  const pairs: { t: number; b: number; g: number }[] = [];
+  pts.forEach((p, i) => {
+    if (b[i] != null && p.alt != null && (p.acc == null || p.acc <= 20)) pairs.push({ t: p.t, b: b[i]!, g: p.alt });
+  });
+  if (pairs.length < 30) return pts;
+  // scale and level: least squares of GPS on baro, one pass of outlier removal
+  const fit = (ps: typeof pairs) => {
+    const mb = ps.reduce((n, x) => n + x.b, 0) / ps.length;
+    const mg = ps.reduce((n, x) => n + x.g, 0) / ps.length;
+    let cov = 0;
+    let vb = 0;
+    for (const x of ps) {
+      cov += (x.b - mb) * (x.g - mg);
+      vb += (x.b - mb) ** 2;
+    }
+    const a = vb / ps.length < 50 * 50 ? 1 : Math.min(1.2, Math.max(0.85, cov / vb));
+    return { a, c: mg - a * mb };
+  };
+  let { a, c } = fit(pairs);
+  const res = pairs.map((x) => Math.abs(x.g - a * x.b - c));
+  const mad = median(res) || 1;
+  const kept = pairs.filter((_, i) => res[i] <= 3 * 1.4826 * mad);
+  if (kept.length >= 30) ({ a, c } = fit(kept));
+  // offset per minute (median), then median over ±15 minutes
+  const t0 = pairs[0].t;
+  const minute = (t: number) => Math.floor((t - t0) / 60000);
+  const buckets = new Map<number, number[]>();
+  for (const x of kept.length >= 30 ? kept : pairs) {
+    const k = minute(x.t);
+    const arr = buckets.get(k) ?? [];
+    arr.push(x.g - a * x.b);
+    buckets.set(k, arr);
+  }
+  const keys = [...buckets.keys()].sort((p, q) => p - q);
+  const perMin = keys.map((k) => median(buckets.get(k)!));
+  const offsetAt = new Map<number, number>();
+  keys.forEach((k, i) => {
+    const win: number[] = [];
+    for (let j = i; j >= 0 && keys[j] >= k - 15; j--) win.push(perMin[j]);
+    for (let j = i + 1; j < keys.length && keys[j] <= k + 15; j++) win.push(perMin[j]);
+    offsetAt.set(k, median(win));
+  });
+  const offset = (t: number) => {
+    const k = minute(t);
+    if (offsetAt.has(k)) return offsetAt.get(k)!;
+    // nearest bucket (keys sorted)
+    let best = keys[0];
+    for (const kk of keys) if (Math.abs(kk - k) < Math.abs(best - k)) best = kk;
+    return offsetAt.get(best) ?? c;
+  };
+  return pts.map((p, i) => (b[i] != null ? { ...p, alt: a * b[i]! + offset(p.t) } : p));
+}
+
+/** GPS altitude (WGS84 ellipsoid) to height above sea level, then barometer fusion when available. */
+export function correctAltitude(raw: Point[]): Point[] {
+  const ref = raw.find((p) => p.alt != null);
+  if (!ref) return raw;
+  const n = geoidHeight(ref.lat, ref.lon);
+  const pts = raw.map((p) => (p.alt != null ? { ...p, alt: p.alt - n } : p));
+  const withPressure = pts.filter((p) => p.prs != null).length;
+  return withPressure >= 30 && withPressure >= pts.length * 0.6 ? fuseBarometer(pts) : pts;
+}
+
 export function analyse(raw: Point[]): Analysis {
-  const points = cleanPoints(raw);
+  const points = cleanPoints(correctAltitude(raw));
   const alt = smoothAltitude(points);
   const speed = estimateSpeed(points);
   const segments = points.length > 2 ? annotateWaits(segment(points, alt, speed)) : [];

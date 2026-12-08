@@ -24,14 +24,15 @@ export async function requestNotificationPermission(): Promise<boolean> {
   return !!res?.granted;
 }
 
-async function show(title: string, body: string) {
+export async function show(title: string, body: string) {
   await Notifications.scheduleNotificationAsync({
     content: { title, body, ...(Platform.OS === 'android' ? { channelId: CHANNEL } : {}) },
     trigger: null,
   }).catch(() => {});
 }
 
-export const settingOn = (key: 'stopReminder' | 'notifyRuns', def: boolean) => {
+export type SettingKey = 'stopReminder' | 'notifyRuns' | 'gpsSaver' | 'autoStart';
+export const settingOn = (key: SettingKey, def: boolean) => {
   const v = getSetting(key);
   return v == null ? def : v === '1';
 };

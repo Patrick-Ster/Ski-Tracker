@@ -32,6 +32,10 @@ jobs:
         run: npx tsx scripts/simulate.ts
       - name: Test piste/lift matching
         run: npx tsx scripts/pistes-test.ts
+      - name: Test altitude correction and barometer fusion
+        run: npx tsx scripts/altitude-test.ts
+      - name: Test adaptive GPS rate
+        run: npx tsx scripts/gpsmode-test.ts
 
       - name: Set version
         run: |

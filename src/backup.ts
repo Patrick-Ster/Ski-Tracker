@@ -25,7 +25,7 @@ export async function exportBackup(): Promise<{ days: number; bytes: number }> {
       end: s.end,
       name: s.name,
       // compact rows: t, lat, lon, alt, acc, spd
-      points: getPoints(s.id).map((p) => [p.t, +p.lat.toFixed(7), +p.lon.toFixed(7), p.alt, p.acc, p.spd]),
+      points: getPoints(s.id).map((p) => [p.t, +p.lat.toFixed(7), +p.lon.toFixed(7), p.alt, p.acc, p.spd, p.prs ?? null]),
     })),
   };
   const stamp = new Date().toISOString().slice(0, 10);
@@ -67,6 +67,7 @@ export async function restoreBackup(): Promise<RestoreResult> {
       alt: r[3],
       acc: r[4],
       spd: r[5],
+      prs: r[6] ?? null, // pressure, only in back-ups from round 3 on
     }));
     insertSession(s.start, s.end, s.name, pts);
     added++;

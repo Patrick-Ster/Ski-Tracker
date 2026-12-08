@@ -154,6 +154,30 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
 - **Bewust niet gedaan: kaarttegels vooraf in bulk downloaden.** De gebruiksvoorwaarden van OpenTopoMap, Esri en CARTO staan bulk-download niet toe. Echte offline achtergrondkaarten vragen een eigen tegelbron, bijvoorbeeld een MBTiles-bestand dat je zelf maakt.
 - **Test:** `scripts/pistes-test.ts` (draait ook in CI) gebruikt een synthetische dag met pistes langs het echte pad, lokpistes op 80 m afstand, een gesplitste piste en een relatie. 20 van de 20 seeds slagen.
 
+## Update: ronde 3 – hoogte boven zeeniveau, barometer, accubesparing, automatisch starten
+- **Hoogte was ~49 m te hoog:**
+  - Android/expo-location geeft de hoogte boven de WGS84-ellipsoïde, niet boven zeeniveau. In St. Anton scheelt dat +48,9 m, in Zermatt +52,5 m.
+  - Nu trekt `correctAltitude()` in `src/analysis.ts` de EGM96-geoïdehoogte af. Die komt uit `src/geoid.ts` met een raster van 1° (`src/geoidGrid.ts`, 130 kB, gem. fout 0,2 m).
+  - Opgeslagen punten blijven ruw. De correctie zit in de analyse en de GPX-export, dus ook oude dagen kloppen nu.
+  - `SUMMARY_VERSION` → 3, zodat seizoen en records opnieuw worden berekend.
+- **Barometer:**
+  - Of de OnePlus 12 er een heeft, is onduidelijk: GSMArena en PhoneArena noemen hem niet, twee andere specsites wel. De app controleert het daarom zelf (`Barometer.isAvailableAsync`) en toont het onder Instellingen → Opnemen.
+  - Als hij er is: luchtdruk per punt (kolom `points.prs`, ook in de back-up).
+  - `fuseBarometer()` kalibreert schaal (temperatuur, over de hele dag) en offset (weer, ±15 min) tegen GPS.
+  - Test met −10 °C en een drukdaling van 1,5 hPa/u: RMS-fout 1,6 m tegen 8,0 m met alleen GPS.
+- **Accubesparing (`src/gpsMode.ts`):**
+  - GPS elke 2 s tijdens het skiën, elke 5 s in de lift (stijgt ≥ 0,5 m/s over 75 s en nog in de laatste 20 s), elke 10 s bij 4 min stilstand.
+  - Terug naar 2 s meteen; naar trager hoogstens één keer per minuut.
+  - Test (`gpsmode-test`, 15 seeds): 42% minder GPS-punten. Runs, liften, hoogtemeters, topsnelheid en wachttijden blijven gelijk, en elke afdaling draait binnen 15 s weer op volle snelheid.
+  - **Standaard uit, gemarkeerd als test:** wisselen herstart de foreground service van expo-location. Als Android dat op de achtergrond weigert, laat expo-location de service los (gezien in `LocationTaskConsumer.kt`). Daarom schakelt de besparing zichzelf uit met een melding als het eerste punt na een wissel meer dan 3 min te laat komt. De app openen herstelt de service.
+- **Automatisch starten (`src/autostart.ts`):**
+  - Geofences rond de skigebieden uit eerdere dagen (de opgeslagen OSM-gebieden; straal = halve diagonaal + 500 m, 1,5 tot 15 km).
+  - Bij binnenkomst tussen 7:00 en 16:00 start de opname met een melding. Voorwaarden: nog niets opgenomen vandaag, één keer per dag.
+  - Android staat een foreground service toe vanuit een geofence-event. Lukt het toch niet, dan komt er een melding "Open de app en tik op Start".
+  - Vereist "Altijd toestaan" voor locatie; Instellingen toont dit, met een knop naar de Android-instellingen.
+  - Standaard aan. Werkt pas vanaf de tweede dag in een gebied.
+- Getest: tsc, alle 4 testscripts, `expo export` (916 modules) en `expo prebuild`. De permissies zijn ongewijzigd en er is geen nieuwe permissie nodig.
+
 ## What failed + why
 - **`npx expo install` kon geen versie-informatie ophalen**, omdat de netwerkregels van deze sessie `api.expo.dev` blokkeren. Opgelost met `EXPO_OFFLINE=1`: dan gebruikt Expo de versielijst die het al meeneemt.
 - **Lokaal een APK bouwen lukt niet**, omdat `dl.google.com` (de Android SDK) geblokkeerd is. Opgelost door het bouwen via GitHub Actions te laten lopen.
@@ -162,12 +186,10 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-1. **Op de telefoon (build 9):**
-   - Open een skidag met internet. Onder de kaart staat kort "Pistenamen laden…", daarna verschijnen namen bij de afdalingen.
-   - Controleer of de namen kloppen. Bij foute koppelingen: GPX plus de juiste pistenamen sturen, dan stel ik de 30 m-drempel bij.
-   - Zet daarna de vliegtuigmodus aan en open de kaart: de pistelaag en het spoor moeten blijven werken.
-2. **Nog steeds gewenst:** een GPX van een echte dag plus de cijfers van Ski Tracks, om de herkenning af te stellen.
-3. **Ronde 3:**
-   - GPS-frequentie aanpassen aan wat je doet (lager in de lift en bij stilstand, om accu te sparen).
-   - Hoogte via de barometer (de OnePlus 12 heeft er een; via expo-sensors `Barometer`).
-   - Automatisch starten bij de eerste lift.
+1. **Op de telefoon (build 10):**
+   - Kijk onder Instellingen → Opnemen of er een barometer is. Dat beantwoordt de vraag over de OnePlus 12.
+   - Controleer de hoogte: de hoogste waarde van een dag moet nu ongeveer overeenkomen met het bord bij het bergstation. Eerder was het ~50 m te hoog.
+   - Zet de accubesparing een halve dag aan en vergelijk het accuverbruik met een dag zonder. Komt de melding "Accubesparing uitgezet", dan weigert Android het wisselen en laten we hem uit.
+   - Automatisch starten: zet locatie op "Altijd toestaan". Op de tweede ochtend in hetzelfde gebied hoort de opname vanzelf te starten.
+2. **Nog steeds gewenst:** een GPX van een echte dag plus de cijfers van Ski Tracks.
+3. **Ronde 4:** GPX/KML-import (Ski Tracks), Health Connect/Strava, een deelkaart als afbeelding, calorieën, weer en lawinegevaar, een animatie van de dag.

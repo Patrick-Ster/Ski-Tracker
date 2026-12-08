@@ -33,10 +33,12 @@ import {
   Session,
   setSetting,
 } from './src/db';
-import { isTracking, requestPermissions, resumeIfNeeded, startTracking, stopTracking } from './src/tracking';
+import { gpsModeNow, hasBarometer, isTracking, requestPermissions, resumeIfNeeded, startTracking, stopTracking } from './src/tracking';
+import { knownRegions, syncGeofences } from './src/autostart';
+import { GPS_MODE_WORD } from './src/gpsMode';
 import { shareGpx } from './src/gpx';
 import { exportBackup, lastBackupTime, restoreBackup } from './src/backup';
-import { setupNotifications, settingOn } from './src/notify';
+import { setupNotifications, SettingKey, settingOn } from './src/notify';
 import { areaFor, backfillPistes, cachedArea, pisteHistory, PisteRun, PISTE_VERSION, saveMatches, topPistes } from './src/osm';
 import { Difficulty, matchDay, OsmArea, pisteLabel, PisteShare, skiBbox } from './src/pistes';
 import { allSummaries, invalidateSummary, newRecordsFor, records, RecordItem, seasonOf, seasonTotals } from './src/season';
@@ -75,7 +77,15 @@ export default function App() {
   useEffect(() => {
     setupNotifications().catch(() => {});
     // name pistes of earlier days in the background (needs internet once per ski area)
-    const tm = setTimeout(() => backfillPistes().catch(() => {}), 4000);
+    // then (re)register the auto-start geofences for the known ski areas
+    const tm = setTimeout(
+      () =>
+        backfillPistes()
+          .catch(() => 0)
+          .then(() => syncGeofences())
+          .catch(() => {}),
+      4000,
+    );
     return () => clearTimeout(tm);
   }, []);
 
@@ -567,6 +577,11 @@ function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => 
       {stale && tracking && (
         <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
           Al even geen GPS-punt. In een gondel of binnen is dat normaal.
+        </T>
+      )}
+      {live && tracking && settingOn('gpsSaver', false) && (
+        <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
+          {`Accubesparing: GPS ${GPS_MODE_WORD[gpsModeNow()]}`}
         </T>
       )}
 
@@ -1468,7 +1483,19 @@ function BackupNudge() {
   );
 }
 
-function SettingSwitch({ title, sub, keyName, def }: { title: string; sub: string; keyName: 'stopReminder' | 'notifyRuns'; def: boolean }) {
+function SettingSwitch({
+  title,
+  sub,
+  keyName,
+  def,
+  onChange,
+}: {
+  title: string;
+  sub: string;
+  keyName: SettingKey;
+  def: boolean;
+  onChange?: (on: boolean) => void;
+}) {
   const t = useTheme();
   const [on, setOn] = useState(() => settingOn(keyName, def));
   return (
@@ -1486,12 +1513,70 @@ function SettingSwitch({ title, sub, keyName, def }: { title: string; sub: strin
         onValueChange={(v) => {
           setSetting(keyName, v ? '1' : '0');
           setOn(v);
+          onChange?.(v);
         }}
         trackColor={{ true: t.c.accent, false: t.c.divider }}
         thumbColor={t.dark ? '#F2F6FA' : '#FFFFFF'}
         accessibilityLabel={title}
       />
     </View>
+  );
+}
+
+/** Auto-start, battery saver and barometer status. */
+function RecordingSection() {
+  const t = useTheme();
+  const [areas] = useState(() => knownRegions().length);
+  const [geo, setGeo] = useState<string>('');
+  const [baro, setBaro] = useState<boolean | null>(null);
+  useEffect(() => {
+    hasBarometer().then(setBaro);
+    syncGeofences().then(setGeo).catch(() => setGeo('error'));
+  }, []);
+  const geoText =
+    geo === 'no-permission'
+      ? 'Nodig: locatietoestemming "Altijd toestaan" (Android-instellingen → Apps → SkiTracker → Locatie).'
+      : geo === 'no-areas' || areas === 0
+        ? 'Werkt vanaf je tweede dag in een gebied: na je eerste dag (met internet) kent de app het skigebied.'
+        : geo === 'on'
+          ? `Actief voor ${areas} ${areas === 1 ? 'skigebied' : 'skigebieden'}.`
+          : '';
+  return (
+    <Card>
+      <SettingSwitch
+        title="Automatisch starten"
+        sub="Start de opname zelf als je tussen 7:00 en 16:00 aankomt in een skigebied waar je eerder skiede (één keer per dag). Je krijgt een melding."
+        keyName="autoStart"
+        def
+        onChange={() => syncGeofences().then(setGeo).catch(() => setGeo('error'))}
+      />
+      {geoText ? (
+        <T size={12} color={geo === 'no-permission' ? t.c.rec : t.c.muted} style={{ marginBottom: 6 }}>
+          {geoText}
+        </T>
+      ) : null}
+      {geo === 'no-permission' && <Btn title="Open Android-instellingen" kind="secondary" height={44} onPress={() => Linking.openSettings()} />}
+      <View style={{ height: 1, backgroundColor: t.c.divider, marginTop: 8 }} />
+      <SettingSwitch
+        title="Accubesparing (test)"
+        sub="GPS elke 5 s in de lift en elke 10 s bij stilstand, elke 2 s zodra je skiet. Zet zichzelf uit als Android de GPS niet actief houdt."
+        keyName="gpsSaver"
+        def={false}
+      />
+      <View style={{ height: 1, backgroundColor: t.c.divider }} />
+      <View style={{ paddingVertical: 8 }}>
+        <T kind="semibold" size={15}>
+          Hoogte
+        </T>
+        <T size={12} color={t.c.muted}>
+          {baro == null
+            ? 'Barometer controleren…'
+            : baro
+              ? 'Barometer gevonden: hoogteverschillen komen uit de luchtdruk, de hoogte zelf uit GPS (boven zeeniveau).'
+              : 'Geen barometer in deze telefoon: hoogte uit GPS, omgerekend naar meters boven zeeniveau.'}
+        </T>
+      </View>
+    </Card>
   );
 }
 
@@ -1618,6 +1703,9 @@ function SettingsScreen({ onBack, current, onChoose }: { onBack: () => void; cur
           def={false}
         />
       </Card>
+
+      <SectionTitle>Opnemen</SectionTitle>
+      <RecordingSection />
 
       <SectionTitle>Back-up</SectionTitle>
       <BackupSection />

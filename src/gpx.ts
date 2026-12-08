@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import type { Point } from './analysis';
+import { correctAltitude, Point } from './analysis';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export function toGpx(name: string, points: Point[]): string {
-  const pts = points
+  // <ele> above sea level (GPS gives height above the ellipsoid)
+  const pts = correctAltitude(points)
     .map(
       (p) =>
         `<trkpt lat="${p.lat.toFixed(7)}" lon="${p.lon.toFixed(7)}">` +

@@ -48,6 +48,9 @@ export function getDb(): SQLite.SQLiteDatabase {
     );
     CREATE INDEX IF NOT EXISTS run_piste_key ON run_piste(piste_key);
   `);
+  // air pressure (barometer), added in round 3
+  const cols = db.getAllSync<{ name: string }>('PRAGMA table_info(points)');
+  if (!cols.some((c) => c.name === 'prs')) db.execSync('ALTER TABLE points ADD COLUMN prs REAL');
   return db;
 }
 
@@ -76,7 +79,7 @@ export function addPoints(sessionId: number, pts: Point[]): void {
   d.withTransactionSync(() => {
     for (const p of pts)
       d.runSync(
-        'INSERT INTO points (session_id, t, lat, lon, alt, acc, spd) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO points (session_id, t, lat, lon, alt, acc, spd, prs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         sessionId,
         p.t,
         p.lat,
@@ -84,6 +87,7 @@ export function addPoints(sessionId: number, pts: Point[]): void {
         p.alt,
         p.acc,
         p.spd,
+        p.prs ?? null,
       );
   });
 }
@@ -107,14 +111,14 @@ export function getSession(id: number): Session | null {
 
 export function getPoints(sessionId: number): Point[] {
   return getDb().getAllSync<Point>(
-    'SELECT t, lat, lon, alt, acc, spd FROM points WHERE session_id = ? ORDER BY t',
+    'SELECT t, lat, lon, alt, acc, spd, prs FROM points WHERE session_id = ? ORDER BY t',
     sessionId,
   );
 }
 
 export function getPointsSince(sessionId: number, since: number): Point[] {
   return getDb().getAllSync<Point>(
-    'SELECT t, lat, lon, alt, acc, spd FROM points WHERE session_id = ? AND t >= ? ORDER BY t',
+    'SELECT t, lat, lon, alt, acc, spd, prs FROM points WHERE session_id = ? AND t >= ? ORDER BY t',
     sessionId,
     since,
   );
@@ -152,8 +156,8 @@ export function insertSession(start: number, end: number | null, name: string | 
     id = Number(d.runSync('INSERT INTO sessions (start, end, name) VALUES (?, ?, ?)', start, end, name).lastInsertRowId);
     for (const p of pts)
       d.runSync(
-        'INSERT INTO points (session_id, t, lat, lon, alt, acc, spd) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        id, p.t, p.lat, p.lon, p.alt, p.acc, p.spd,
+        'INSERT INTO points (session_id, t, lat, lon, alt, acc, spd, prs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        id, p.t, p.lat, p.lon, p.alt, p.acc, p.spd, p.prs ?? null,
       );
   });
   return id;
