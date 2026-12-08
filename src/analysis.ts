@@ -33,6 +33,7 @@ export type DayStats = {
   lifts: number;
   descent: number; // m, sum of run drops
   ascentByLift: number; // m
+  liftDistance: number; // m, horizontal distance on lifts
   skiDistance: number; // m, on runs
   totalDistance: number; // m, everything
   maxSpeed: number; // m/s, on runs
@@ -326,6 +327,7 @@ function computeStats(points: Point[], alt: number[], segments: Segment[]): DayS
     lifts: lifts.length,
     descent: sum(runs.map((r) => r.vertical)),
     ascentByLift: sum(lifts.map((l) => l.vertical)),
+    liftDistance: sum(lifts.map((l) => l.distance)),
     skiDistance,
     totalDistance: points.length > 1 ? pathDistance(points, 0, points.length - 1) : 0,
     maxSpeed: max(runs.map((r) => r.maxSpeed)),
@@ -421,6 +423,30 @@ export function dayParts(a: Analysis): DayPart[] {
     seen[p.name] = (seen[p.name] ?? 0) + 1;
     return { ...p, name: `${p.name} ${seen[p.name]}` };
   });
+}
+
+/** Speed (km/h) over time for the whole day, one value per bucket (the bucket's supported peak). */
+export function speedTimeline(a: Analysis, buckets: number): { t: number; v: number }[] {
+  const n = a.points.length;
+  if (n < 2 || buckets < 2) return [];
+  const t0 = a.points[0].t;
+  const span = Math.max(1, a.points[n - 1].t - t0);
+  const out: { t: number; v: number }[] = [];
+  let i = 0;
+  for (let b = 0; b < buckets; b++) {
+    const end = t0 + ((b + 1) / buckets) * span;
+    let peak = 0;
+    let any = false;
+    while (i < n && a.points[i].t <= end) {
+      const prev = a.speed[Math.max(0, i - 1)];
+      const next = a.speed[Math.min(n - 1, i + 1)];
+      peak = Math.max(peak, Math.min(a.speed[i], Math.max(prev, next) * 1.25));
+      any = true;
+      i++;
+    }
+    out.push({ t: t0 + ((b + 0.5) / buckets) * span, v: any ? peak * 3.6 : 0 });
+  }
+  return out;
 }
 
 /** Speed (km/h) against distance (m) along one segment, for charts. */

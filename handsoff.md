@@ -81,6 +81,26 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
 - **Test:** `scripts/simulate.ts` controleert nu ook dat de testdag in 2 delen wordt gesplitst en dat alle afdalingen in een deel vallen. 30 van de 30 geslaagd.
 - **Nog niet:** groeperen op pistenaam. Dat hoort bij fase 2 (koppeling met OpenStreetMap).
 
+## Update: startscherm als dashboard
+- **Doel:** bij het openen direct alle bijgehouden cijfers zien. Starten en stoppen gebeurt vanaf hetzelfde scherm.
+- **Startscherm (`HomeScreen`) herschreven:**
+  - Het toont de lopende opname. Zonder opname toont het de meest recente dag ("Vandaag", of "Laatste dag · datum").
+  - De Start-knop staat rechtsboven en nog eens onderaan. Stoppen gaat met de vasthoudknop onderaan.
+  - Groot getal bovenaan: de huidige snelheid tijdens een opname, anders de topsnelheid.
+  - Groepen met drie kolommen:
+    - Snelheid: maximaal, gemiddeld op de piste, nu.
+    - Afstand: skiën, met de lift, totaal.
+    - Hoogte: huidig, laagste, hoogste, omlaag, omhoog met de lift, grootste drop.
+    - Afdalingen: aantal afdalingen, aantal liften, langste afdaling, tijd op de piste, in de lift, totaal.
+  - Daaronder het hoogteprofiel en het snelheidsprofiel van de hele dag, en een knop naar het dagscherm met kaart en afdalingen.
+- **Nieuw berekend:**
+  - `stats.liftDistance`;
+  - `speedTimeline()`: per tijdsvak de hoogste snelheid, maar alleen als een buurpunt die ook ongeveer haalt.
+- **Nieuw component:** `src/components/SpeedTimeline.tsx` (snelheid over de tijd). Staat ook op het dagscherm.
+- **Dagscherm:** de statistieken tonen nu ook de afstand met de lift en de hoogtemeters omhoog met de lift.
+- **In drie kolommen** zijn de getallen kleiner (20 px) en blijven ze op één regel.
+- **Nog niet visueel gecontroleerd op een apparaat.**
+
 ## What failed + why
 - **`npx expo install` kon geen versie-informatie ophalen**, omdat de netwerkregels van deze sessie `api.expo.dev` blokkeren. Opgelost met `EXPO_OFFLINE=1`: dan gebruikt Expo de versielijst die het al meeneemt.
 - **Lokaal een APK bouwen lukt niet**, omdat `dl.google.com` (de Android SDK) geblokkeerd is. Opgelost door het bouwen via GitHub Actions te laten lopen.

@@ -37,6 +37,7 @@ import { shareGpx } from './src/gpx';
 import TrackMap from './src/components/TrackMap';
 import AltitudeProfile from './src/components/AltitudeProfile';
 import SpeedProfile from './src/components/SpeedProfile';
+import SpeedTimeline from './src/components/SpeedTimeline';
 import { DEFAULT_THEME, FONTS, label, Theme, ThemeContext, ThemeId, THEMES, useTheme } from './src/theme';
 
 type Route =
@@ -261,13 +262,13 @@ function HoldButton({ title, hint, onHold, height = 68 }: { title: string; hint:
   );
 }
 
-function Stat({ value, unit, caption, big = false }: { value: string; unit?: string; caption: string; big?: boolean }) {
+function Stat({ value, unit, caption, compact = false }: { value: string; unit?: string; caption: string; compact?: boolean }) {
   const t = useTheme();
   return (
     <View>
-      <T kind="display" size={big ? 30 : 24}>
+      <T kind="display" size={compact ? 20 : 24} numberOfLines={1}>
         {value}
-        {unit ? <T size={big ? 16 : 14} color={t.c.muted} kind="medium">{` ${unit}`}</T> : null}
+        {unit ? <T size={compact ? 11 : 14} color={t.c.muted} kind="medium">{` ${unit}`}</T> : null}
       </T>
       <T size={12} kind={t.upper ? 'medium' : 'body'} color={t.c.muted}>
         {label(t, caption)}
@@ -279,6 +280,7 @@ function Stat({ value, unit, caption, big = false }: { value: string; unit?: str
 /** Grid of stats: cards (Gletsjer/Topokaart) or a ruled table (Pistebord). */
 function StatGrid({ items, columns = 2 }: { items: [string, string | undefined, string][]; columns?: number }) {
   const t = useTheme();
+  const compact = columns >= 3;
   const ruled = t.id === 'pistebord';
   const rows: (typeof items)[] = [];
   for (let i = 0; i < items.length; i += columns) rows.push(items.slice(i, i + columns));
@@ -288,8 +290,8 @@ function StatGrid({ items, columns = 2 }: { items: [string, string | undefined, 
         {rows.map((row, r) => (
           <View key={r} style={{ flexDirection: 'row', borderBottomWidth: r < rows.length - 1 ? 1 : 0, borderColor: t.c.divider }}>
             {row.map(([v, u, c], i) => (
-              <View key={c} style={{ flex: 1, paddingVertical: 10, paddingLeft: i ? 14 : 0, borderLeftWidth: i ? 1 : 0, borderColor: t.c.divider }}>
-                <Stat value={v} unit={u} caption={c} />
+              <View key={c} style={{ flex: 1, paddingVertical: 10, paddingLeft: i ? (compact ? 10 : 14) : 0, borderLeftWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+                <Stat value={v} unit={u} caption={c} compact={compact} />
               </View>
             ))}
           </View>
@@ -301,8 +303,8 @@ function StatGrid({ items, columns = 2 }: { items: [string, string | undefined, 
       {rows.map((row, r) => (
         <View key={r} style={{ flexDirection: 'row', gap: 8 }}>
           {row.map(([v, u, c]) => (
-            <Card key={c} style={{ flex: 1, paddingVertical: 10 }}>
-              <Stat value={v} unit={u} caption={c} />
+            <Card key={c} style={{ flex: 1, paddingVertical: 10, paddingHorizontal: compact ? 10 : 14 }}>
+              <Stat value={v} unit={u} caption={c} compact={compact} />
             </Card>
           ))}
         </View>
@@ -377,22 +379,30 @@ function SectionTitle({ children }: { children: string }) {
   );
 }
 
-// --- Home / live --------------------------------------------------------------
+// --- Home: dashboard ------------------------------------------------------------
+const isToday = (t: number) => new Date(t).toDateString() === new Date().toDateString();
+
 function HomeScreen({ onOpen, onSettings }: { onOpen: (id: number) => void; onSettings: () => void }) {
   const t = useTheme();
   const [tracking, setTracking] = useState(false);
   const [activeId, setActiveId] = useState<number | null>(null);
-  const [live, setLive] = useState<Analysis | null>(null);
+  const [shownId, setShownId] = useState<number | null>(null); // session on the dashboard
+  const [data, setData] = useState<Analysis | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
 
   const refresh = useCallback(async () => {
     const id = getActiveSessionId();
+    const all = listSessions();
+    // Dashboard: the running session, else today's latest, else the most recent day.
+    const shown = id ?? all[0]?.id ?? null;
     setActiveId(id);
+    setShownId(shown);
     setTracking(await isTracking());
-    setSessions(listSessions().filter((s) => s.id !== id));
-    setLive(id != null ? analyse(getPoints(id)) : null);
+    setSessions(all.filter((s) => s.id !== shown));
+    setData(shown != null ? analyse(getPoints(shown)) : null);
+    setNow(Date.now());
   }, []);
 
   useEffect(() => {
@@ -403,10 +413,10 @@ function HomeScreen({ onOpen, onSettings }: { onOpen: (id: number) => void; onSe
 
   useEffect(() => {
     if (activeId == null) return;
-    const data = setInterval(refresh, 5000);
+    const dataTimer = setInterval(refresh, 5000);
     const clockTimer = setInterval(() => setNow(Date.now()), 1000);
     return () => {
-      clearInterval(data);
+      clearInterval(dataTimer);
       clearInterval(clockTimer);
     };
   }, [activeId, refresh]);
@@ -432,180 +442,227 @@ function HomeScreen({ onOpen, onSettings }: { onOpen: (id: number) => void; onSe
   };
 
   const stop = async () => {
-    const id = activeId;
     await stopTracking();
     await refresh();
-    if (id != null) onOpen(id);
   };
 
-  const header = (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-      <T kind="heading" size={22} color={t.id === 'topokaart' ? t.c.accent : t.c.text} style={{ letterSpacing: t.upper ? -0.5 : 0.5 }}>
-        {t.id === 'gletsjer' ? 'SkiTracker' : 'SKITRACKER'}
-      </T>
-      <IconButton onPress={onSettings} label="Instellingen">
-        <GearIcon color={t.c.text} />
-      </IconButton>
-    </View>
-  );
-
-  if (activeId == null)
-    return (
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
-        <Contours />
-        {header}
-        <Card style={{ marginTop: 16, padding: 18 }}>
-          <T size={15} color={t.c.muted} style={{ marginBottom: 14, lineHeight: 21 }}>
-            Start bij de eerste lift. Je telefoon mag in je zak en het scherm mag uit.
-          </T>
-          <Btn title={busy ? 'Bezig…' : 'Start skidag'} onPress={start} disabled={busy} height={64} />
-        </Card>
-        <SectionTitle>Eerdere dagen</SectionTitle>
-        {sessions.length === 0 && <T color={t.c.muted}>Nog geen dagen opgeslagen.</T>}
-        {sessions.map((s) => (
-          <Pressable key={s.id} onPress={() => onOpen(s.id)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, marginBottom: 8 })}>
-            <Card>
-              <T kind="semibold" size={16} style={{ textTransform: 'capitalize' }}>
-                {dayLabel(s)}
-              </T>
-              <T size={13} color={t.c.muted}>
-                {clock(s.start)}
-                {s.end ? `–${clock(s.end)} · ${duration((s.end - s.start) / 1000)}` : ''}
-              </T>
-            </Card>
-          </Pressable>
-        ))}
-      </ScrollView>
-    );
-
-  // live view
-  const session = getSession(activeId);
-  const last = live?.points[live.points.length - 1];
-  const speed = live && live.speed.length && last && now - last.t < 30000 ? live.speed[live.speed.length - 1] : 0;
-  const stale = last ? now - last.t > 60000 : false;
-  const st = live?.stats;
-  const segs = live?.segments ?? [];
+  const live = activeId != null;
+  const shown = shownId != null ? getSession(shownId) : null;
+  const st = data?.stats;
+  const last = data?.points[data.points.length - 1];
+  const fresh = live && last ? now - last.t < 30000 : false;
+  const currentSpeed = fresh && data ? data.speed[data.speed.length - 1] : 0;
+  const stale = live && last ? now - last.t > 60000 : false;
+  const segs = data?.segments ?? [];
   const lastSeg = segs[segs.length - 1];
-  const nPoints = live?.points.length ?? 0;
-  const current =
-    lastSeg && lastSeg.end >= nPoints - 10
+  const nPoints = data?.points.length ?? 0;
+  const current = !live
+    ? null
+    : lastSeg && lastSeg.end >= nPoints - 10
       ? `${lastSeg.kind === 'run' ? 'Afdaling' : 'Lift'} ${segs.filter((s) => s.kind === lastSeg.kind).length}`
-      : speed < 1.5
+      : currentSpeed < 1.5
         ? 'Pauze'
         : 'Onderweg';
-  const elapsed = session ? (now - session.start) / 1000 : 0;
+  const elapsed = live && shown ? (now - shown.start) / 1000 : st?.totalTime ?? 0;
+  const title = live
+    ? 'Vandaag'
+    : shown
+      ? isToday(shown.start)
+        ? 'Vandaag'
+        : `Laatste dag · ${new Date(shown.start).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' })}`
+      : 'Nog geen skidag';
+  const dash = (n: number | null | undefined, f: (x: number) => string) => (n == null || !data ? '–' : f(n));
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 32, flexGrow: 1, gap: 14 }}>
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
       <Contours />
+      {/* header */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
-            backgroundColor: t.c.recSoftBg,
-            borderWidth: t.id === 'topokaart' ? 1.5 : 0,
-            borderColor: t.c.rec,
-            borderRadius: 999,
-            paddingVertical: 6,
-            paddingHorizontal: t.id === 'pistebord' ? 0 : 12,
-          }}
-        >
-          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: tracking ? t.c.rec : t.c.muted }} />
-          <T kind="semibold" size={14} color={t.c.recSoftText}>
-            {tracking ? `${t.upper ? 'REC' : 'Opname'} ${hms(elapsed)}` : 'Gepauzeerd'}
-          </T>
-        </View>
-        <T size={13} color={t.c.muted}>
-          {last?.acc != null ? `GPS ±${Math.round(last.acc)} m` : 'GPS zoeken…'}
+        <T kind="heading" size={22} color={t.id === 'topokaart' ? t.c.accent : t.c.text} style={{ letterSpacing: t.upper ? -0.5 : 0.5 }}>
+          {t.id === 'gletsjer' ? 'SkiTracker' : 'SKITRACKER'}
         </T>
+        <IconButton onPress={onSettings} label="Instellingen">
+          <GearIcon color={t.c.text} />
+        </IconButton>
       </View>
 
-      {!tracking && (
-        <Card style={{ borderWidth: 2, borderColor: t.c.rec }}>
+      {/* status + start */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <T kind="heading" size={20} numberOfLines={1}>
+            {label(t, title)}
+          </T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+            {live && <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: tracking ? t.c.rec : t.c.muted }} />}
+            <T size={13} color={live ? t.c.recSoftText : t.c.muted} kind={live ? 'semibold' : 'body'}>
+              {live
+                ? `${tracking ? 'Opname' : 'Gepauzeerd'} ${hms(elapsed)}${last?.acc != null ? ` · GPS ±${Math.round(last.acc)} m` : ''}`
+                : shown
+                  ? `${clock(shown.start)}–${shown.end ? clock(shown.end) : ''} · ${duration(elapsed)}`
+                  : 'Start bij de eerste lift'}
+            </T>
+          </View>
+        </View>
+        {!live && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={start}
+            disabled={busy}
+            style={({ pressed }) => ({
+              height: 48,
+              paddingHorizontal: 18,
+              borderRadius: t.radius,
+              backgroundColor: t.c.rec,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              opacity: pressed || busy ? 0.6 : 1,
+            })}
+          >
+            <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: '#FFFFFF' }} />
+            <T kind="semibold" size={16} color="#FFFFFF">
+              {label(t, busy ? 'Bezig…' : 'Start')}
+            </T>
+          </Pressable>
+        )}
+      </View>
+
+      {live && !tracking && (
+        <Card style={{ borderWidth: 2, borderColor: t.c.rec, marginTop: 12 }}>
           <T size={14} style={{ marginBottom: 10 }}>
             De opname is gestopt door het systeem. Tik op Hervat. Gebeurt dit vaker, zet de batterijoptimalisatie uit (Instellingen).
           </T>
           <Btn title="Hervat" onPress={start} disabled={busy} />
         </Card>
       )}
-      {tracking && stale && (
-        <T size={13} color={t.c.muted}>
+      {stale && tracking && (
+        <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
           Al even geen GPS-punt. In een gondel of binnen is dat normaal.
         </T>
       )}
 
-      {t.id === 'pistebord' ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: lastSeg?.kind === 'lift' ? t.c.text : t.c.rec, borderRadius: t.radius, padding: 12 }}>
-          <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
-            <T kind="display" size={18} color={lastSeg?.kind === 'lift' ? t.c.text : t.c.rec}>
-              {String(st?.runs ?? 0)}
-            </T>
-          </View>
-          <View>
-            <T kind="semibold" size={18} color="#FFFFFF">
-              {current.toUpperCase()}
-            </T>
-            <T size={13} color="#FFFFFF">{`${st?.runs ?? 0} afdalingen · ${st?.lifts ?? 0} liften`}</T>
-          </View>
-        </View>
-      ) : (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <T size={15} color={t.c.muted}>
-            Nu:
+      {/* big number */}
+      <View
+        style={{
+          marginTop: 14,
+          backgroundColor: t.c.hero,
+          borderRadius: t.radius,
+          paddingVertical: t.id === 'pistebord' ? 14 : 2,
+          paddingHorizontal: t.id === 'pistebord' ? 18 : 0,
+          flexDirection: 'row',
+          alignItems: 'flex-end',
+          justifyContent: 'space-between',
+        }}
+      >
+        <View>
+          <T kind="semibold" size={12} color={t.c.heroMuted} style={{ letterSpacing: 1.2 }}>
+            {live ? 'SNELHEID NU' : 'TOPSNELHEID'}
           </T>
-          <View style={{ backgroundColor: t.c.surface, borderRadius: 8, borderWidth: t.borderWidth, borderColor: t.c.border, paddingVertical: 4, paddingHorizontal: 10 }}>
-            <T kind="semibold" size={14}>
+          <T kind="display" size={96} color={t.c.onHero} style={{ lineHeight: 100, letterSpacing: t.id === 'gletsjer' ? -3 : -2 }}>
+            {kmhNum(live ? currentSpeed : st?.maxSpeed ?? 0)}
+          </T>
+          <T size={15} color={t.c.heroMuted}>
+            km/u
+          </T>
+        </View>
+        {live && current && (
+          <View style={{ alignItems: 'flex-end', paddingBottom: 4 }}>
+            <T size={12} color={t.c.heroMuted}>
+              Nu
+            </T>
+            <T kind="semibold" size={16} color={t.c.onHero}>
               {current}
             </T>
           </View>
-        </View>
-      )}
-
-      <View
-        style={{
-          backgroundColor: t.c.hero,
-          borderRadius: t.radius,
-          paddingVertical: t.id === 'pistebord' ? 16 : 4,
-          paddingHorizontal: t.id === 'pistebord' ? 20 : 0,
-          alignItems: t.id === 'topokaart' ? 'center' : 'flex-start',
-        }}
-      >
-        {t.id !== 'gletsjer' && (
-          <T kind="semibold" size={13} color={t.c.heroMuted} style={{ letterSpacing: 1.5 }}>
-            SNELHEID
-          </T>
         )}
-        <T kind="display" size={t.id === 'topokaart' ? 128 : 112} color={t.c.onHero} style={{ lineHeight: t.id === 'topokaart' ? 132 : 118, letterSpacing: t.id === 'gletsjer' ? -3 : -2 }}>
-          {kmhNum(speed)}
-        </T>
-        <T size={17} color={t.c.heroMuted}>
-          {t.id === 'gletsjer' ? 'km/u huidige snelheid' : 'km/u'}
-        </T>
       </View>
 
+      {/* groups */}
+      <SectionTitle>Snelheid</SectionTitle>
       <StatGrid
-        columns={t.id === 'topokaart' ? 3 : 2}
+        columns={3}
         items={[
-          [last?.alt != null ? int(last.alt) : '–', 'm', 'Hoogte'],
-          [kmhNum(st?.maxSpeed ?? 0), 'km/u', 'Topsnelheid'],
-          [int(st?.descent ?? 0), 'm', 'Hoogtemeters omlaag'],
-          [String(st?.runs ?? 0), undefined, 'Afdalingen'],
-          [nl1((st?.skiDistance ?? 0) / 1000), 'km', 'Afstand skiën'],
-          [hm(st?.runTime ?? 0), 'u', 'Op de piste'],
+          [dash(st?.maxSpeed, kmhNum), 'km/u', 'Maximaal'],
+          [dash(st?.avgRunSpeed, kmhNum), 'km/u', 'Gem. op piste'],
+          [live ? kmhNum(currentSpeed) : '–', 'km/u', 'Nu'],
         ]}
       />
 
-      <View style={{ flexGrow: 1 }} />
-      <View style={{ flexDirection: t.id === 'pistebord' ? 'row' : 'column-reverse', gap: 10 }}>
-        <View style={t.id === 'pistebord' ? { flex: 1 } : undefined}>
-          <Btn title={t.id === 'pistebord' ? 'Dag bekijken' : 'Bekijk dag tot nu toe'} kind="secondary" onPress={() => onOpen(activeId)} height={t.id === 'pistebord' ? 68 : 52} />
-        </View>
-        <View style={{ flexDirection: 'row', flex: t.id === 'pistebord' ? 1 : undefined }}>
-          <HoldButton title={t.id === 'pistebord' ? 'Stop' : 'Stoppen'} hint="Houd vast om te stoppen" onHold={stop} />
-        </View>
+      <SectionTitle>Afstand</SectionTitle>
+      <StatGrid
+        columns={3}
+        items={[
+          [dash(st?.skiDistance, (m) => nl1(m / 1000)), 'km', 'Skiën'],
+          [dash(st?.liftDistance, (m) => nl1(m / 1000)), 'km', 'Met de lift'],
+          [dash(st?.totalDistance, (m) => nl1(m / 1000)), 'km', 'Totaal'],
+        ]}
+      />
+
+      <SectionTitle>Hoogte</SectionTitle>
+      <StatGrid
+        columns={3}
+        items={[
+          [live && last?.alt != null ? int(last.alt) : '–', 'm', 'Huidig'],
+          [dash(st?.minAlt, int), 'm', 'Laagste'],
+          [dash(st?.maxAlt, int), 'm', 'Hoogste'],
+          [dash(st?.descent, int), 'm', 'Omlaag'],
+          [dash(st?.ascentByLift, int), 'm', 'Omhoog (lift)'],
+          [dash(st?.biggestDrop, int), 'm', 'Grootste drop'],
+        ]}
+      />
+
+      <SectionTitle>Afdalingen</SectionTitle>
+      <StatGrid
+        columns={3}
+        items={[
+          [data ? String(st?.runs ?? 0) : '–', undefined, 'Afdalingen'],
+          [data ? String(st?.lifts ?? 0) : '–', undefined, 'Liften'],
+          [dash(st?.longestRun, (m) => nl1(m / 1000)), 'km', 'Langste'],
+          [dash(st?.runTime, hm), 'u', 'Op de piste'],
+          [dash(st?.liftTime, hm), 'u', 'In de lift'],
+          [dash(st?.totalTime, hm), 'u', 'Totaal'],
+        ]}
+      />
+
+      {data && data.points.length > 1 && (
+        <>
+          <SectionTitle>Hoogteprofiel</SectionTitle>
+          <Card style={{ paddingHorizontal: 8 }}>
+            <AltitudeProfile analysis={data} height={130} />
+          </Card>
+          <SectionTitle>Snelheidsprofiel</SectionTitle>
+          <Card style={{ paddingHorizontal: 8 }}>
+            <SpeedTimeline analysis={data} height={130} />
+          </Card>
+        </>
+      )}
+
+      {/* actions */}
+      <View style={{ marginTop: 20, gap: 10 }}>
+        {live ? (
+          <View style={{ flexDirection: 'row' }}>
+            <HoldButton title="Stoppen" hint="Houd vast om de dag af te sluiten" onHold={stop} />
+          </View>
+        ) : (
+          <Btn title={busy ? 'Bezig…' : 'Start skidag'} onPress={start} disabled={busy} height={60} />
+        )}
+        {shownId != null && <Btn title="Kaart, afdalingen en details" kind="secondary" onPress={() => onOpen(shownId)} />}
       </View>
+
+      {sessions.length > 0 && <SectionTitle>Eerdere dagen</SectionTitle>}
+      {sessions.map((s) => (
+        <Pressable key={s.id} onPress={() => onOpen(s.id)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, marginBottom: 8 })}>
+          <Card>
+            <T kind="semibold" size={16} style={{ textTransform: 'capitalize' }}>
+              {dayLabel(s)}
+            </T>
+            <T size={13} color={t.c.muted}>
+              {clock(s.start)}
+              {s.end ? `–${clock(s.end)} · ${duration((s.end - s.start) / 1000)}` : ''}
+            </T>
+          </Card>
+        </Pressable>
+      ))}
     </ScrollView>
   );
 }
@@ -790,10 +847,17 @@ function DayScreen({
         <AltitudeProfile analysis={a} />
       </Card>
 
+      <SectionTitle>Snelheidsprofiel</SectionTitle>
+      <Card style={{ paddingHorizontal: 8 }}>
+        <SpeedTimeline analysis={a} />
+      </Card>
+
       <SectionTitle>Statistieken</SectionTitle>
       <StatGrid
         items={[
           [nl1(s.skiDistance / 1000), 'km', 'Afstand skiën'],
+          [nl1(s.liftDistance / 1000), 'km', 'Afstand lift'],
+          [int(s.ascentByLift), 'm', 'Omhoog (lift)'],
           [kmhNum(s.avgRunSpeed), 'km/u', 'Gem. snelheid'],
           [duration(s.runTime), undefined, 'Tijd op de piste'],
           [duration(s.liftTime), undefined, 'Tijd in de lift'],
