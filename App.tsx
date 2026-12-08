@@ -9,6 +9,7 @@ import {
   Linking,
   Pressable,
   ScrollView,
+  Switch,
   StatusBar as RNStatusBar,
   StyleProp,
   Text,
@@ -34,6 +35,9 @@ import {
 } from './src/db';
 import { isTracking, requestPermissions, resumeIfNeeded, startTracking, stopTracking } from './src/tracking';
 import { shareGpx } from './src/gpx';
+import { exportBackup, lastBackupTime, restoreBackup } from './src/backup';
+import { setupNotifications, settingOn } from './src/notify';
+import { allSummaries, invalidateSummary, newRecordsFor, records, RecordItem, seasonOf, seasonTotals } from './src/season';
 import TrackMap from './src/components/TrackMap';
 import AltitudeProfile from './src/components/AltitudeProfile';
 import SpeedProfile from './src/components/SpeedProfile';
@@ -45,7 +49,8 @@ type Route =
   | { name: 'home' }
   | { name: 'day'; id: number; part: number }
   | { name: 'run'; id: number; seg: number; part: number }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'season' };
 
 const nl1 = (n: number) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const kmhNum = (ms: number) => nl1(ms * 3.6);
@@ -64,6 +69,10 @@ export default function App() {
   });
   const [route, setRoute] = useState<Route>({ name: 'home' });
   const theme = THEMES[themeId];
+
+  useEffect(() => {
+    setupNotifications().catch(() => {});
+  }, []);
 
   const chooseTheme = (id: ThemeId) => {
     setSetting('theme', id);
@@ -92,7 +101,11 @@ export default function App() {
       <View style={{ flex: 1, backgroundColor: theme.c.bg, paddingTop: RNStatusBar.currentHeight ?? 24 }}>
         <StatusBar style={theme.dark ? 'light' : 'dark'} />
         {route.name === 'home' && (
-          <HomeScreen onOpen={(id) => setRoute({ name: 'day', id, part: -1 })} onSettings={() => setRoute({ name: 'settings' })} />
+          <HomeScreen
+            onOpen={(id) => setRoute({ name: 'day', id, part: -1 })}
+            onSettings={() => setRoute({ name: 'settings' })}
+            onSeason={() => setRoute({ name: 'season' })}
+          />
         )}
         {route.name === 'day' && (
           <DayScreen
@@ -113,6 +126,7 @@ export default function App() {
           />
         )}
         {route.name === 'settings' && <SettingsScreen onBack={home} current={themeId} onChoose={chooseTheme} />}
+        {route.name === 'season' && <SeasonScreen onBack={home} onOpen={(id) => setRoute({ name: 'day', id, part: -1 })} />}
       </View>
     </ThemeContext.Provider>
   );
@@ -383,7 +397,7 @@ function SectionTitle({ children }: { children: string }) {
 // --- Home: dashboard ------------------------------------------------------------
 const isToday = (t: number) => new Date(t).toDateString() === new Date().toDateString();
 
-function HomeScreen({ onOpen, onSettings }: { onOpen: (id: number) => void; onSettings: () => void }) {
+function HomeScreen({ onOpen, onSettings, onSeason }: { onOpen: (id: number) => void; onSettings: () => void; onSeason: () => void }) {
   const t = useTheme();
   const [tracking, setTracking] = useState(false);
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -443,8 +457,17 @@ function HomeScreen({ onOpen, onSettings }: { onOpen: (id: number) => void; onSe
   };
 
   const stop = async () => {
+    const id = activeId;
     await stopTracking();
     await refresh();
+    if (id == null) return;
+    invalidateSummary(id);
+    const fresh = newRecordsFor(id);
+    if (fresh.length)
+      Alert.alert(
+        fresh.length === 1 ? 'Nieuw record!' : `${fresh.length} nieuwe records!`,
+        fresh.map((r) => `${r.label}: ${fmtRecord(r)}`).join('\n'),
+      );
   };
 
   const live = activeId != null;
@@ -622,6 +645,9 @@ function HomeScreen({ onOpen, onSettings }: { onOpen: (id: number) => void; onSe
           [dash(st?.runTime, hm), 'u', 'Op de piste'],
           [dash(st?.liftTime, hm), 'u', 'In de lift'],
           [dash(st?.totalTime, hm), 'u', 'Totaal'],
+          [dash(st?.liftWait, (x) => String(Math.round(x / 60))), 'min', 'Wachten (lift)'],
+          [dash(st?.avgLiftWait, (x) => nl1(x / 60)), 'min', 'Gem. wachttijd'],
+          [dash(st?.maxLiftWait, (x) => nl1(x / 60)), 'min', 'Langste rij'],
         ]}
       />
 
@@ -648,6 +674,8 @@ function HomeScreen({ onOpen, onSettings }: { onOpen: (id: number) => void; onSe
           <Btn title={busy ? 'Bezig…' : 'Start skidag'} onPress={start} disabled={busy} height={60} />
         )}
         {shownId != null && <Btn title="Kaart, afdalingen en details" kind="secondary" onPress={() => onOpen(shownId)} />}
+        <Btn title="Seizoen en records" kind="secondary" onPress={onSeason} />
+        {!live && <BackupNudge />}
       </View>
 
       {sessions.length > 0 && <SectionTitle>Eerdere dagen</SectionTitle>}
@@ -863,6 +891,8 @@ function DayScreen({
           [duration(s.runTime), undefined, 'Tijd op de piste'],
           [duration(s.liftTime), undefined, 'Tijd in de lift'],
           [String(s.lifts), undefined, 'Liften'],
+          [duration(s.liftWait), undefined, 'Wachten bij liften'],
+          [duration(s.avgLiftWait), undefined, 'Gem. wachttijd'],
           [int(s.biggestDrop), 'm', 'Grootste drop'],
           [km(s.longestRun), undefined, 'Langste afdaling'],
           [nl1(s.totalDistance / 1000), 'km', 'Totale afstand'],
@@ -908,7 +938,7 @@ function DayScreen({
                 <T size={12} color={t.c.muted}>
                   {isRun
                     ? `${int(seg.vertical)} m · ${km(seg.distance)} · ${duration(seg.duration)} · ${seg.avgSlope.toFixed(0)}°`
-                    : `${int(seg.vertical)} m omhoog · ${duration(seg.duration)} · ${int(seg.bottomAlt)}→${int(seg.topAlt)} m`}
+                    : `${int(seg.vertical)} m omhoog · ${duration(seg.duration)}${seg.wait != null ? ` · ${duration(seg.wait)} wachten` : ''}`}
                 </T>
               </View>
               {isRun && (
@@ -1068,6 +1098,213 @@ function RunScreen({ id, segIndex, onBack, onGo }: { id: number; segIndex: numbe
   );
 }
 
+// --- Season & records -----------------------------------------------------------
+const fmtRecord = (r: RecordItem) =>
+  r.unit === 'km/u' || r.unit === 'km' ? `${nl1(r.value)} ${r.unit}` : `${int(r.value)}${r.unit ? ` ${r.unit}` : ''}`;
+const shortDate = (t: number) => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+
+function SeasonScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (id: number) => void }) {
+  const t = useTheme();
+  const days = useMemo(() => allSummaries(), []);
+  const totals = useMemo(() => seasonTotals(days), [days]);
+  const recs = useMemo(() => records(days), [days]);
+  const current = totals.find((x) => x.season === seasonOf(Date.now())) ?? totals[0];
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <IconButton onPress={onBack} label="Terug">
+          <BackIcon color={t.c.text} />
+        </IconButton>
+        <T kind="heading" size={24}>
+          {label(t, 'Seizoen en records')}
+        </T>
+      </View>
+
+      {days.length === 0 && (
+        <T color={t.c.muted} style={{ marginTop: 16 }}>
+          Nog geen afgesloten skidagen. Na je eerste dag verschijnen hier je totalen en records.
+        </T>
+      )}
+
+      {current && (
+        <>
+          <SectionTitle>{`Seizoen ${current.season}`}</SectionTitle>
+          <StatGrid
+            columns={3}
+            items={[
+              [String(current.days), undefined, 'Skidagen'],
+              [String(current.runs), undefined, 'Afdalingen'],
+              [int(current.descent), 'm', 'Hoogtemeters'],
+              [nl1(current.skiDistance / 1000), 'km', 'Geskied'],
+              [hm(current.runTime), 'u', 'Op de piste'],
+              [kmhNum(current.maxSpeed), 'km/u', 'Topsnelheid'],
+              [int(current.descent / Math.max(1, current.days)), 'm', 'Gem. per dag'],
+              [String(Math.round(current.liftWait / 60)), 'min', 'In de rij'],
+              [nl1(current.totalDistance / 1000), 'km', 'Totaal'],
+            ]}
+          />
+        </>
+      )}
+
+      {recs.length > 0 && <SectionTitle>Persoonlijke records</SectionTitle>}
+      <View style={t.id === 'pistebord' ? { borderTopWidth: 3, borderColor: t.c.text } : { gap: 8 }}>
+        {recs.map((r) => {
+          const row = (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <T kind="semibold" size={15}>
+                  {r.label}
+                </T>
+                <T size={12} color={t.c.muted}>
+                  {shortDate(r.dayStart)}
+                </T>
+              </View>
+              <T kind="display" size={20} color={t.c.accent}>
+                {fmtRecord(r)}
+              </T>
+              <ChevronIcon color={t.c.muted} />
+            </View>
+          );
+          return (
+            <Pressable key={r.key} onPress={() => onOpen(r.dayId)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+              {t.id === 'pistebord' ? (
+                <View style={{ paddingVertical: 12, borderBottomWidth: 1, borderColor: t.c.divider }}>{row}</View>
+              ) : (
+                <Card>{row}</Card>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {totals.length > 1 && (
+        <>
+          <SectionTitle>Eerdere seizoenen</SectionTitle>
+          {totals
+            .filter((x) => x !== current)
+            .map((x) => (
+              <Card key={x.season} style={{ marginBottom: 8 }}>
+                <T kind="semibold" size={15}>{`Seizoen ${x.season}`}</T>
+                <T size={13} color={t.c.muted}>
+                  {`${x.days} dagen · ${x.runs} afdalingen · ${int(x.descent)} m · ${nl1(x.skiDistance / 1000)} km · top ${kmhNum(x.maxSpeed)} km/u`}
+                </T>
+              </Card>
+            ))}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+/** Small reminder on the home screen when there are days without a back-up. */
+function BackupNudge() {
+  const t = useTheme();
+  const [hidden, setHidden] = useState(false);
+  const last = lastBackupTime();
+  const unsaved = listSessions().filter((s) => s.end != null && (last == null || s.end > last)).length;
+  if (hidden || unsaved < 2) return null;
+  return (
+    <Card style={{ borderWidth: 1, borderColor: t.c.accent }}>
+      <T size={14} style={{ marginBottom: 10 }}>
+        {`${unsaved} skidagen staan alleen op deze telefoon. Maak een back-up naar Google Drive of je mail.`}
+      </T>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Btn
+          title="Back-up maken"
+          flex
+          onPress={() =>
+            exportBackup()
+              .then(() => setHidden(true))
+              .catch((e) => Alert.alert('Back-up mislukt', String(e)))
+          }
+        />
+        <Btn title="Later" kind="secondary" onPress={() => setHidden(true)} />
+      </View>
+    </Card>
+  );
+}
+
+function SettingSwitch({ title, sub, keyName, def }: { title: string; sub: string; keyName: 'stopReminder' | 'notifyRuns'; def: boolean }) {
+  const t = useTheme();
+  const [on, setOn] = useState(() => settingOn(keyName, def));
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 }}>
+      <View style={{ flex: 1 }}>
+        <T kind="semibold" size={15}>
+          {title}
+        </T>
+        <T size={12} color={t.c.muted}>
+          {sub}
+        </T>
+      </View>
+      <Switch
+        value={on}
+        onValueChange={(v) => {
+          setSetting(keyName, v ? '1' : '0');
+          setOn(v);
+        }}
+        trackColor={{ true: t.c.accent, false: t.c.divider }}
+        thumbColor={t.dark ? '#F2F6FA' : '#FFFFFF'}
+        accessibilityLabel={title}
+      />
+    </View>
+  );
+}
+
+function BackupSection() {
+  const t = useTheme();
+  const [last, setLast] = useState(lastBackupTime());
+  const [busy, setBusy] = useState(false);
+  return (
+    <Card>
+      <T size={14} style={{ lineHeight: 20 }}>
+        Al je skidagen in één bestand. Bewaar het in Google Drive of mail het naar jezelf. Terugzetten voegt alleen dagen toe die
+        nog niet op deze telefoon staan; er wordt nooit iets verwijderd.
+      </T>
+      <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
+        {last ? `Laatste back-up: ${shortDate(last)} ${clock(last)}` : 'Nog nooit een back-up gemaakt'}
+      </T>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+        <Btn
+          title="Back-up maken"
+          flex
+          disabled={busy}
+          onPress={async () => {
+            setBusy(true);
+            try {
+              const r = await exportBackup();
+              setLast(lastBackupTime());
+              Alert.alert('Back-up gemaakt', `${r.days} dagen, ${(r.bytes / 1048576).toFixed(1)} MB.`);
+            } catch (e) {
+              Alert.alert('Back-up mislukt', String(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+        <Btn
+          title="Terugzetten"
+          kind="secondary"
+          flex
+          disabled={busy}
+          onPress={async () => {
+            setBusy(true);
+            try {
+              const r = await restoreBackup();
+              if (r) Alert.alert('Terugzetten klaar', `${r.added} dagen toegevoegd, ${r.skipped} stonden er al.`);
+            } catch (e) {
+              Alert.alert('Terugzetten mislukt', e instanceof Error ? e.message : String(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      </View>
+    </Card>
+  );
+}
+
 // --- Settings -------------------------------------------------------------------
 function ThemePreview({ theme, selected, onPress }: { theme: Theme; selected: boolean; onPress: () => void }) {
   const t = useTheme();
@@ -1121,6 +1358,26 @@ function SettingsScreen({ onBack, current, onChoose }: { onBack: () => void; cur
       {(Object.keys(THEMES) as ThemeId[]).map((id) => (
         <ThemePreview key={id} theme={THEMES[id]} selected={id === current} onPress={() => onChoose(id)} />
       ))}
+
+      <SectionTitle>Meldingen</SectionTitle>
+      <Card>
+        <SettingSwitch
+          title="Herinnering om te stoppen"
+          sub="Eén melding als je na 15:00 een uur stilstaat terwijl de opname nog loopt"
+          keyName="stopReminder"
+          def
+        />
+        <View style={{ height: 1, backgroundColor: t.c.divider }} />
+        <SettingSwitch
+          title="Melding na elke afdaling"
+          sub="Topsnelheid en hoogtemeters op je vergrendelscherm"
+          keyName="notifyRuns"
+          def={false}
+        />
+      </Card>
+
+      <SectionTitle>Back-up</SectionTitle>
+      <BackupSection />
 
       <SectionTitle>Betrouwbaar opnemen op OnePlus</SectionTitle>
       <Card>

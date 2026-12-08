@@ -5,6 +5,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { addPoints, endSession, getActiveSessionId, startSession } from './db';
 import type { Point } from './analysis';
+import { onNewPoints, requestNotificationPermission } from './notify';
 
 export const LOCATION_TASK = 'ski-location-task';
 
@@ -22,8 +23,9 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, 
   }));
   try {
     addPoints(sessionId, pts);
+    await onNewPoints(sessionId, pts);
   } catch {
-    // never let a storage error kill the location service
+    // never let a storage or notification error kill the location service
   }
 });
 
@@ -35,6 +37,7 @@ export async function requestPermissions(): Promise<PermissionResult> {
     return { ok: false, background: false, message: 'Locatietoestemming is nodig om te kunnen tracken.' };
   // A foreground service started from the app keeps working with "while in use";
   // "always" is a safety net for when Android restarts the service.
+  await requestNotificationPermission();
   const bg = await Location.requestBackgroundPermissionsAsync().catch(() => ({ status: 'denied' }));
   return { ok: true, background: bg.status === 'granted' };
 }

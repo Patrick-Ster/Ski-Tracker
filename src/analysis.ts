@@ -26,6 +26,7 @@ export type Segment = {
   avgSlope: number; // degrees, runs only
   topAlt: number;
   bottomAlt: number;
+  wait?: number; // lifts: seconds between the end of the previous run and boarding (queue)
 };
 
 export type DayStats = {
@@ -45,6 +46,9 @@ export type DayStats = {
   minAlt: number | null;
   longestRun: number; // m distance
   biggestDrop: number; // m
+  liftWait: number; // s, total queue time
+  avgLiftWait: number; // s, per lift with a known wait
+  maxLiftWait: number; // s
 };
 
 export type Analysis = {
@@ -316,6 +320,7 @@ function computeStats(points: Point[], alt: number[], segments: Segment[]): DayS
   const max = (xs: number[]) => xs.reduce((a, b) => (b > a ? b : a), 0);
   const runTime = sum(runs.map((r) => r.duration));
   const skiDistance = sum(runs.map((r) => r.distance));
+  const waits = lifts.filter((l) => l.wait != null).map((l) => l.wait as number);
   let maxAlt: number | null = null;
   let minAlt: number | null = null;
   for (const v of alt) {
@@ -339,14 +344,28 @@ function computeStats(points: Point[], alt: number[], segments: Segment[]): DayS
     minAlt,
     longestRun: max(runs.map((r) => r.distance)),
     biggestDrop: max(runs.map((r) => r.vertical)),
+    liftWait: sum(waits),
+    avgLiftWait: waits.length ? sum(waits) / waits.length : 0,
+    maxLiftWait: max(waits),
   };
+}
+
+const MAX_QUEUE_SECONDS = 25 * 60; // longer than this is a break, not a queue
+
+/** Queue time per lift: from the end of the run before it to boarding. */
+function annotateWaits(segments: Segment[]): Segment[] {
+  return segments.map((s, i) => {
+    if (s.kind !== 'lift' || i === 0 || segments[i - 1].kind !== 'run') return s;
+    const gap = (s.startTime - segments[i - 1].endTime) / 1000;
+    return gap >= 0 && gap <= MAX_QUEUE_SECONDS ? { ...s, wait: gap } : s;
+  });
 }
 
 export function analyse(raw: Point[]): Analysis {
   const points = cleanPoints(raw);
   const alt = smoothAltitude(points);
   const speed = estimateSpeed(points);
-  const segments = points.length > 2 ? segment(points, alt, speed) : [];
+  const segments = points.length > 2 ? annotateWaits(segment(points, alt, speed)) : [];
   return { points, alt, speed, segments, stats: computeStats(points, alt, segments) };
 }
 

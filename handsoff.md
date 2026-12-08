@@ -108,6 +108,27 @@ Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de
 - **Code:** de kaartpagina wordt opgebouwd in `src/mapHtml.ts` (`buildMapHtml`), een losse functie zonder React Native, zodat hij in een browser te testen is. Lettertypes staan nu in `src/fonts.ts`, zodat `src/theme.ts` geen fontbestanden meer importeert.
 - **Getest** in headless Chromium met Leaflet uit npm: geen JS-fouten, beide kleurmodi en de knoppen werken. De tegels zelf kon ik niet testen, omdat de tegelservers vanuit de testomgeving geblokkeerd zijn.
 
+## Update: ronde 1 – back-up, stopherinnering, seizoen/records, wachttijden
+- **Back-up** (`src/backup.ts`):
+  - "Back-up maken" schrijft alle afgesloten dagen plus instellingen naar `skitracker-backup-JJJJ-MM-DD.json` en opent het deelmenu (Drive, mail).
+  - "Terugzetten" kiest een bestand en voegt alleen dagen toe die nog niet bestaan (herkend aan de starttijd). Er wordt nooit iets verwijderd.
+  - Op het startscherm verschijnt een herinnering zodra 2 of meer dagen geen back-up hebben.
+- **Meldingen** (`src/notify.ts`, `expo-notifications`), aangeroepen vanuit de achtergrondtaak:
+  - Herinnering om te stoppen, standaard **aan**: één melding als je na 15:00 langer dan 60 minuten stilstaat (< 1,5 m/s), of als de opname al meer dan 13 uur loopt.
+  - Melding na elke afdaling, standaard **uit** op verzoek van de gebruiker: hoogstens één keer per 45 s wordt het laatste uur of twee geanalyseerd.
+  - Beide staan als schakelaar onder Instellingen → Meldingen.
+  - Meldingentoestemming wordt gevraagd bij de start van een opname.
+- **Seizoen en records** (`src/season.ts`, `SeasonScreen`):
+  - De dagstatistieken worden bewaard in de tabel `summaries`, met een versienummer. Een hoger `SUMMARY_VERSION` laat ze opnieuw berekenen.
+  - Seizoen loopt van juli tot juni.
+  - Totalen per seizoen en 7 persoonlijke records; tik op een record en je opent die dag.
+  - Na het stoppen verschijnt een melding als je die dag een nieuw record hebt gezet.
+- **Wachttijd bij liften:**
+  - In `analysis.ts` krijgt elke lift `wait` mee: de tijd tussen het einde van de afdaling ervoor en het instappen, mits ≤ 25 min (langer telt als pauze).
+  - In de statistieken: `liftWait`, `avgLiftWait` en `maxLiftWait`.
+  - Zichtbaar op het dashboard, in het dagoverzicht en per lift in de lijst.
+  - Simulatie: gemeten 4m02s bij een echte wachtrij van 4m00s; 30 van de 30 geslaagd.
+
 ## What failed + why
 - **`npx expo install` kon geen versie-informatie ophalen**, omdat de netwerkregels van deze sessie `api.expo.dev` blokkeren. Opgelost met `EXPO_OFFLINE=1`: dan gebruikt Expo de versielijst die het al meeneemt.
 - **Lokaal een APK bouwen lukt niet**, omdat `dl.google.com` (de Android SDK) geblokkeerd is. Opgelost door het bouwen via GitHub Actions te laten lopen.

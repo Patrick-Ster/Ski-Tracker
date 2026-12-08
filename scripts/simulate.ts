@@ -88,6 +88,7 @@ console.log(`runs   ${s.runs} (expected ${exp.runs})`);
 console.log(`lifts  ${s.lifts} (expected ${exp.lifts})`);
 console.log(`descent ${meters(s.descent)} (expected ${meters(exp.descent)})`);
 console.log(`max speed ${kmh(s.maxSpeed)} (expected ~${kmh(exp.maxSpeed)})`);
+console.log(`lift wait total ${duration(s.liftWait)}, avg ${duration(s.avgLiftWait)} (queue is 4m00s, plus standing at the end of a run)`);
 console.log(`ski distance ${km(s.skiDistance)}, run time ${duration(s.runTime)}, lift time ${duration(s.liftTime)}`);
 
 const parts = dayParts(a);
@@ -99,6 +100,7 @@ const partRuns = parts.reduce((n, p) => n + sliceAnalysis(a, p.from, p.to).stats
 console.log(`day parts: ${parts.length} (expected 2, split at lunch), runs over parts ${partRuns}/${s.runs}`);
 
 const ok =
+  s.avgLiftWait >= 200 && s.avgLiftWait <= 330 &&
   parts.length === 2 &&
   partRuns === s.runs &&
   s.runs === exp.runs &&

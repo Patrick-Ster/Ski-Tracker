@@ -1,0 +1,81 @@
+// Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
+// Local notifications: "you forgot to stop" reminder and (optional, off by default) a short message after each run.
+import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
+import { analyse } from './analysis';
+import { getPointsSince, getSession, getSetting, setSetting } from './db';
+import type { Point } from './analysis';
+
+const CHANNEL = 'skitracker-info';
+
+export async function setupNotifications(): Promise<void> {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+  });
+  if (Platform.OS === 'android')
+    await Notifications.setNotificationChannelAsync(CHANNEL, {
+      name: 'Skidag',
+      importance: Notifications.AndroidImportance.DEFAULT,
+    });
+}
+
+export async function requestNotificationPermission(): Promise<boolean> {
+  const res = await Notifications.requestPermissionsAsync().catch(() => null);
+  return !!res?.granted;
+}
+
+async function show(title: string, body: string) {
+  await Notifications.scheduleNotificationAsync({
+    content: { title, body, ...(Platform.OS === 'android' ? { channelId: CHANNEL } : {}) },
+    trigger: null,
+  }).catch(() => {});
+}
+
+export const settingOn = (key: 'stopReminder' | 'notifyRuns', def: boolean) => {
+  const v = getSetting(key);
+  return v == null ? def : v === '1';
+};
+
+const STILL_MINUTES = 60;
+const MOVING = 1.5; // m/s
+
+/** Called from the background location task with each batch of new points. */
+export async function onNewPoints(sessionId: number, pts: Point[]): Promise<void> {
+  if (pts.length === 0) return;
+  const now = pts[pts.length - 1].t;
+  const key = (k: string) => `${k}:${sessionId}`;
+
+  // --- forgot to stop -------------------------------------------------------
+  if (pts.some((p) => (p.spd ?? 0) > MOVING)) setSetting(key('lastMoving'), String(now));
+  if (settingOn('stopReminder', true) && getSetting(key('reminded')) == null) {
+    const lastMoving = Number(getSetting(key('lastMoving')) ?? now);
+    const session = getSession(sessionId);
+    const hour = new Date(now).getHours();
+    const stillLong = now - lastMoving > STILL_MINUTES * 60000 && hour >= 15;
+    const veryLong = session ? now - session.start > 13 * 3600000 : false;
+    if (stillLong || veryLong) {
+      setSetting(key('reminded'), String(now));
+      await show('SkiTracker neemt nog op', 'Je staat al een tijd stil. Open de app om je skidag af te sluiten.');
+    }
+  }
+
+  // --- optional: short message after each run (default off) -------------------
+  if (!settingOn('notifyRuns', false)) return;
+  const lastCheck = Number(getSetting(key('runCheck')) ?? 0);
+  if (now - lastCheck < 45000) return;
+  setSetting(key('runCheck'), String(now));
+  const recent = analyse(getPointsSince(sessionId, now - 2 * 3600000));
+  const lastIdx = recent.points.length - 1;
+  const done = recent.segments.filter(
+    (s, i) => s.kind === 'run' && (i < recent.segments.length - 1 || s.end < lastIdx - 15),
+  );
+  const notified = Number(getSetting(key('runNotified')) ?? 0);
+  const fresh = done.filter((s) => s.startTime > notified);
+  if (fresh.length === 0) return;
+  const run = fresh[fresh.length - 1];
+  const count = Number(getSetting(key('runCount')) ?? 0) + fresh.length;
+  setSetting(key('runCount'), String(count));
+  setSetting(key('runNotified'), String(run.startTime));
+  const kmh = (run.maxSpeed * 3.6).toLocaleString('nl-NL', { maximumFractionDigits: 1 });
+  await show(`Afdaling ${count}`, `Top ${kmh} km/u · ${Math.round(run.vertical)} m omlaag · ${Math.round(run.duration / 60)} min`);
+}

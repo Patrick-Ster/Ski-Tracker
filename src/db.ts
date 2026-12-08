@@ -34,6 +34,7 @@ export function getDb(): SQLite.SQLiteDatabase {
     );
     CREATE INDEX IF NOT EXISTS points_session ON points(session_id, t);
     CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE IF NOT EXISTS summaries (session_id INTEGER PRIMARY KEY, version INTEGER NOT NULL, json TEXT NOT NULL);
   `);
   return db;
 }
@@ -99,6 +100,14 @@ export function getPoints(sessionId: number): Point[] {
   );
 }
 
+export function getPointsSince(sessionId: number, since: number): Point[] {
+  return getDb().getAllSync<Point>(
+    'SELECT t, lat, lon, alt, acc, spd FROM points WHERE session_id = ? AND t >= ? ORDER BY t',
+    sessionId,
+    since,
+  );
+}
+
 export function renameSession(id: number, name: string): void {
   getDb().runSync('UPDATE sessions SET name = ? WHERE id = ?', name.trim() || null, id);
 }
@@ -108,6 +117,7 @@ export function deleteSession(id: number): void {
   d.withTransactionSync(() => {
     d.runSync('DELETE FROM points WHERE session_id = ?', id);
     d.runSync('DELETE FROM sessions WHERE id = ?', id);
+    d.runSync('DELETE FROM summaries WHERE session_id = ?', id);
   });
 }
 
@@ -118,4 +128,23 @@ export function getSetting(key: string): string | null {
 
 export function setSetting(key: string, value: string): void {
   getDb().runSync('INSERT OR REPLACE INTO state (key, value) VALUES (?, ?)', `setting:${key}`, value);
+}
+
+/** Insert a whole day (used by restore and imports). Returns the new session id. */
+export function insertSession(start: number, end: number | null, name: string | null, pts: Point[]): number {
+  const d = getDb();
+  let id = 0;
+  d.withTransactionSync(() => {
+    id = Number(d.runSync('INSERT INTO sessions (start, end, name) VALUES (?, ?, ?)', start, end, name).lastInsertRowId);
+    for (const p of pts)
+      d.runSync(
+        'INSERT INTO points (session_id, t, lat, lon, alt, acc, spd) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        id, p.t, p.lat, p.lon, p.alt, p.acc, p.spd,
+      );
+  });
+  return id;
+}
+
+export function sessionExistsAt(start: number): boolean {
+  return getDb().getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM sessions WHERE start = ?', start)!.n > 0;
 }
