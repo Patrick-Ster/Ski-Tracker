@@ -1,0 +1,56 @@
+# Handsoff – SkiTracker fase 1
+
+## The goal
+Een eigen Android-app (OnePlus 12) die Ski Tracks vervangt: de hele skidag op de achtergrond GPS registreren, afdalingen en liften automatisch herkennen en statistieken tonen. Later uitbreiden met dingen die Ski Tracks niet heeft, zoals pistenamen uit OpenStreetMap en analyse per afdaling. Alleen voor eigen gebruik, geïnstalleerd als APK zonder Play Store.
+
+## Where things stand
+- **Klaar:** de code van fase 1, getest waar dat zonder telefoon kan:
+  - herkenning van afdalingen en liften plus de statistieken: 30 van de 30 gesimuleerde skidagen met ruis geven het juiste aantal afdalingen en liften, hoogtemeters binnen 10% en topsnelheid binnen 10%;
+  - de TypeScript-typecheck slaagt;
+  - de app-code compileert tot een Android-bundel;
+  - het Android-project kan gegenereerd worden met de juiste locatierechten en de achtergrondservice.
+- **Nog niet gedaan:** de app daadwerkelijk bouwen tot een APK. Daarvoor moet de code naar GitHub, waar GitHub Actions de APK bouwt. Zolang dat niet gebeurd is, is ook niet bewezen dat het Android-deel (Gradle) zonder fouten bouwt.
+- **Nog niet getest:** op de telefoon, op de piste.
+- De code staat lokaal in git op branch `main`, met 2 commits. Er is nog geen remote, dus nog niets gepusht.
+
+## Files involved
+| Bestand | Rol |
+|---|---|
+| `index.ts` | Startpunt; laadt eerst `src/tracking.ts` zodat de achtergrondtaak altijd bestaat |
+| `App.tsx` | Schermen: start/stop met live statistieken, lijst met dagen, dagdetail (statistieken, kaart, hoogteprofiel, lijst van afdalingen en liften, GPX-export, hernoemen, verwijderen) |
+| `src/tracking.ts` | Locatie op de achtergrond via een *foreground service* met een melding; GPS elke 2 s met de hoogste nauwkeurigheid; hervat automatisch na een herstart |
+| `src/db.ts` | SQLite-opslag: tabellen `sessions`, `points` en `state` (welke dag actief is) |
+| `src/analysis.ts` | Pure analyse zonder React Native: punten opschonen, hoogte gladstrijken, afdalingen en liften herkennen, statistieken berekenen |
+| `src/gpx.ts` | GPX-export via het deelmenu |
+| `src/components/TrackMap.tsx` | Leaflet-kaart: OpenTopoMap (hoogtelijnen) met de pistekaart van OpenSnowMap eroverheen; afdalingen rood, liften blauw gestippeld. Heeft internet nodig |
+| `src/components/AltitudeProfile.tsx` | Hoogteprofiel als SVG; werkt offline |
+| `scripts/simulate.ts` | Test: maakt een nep-skidag en controleert de analyse (`npx tsx scripts/simulate.ts`, of met `SEED=n` voor een andere ruisvariant) |
+| `.github/workflows/build-apk.yml` | Bouwt bij elke push naar `main` de APK en publiceert die als GitHub Release |
+| `credentials/skitracker.keystore` | Vaste ondertekensleutel, zodat updates over de oude versie heen installeren en je data blijft. **Houd de repo privé.** |
+| `app.json` | Pakketnaam `nl.skitracker.app`, rechten en de instellingen voor locatie op de achtergrond |
+
+## What changed
+- Nieuw Expo-project (SDK 58, React Native 0.88, TypeScript).
+- Herkenning van afdalingen en liften:
+  - punten weggooien met een nauwkeurigheid slechter dan 35 m, en sprongen sneller dan 162 km/u;
+  - hoogte gladstrijken: eerst een mediaanfilter over 5 punten, daarna een voortschrijdend gemiddelde over 20 s;
+  - omkeerpunten in de hoogte zoeken met een drempel van 20 m. Dalend = afdaling, stijgend = lift;
+  - afdalingen splitsen bij een stilstand van 3 minuten of langer (lunch), en stilstand aan begin en eind wegknippen;
+  - liften inkorten tot het deel waarin je beweegt (≥ 1,5 m/s) én stijgt (≥ 0,2 m/s), zodat de wachtrij niet meetelt;
+  - minimumeisen: afdaling ≥ 20 m daling en ≥ 20 s; lift ≥ 20 m stijging, ≥ 45 s en gemiddeld ≥ 0,25 m/s stijgen. Een wandeling omhoog telt dus niet als lift;
+  - topsnelheid: de Doppler-snelheid van de GPS, maar een uitschieter telt pas mee als de buurpunten in de buurt zitten.
+- Op het startscherm staat een uitleg over de batterij-instellingen van OnePlus/OxygenOS, met een knop naar de app-instellingen.
+- Overbodige pakketten verwijderd: `expo-sensors`, `expo-keep-awake` en `expo-build-properties`.
+
+## What failed + why
+- **`npx expo install` kon geen versie-informatie ophalen**, omdat de netwerkregels van deze sessie `api.expo.dev` blokkeren. Opgelost met `EXPO_OFFLINE=1`: dan gebruikt Expo de versielijst die het al meeneemt.
+- **Lokaal een APK bouwen lukt niet**, omdat `dl.google.com` (de Android SDK) geblokkeerd is. Opgelost door het bouwen via GitHub Actions te laten lopen.
+- **`gh` is niet ingelogd** (ongeldig token). Een repo koppelen gaat dus via de add_repo-tool, nadat de gebruiker een repo heeft aangemaakt.
+- **De barometer is bewust nog niet gebruikt.** Of de OnePlus 12 er een heeft is niet vastgesteld, en of sensoren blijven doorlopen terwijl de app op de achtergrond draait is onzeker. Fase 1 gebruikt daarom de GPS-hoogte met filtering.
+- **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
+
+## Next step
+1. De gebruiker maakt een **privé** GitHub-repo aan, bijvoorbeeld `skitracker`, leeg en zonder README. Daarna koppel ik die met add_repo, push ik `main` en controleer ik de build van GitHub Actions. Mislukt die, dan los ik de fouten op.
+2. De gebruiker opent de nieuwste Release op de telefoon, installeert de APK (eenmalig "installeren uit onbekende bron" toestaan) en zet de batterij-instellingen zoals in de app staat.
+3. Eerste test: een korte wandeling met het scherm uit, daarna een halve dag op de piste. Exporteer die dag als GPX en deel het bestand, dan kan ik de drempels in `src/analysis.ts` afstellen op echte data.
+4. Daarna fase 2: pistenamen en moeilijkheidsgraad via OpenStreetMap/Overpass, eventueel de barometer, en vergelijken tussen dagen.
