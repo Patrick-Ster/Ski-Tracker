@@ -1,0 +1,351 @@
+// Pure analysis functions: no React Native imports, so they can be tested in Node.
+
+export type Point = {
+  t: number; // ms since epoch
+  lat: number;
+  lon: number;
+  alt: number | null; // metres (GPS)
+  acc: number | null; // horizontal accuracy in metres
+  spd: number | null; // GPS (Doppler) speed in m/s, null/negative if unknown
+};
+
+export type SegmentKind = 'run' | 'lift';
+
+export type Segment = {
+  kind: SegmentKind;
+  start: number; // index into cleaned points
+  end: number; // inclusive
+  startTime: number;
+  endTime: number;
+  duration: number; // s
+  distance: number; // m (horizontal)
+  vertical: number; // m, positive (drop for runs, gain for lifts)
+  maxSpeed: number; // m/s
+  avgSpeed: number; // m/s
+  avgSlope: number; // degrees, runs only
+  topAlt: number;
+  bottomAlt: number;
+};
+
+export type DayStats = {
+  runs: number;
+  lifts: number;
+  descent: number; // m, sum of run drops
+  ascentByLift: number; // m
+  skiDistance: number; // m, on runs
+  totalDistance: number; // m, everything
+  maxSpeed: number; // m/s, on runs
+  avgRunSpeed: number; // m/s
+  runTime: number; // s
+  liftTime: number; // s
+  totalTime: number; // s
+  maxAlt: number | null;
+  minAlt: number | null;
+  longestRun: number; // m distance
+  biggestDrop: number; // m
+};
+
+export type Analysis = {
+  points: Point[]; // cleaned
+  alt: number[]; // smoothed altitude per cleaned point
+  speed: number[]; // best speed estimate per cleaned point (m/s)
+  segments: Segment[];
+  stats: DayStats;
+};
+
+// --- tunables -------------------------------------------------------------
+const MAX_ACCURACY = 35; // m: drop worse fixes
+const MAX_PLAUSIBLE_SPEED = 45; // m/s (162 km/h): anything faster is a GPS jump
+const ZIGZAG_THRESHOLD = 20; // m: altitude reversal needed to call a new run/lift
+const MOVING_SPEED = 1.5; // m/s: below this you are standing / queueing
+const STOP_SPLIT_SECONDS = 180; // a stop this long inside a run splits it
+const MIN_RUN_DROP = 20; // m
+const MIN_RUN_SECONDS = 20;
+const MIN_LIFT_GAIN = 20; // m
+const MIN_LIFT_SECONDS = 45;
+const MIN_LIFT_VSPEED = 0.25; // m/s average climb: slower is walking, not a lift
+
+const R = 6371000;
+export function haversine(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const toRad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * toRad;
+  const dLon = (b.lon - a.lon) * toRad;
+  const s =
+    Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * toRad) * Math.cos(b.lat * toRad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+
+/** Drop inaccurate fixes, duplicates and teleport jumps. */
+export function cleanPoints(raw: Point[]): Point[] {
+  const sorted = [...raw].sort((a, b) => a.t - b.t);
+  const out: Point[] = [];
+  for (const p of sorted) {
+    if (p.acc != null && p.acc > MAX_ACCURACY) continue;
+    if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) continue;
+    const prev = out[out.length - 1];
+    if (prev) {
+      const dt = (p.t - prev.t) / 1000;
+      if (dt <= 0) continue;
+      if (haversine(prev, p) / dt > MAX_PLAUSIBLE_SPEED) continue;
+    }
+    out.push(p);
+  }
+  return out;
+}
+
+function median(values: number[]): number {
+  const s = [...values].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/** Median filter (kills spikes) followed by a time-window moving average. */
+export function smoothAltitude(points: Point[], windowSec = 20): number[] {
+  const n = points.length;
+  // fill missing altitudes from neighbours
+  const raw: number[] = new Array(n);
+  let last: number | null = null;
+  for (let i = 0; i < n; i++) {
+    if (points[i].alt != null) last = points[i].alt as number;
+    raw[i] = last ?? NaN;
+  }
+  const firstKnown = raw.find((v) => !Number.isNaN(v)) ?? 0;
+  for (let i = 0; i < n && Number.isNaN(raw[i]); i++) raw[i] = firstKnown;
+
+  const med = raw.map((_, i) => median(raw.slice(Math.max(0, i - 2), Math.min(n, i + 3))));
+
+  const half = (windowSec * 1000) / 2;
+  const out: number[] = new Array(n);
+  let lo = 0;
+  let hi = 0;
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    while (hi < n && points[hi].t <= points[i].t + half) sum += med[hi++];
+    while (points[lo].t < points[i].t - half) sum -= med[lo++];
+    out[i] = sum / (hi - lo);
+  }
+  return out;
+}
+
+/** Per-point speed: GPS Doppler speed when present, otherwise derived from positions. */
+export function estimateSpeed(points: Point[]): number[] {
+  const n = points.length;
+  const derived: number[] = new Array(n).fill(0);
+  for (let i = 0; i < n; i++) {
+    const a = points[Math.max(0, i - 1)];
+    const b = points[Math.min(n - 1, i + 1)];
+    const dt = (b.t - a.t) / 1000;
+    derived[i] = dt > 0 ? haversine(a, b) / dt : 0;
+  }
+  return points.map((p, i) =>
+    p.spd != null && p.spd >= 0 && p.spd <= MAX_PLAUSIBLE_SPEED ? p.spd : derived[i],
+  );
+}
+
+/** Indices of alternating altitude extremes that differ by at least `threshold`. */
+export function zigzag(alt: number[], threshold = ZIGZAG_THRESHOLD): number[] {
+  const n = alt.length;
+  if (n < 2) return [];
+  const ext: number[] = [];
+  let dir = 0;
+  let lo = 0;
+  let hi = 0;
+  let cand = 0;
+  for (let i = 1; i < n; i++) {
+    if (dir === 0) {
+      if (alt[i] < alt[lo]) lo = i;
+      if (alt[i] > alt[hi]) hi = i;
+      if (alt[i] - alt[lo] >= threshold) {
+        ext.push(lo);
+        dir = 1;
+        cand = i;
+      } else if (alt[hi] - alt[i] >= threshold) {
+        ext.push(hi);
+        dir = -1;
+        cand = i;
+      }
+    } else if (dir === 1) {
+      if (alt[i] >= alt[cand]) cand = i;
+      else if (alt[cand] - alt[i] >= threshold) {
+        ext.push(cand);
+        dir = -1;
+        cand = i;
+      }
+    } else {
+      if (alt[i] <= alt[cand]) cand = i;
+      else if (alt[i] - alt[cand] >= threshold) {
+        ext.push(cand);
+        dir = 1;
+        cand = i;
+      }
+    }
+  }
+  if (dir !== 0) ext.push(cand);
+  return ext;
+}
+
+function pathDistance(points: Point[], from: number, to: number): number {
+  let d = 0;
+  for (let i = from + 1; i <= to; i++) d += haversine(points[i - 1], points[i]);
+  return d;
+}
+
+/** Split [from,to] wherever the skier stood still for a long time (lunch, waiting for friends). */
+function splitOnStops(points: Point[], speed: number[], from: number, to: number): [number, number][] {
+  const parts: [number, number][] = [];
+  let partStart = from;
+  let i = from;
+  while (i <= to) {
+    if (speed[i] < MOVING_SPEED) {
+      let j = i;
+      while (j + 1 <= to && speed[j + 1] < MOVING_SPEED) j++;
+      if ((points[j].t - points[i].t) / 1000 >= STOP_SPLIT_SECONDS) {
+        if (i - 1 > partStart) parts.push([partStart, i - 1]);
+        partStart = j + 1;
+      }
+      i = j + 1;
+    } else i++;
+  }
+  if (to > partStart) parts.push([partStart, to]);
+  return parts;
+}
+
+/** Lifts: keep only the part where you are actually climbing (drops queue, walking, getting off). */
+function trimClimb(
+  points: Point[],
+  alt: number[],
+  speed: number[],
+  from: number,
+  to: number,
+  halfWindowSec = 15,
+): [number, number] {
+  const climbing = (i: number) => {
+    let lo = i;
+    let hi = i;
+    while (lo > from && points[i].t - points[lo - 1].t <= halfWindowSec * 1000) lo--;
+    while (hi < to && points[hi + 1].t - points[i].t <= halfWindowSec * 1000) hi++;
+    const dt = (points[hi].t - points[lo].t) / 1000;
+    return speed[i] >= MOVING_SPEED && dt > 0 && (alt[hi] - alt[lo]) / dt >= 0.2;
+  };
+  let a = from;
+  let b = to;
+  while (a < b && !climbing(a)) a++;
+  while (b > a && !climbing(b)) b--;
+  return [a, b];
+}
+
+/** Remove standing-still points at both ends of a segment (queue, waiting at the top). */
+function trim(speed: number[], from: number, to: number): [number, number] {
+  let a = from;
+  let b = to;
+  while (a < b && speed[a] < MOVING_SPEED) a++;
+  while (b > a && speed[b] < MOVING_SPEED) b--;
+  return [a, b];
+}
+
+function buildSegment(
+  kind: SegmentKind,
+  points: Point[],
+  alt: number[],
+  speed: number[],
+  from: number,
+  to: number,
+): Segment {
+  const duration = (points[to].t - points[from].t) / 1000;
+  const distance = pathDistance(points, from, to);
+  let top = -Infinity;
+  let bottom = Infinity;
+  let maxSpeed = 0;
+  for (let i = from; i <= to; i++) {
+    top = Math.max(top, alt[i]);
+    bottom = Math.min(bottom, alt[i]);
+  }
+  // Max speed: require the neighbours to agree, so a single bad Doppler reading does not count.
+  for (let i = from + 1; i < to; i++) {
+    const s = Math.min(speed[i], Math.max(speed[i - 1], speed[i + 1]) * 1.25);
+    maxSpeed = Math.max(maxSpeed, s);
+  }
+  const vertical = kind === 'run' ? alt[from] - alt[to] : alt[to] - alt[from];
+  return {
+    kind,
+    start: from,
+    end: to,
+    startTime: points[from].t,
+    endTime: points[to].t,
+    duration,
+    distance,
+    vertical: Math.max(0, vertical),
+    maxSpeed,
+    avgSpeed: duration > 0 ? distance / duration : 0,
+    avgSlope: kind === 'run' && distance > 0 ? (Math.atan(Math.max(0, vertical) / distance) * 180) / Math.PI : 0,
+    topAlt: top,
+    bottomAlt: bottom,
+  };
+}
+
+export function segment(points: Point[], alt: number[], speed: number[]): Segment[] {
+  const ext = zigzag(alt);
+  const segs: Segment[] = [];
+  for (let k = 0; k + 1 < ext.length; k++) {
+    const a = ext[k];
+    const b = ext[k + 1];
+    const kind: SegmentKind = alt[b] < alt[a] ? 'run' : 'lift';
+    const parts = kind === 'run' ? splitOnStops(points, speed, a, b) : [[a, b] as [number, number]];
+    for (const [pa, pb] of parts) {
+      const [ta, tb] = kind === 'run' ? trim(speed, pa, pb) : trimClimb(points, alt, speed, pa, pb);
+      if (tb <= ta) continue;
+      const s = buildSegment(kind, points, alt, speed, ta, tb);
+      if (kind === 'run' && (s.vertical < MIN_RUN_DROP || s.duration < MIN_RUN_SECONDS)) continue;
+      if (
+        kind === 'lift' &&
+        (s.vertical < MIN_LIFT_GAIN || s.duration < MIN_LIFT_SECONDS || s.vertical / s.duration < MIN_LIFT_VSPEED)
+      )
+        continue;
+      segs.push(s);
+    }
+  }
+  return segs;
+}
+
+export function analyse(raw: Point[]): Analysis {
+  const points = cleanPoints(raw);
+  const alt = smoothAltitude(points);
+  const speed = estimateSpeed(points);
+  const segments = points.length > 2 ? segment(points, alt, speed) : [];
+  const runs = segments.filter((s) => s.kind === 'run');
+  const lifts = segments.filter((s) => s.kind === 'lift');
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const runTime = sum(runs.map((r) => r.duration));
+  const skiDistance = sum(runs.map((r) => r.distance));
+  const stats: DayStats = {
+    runs: runs.length,
+    lifts: lifts.length,
+    descent: sum(runs.map((r) => r.vertical)),
+    ascentByLift: sum(lifts.map((l) => l.vertical)),
+    skiDistance,
+    totalDistance: points.length > 1 ? pathDistance(points, 0, points.length - 1) : 0,
+    maxSpeed: Math.max(0, ...runs.map((r) => r.maxSpeed)),
+    avgRunSpeed: runTime > 0 ? skiDistance / runTime : 0,
+    runTime,
+    liftTime: sum(lifts.map((l) => l.duration)),
+    totalTime: points.length > 1 ? (points[points.length - 1].t - points[0].t) / 1000 : 0,
+    maxAlt: points.length ? Math.max(...alt) : null,
+    minAlt: points.length ? Math.min(...alt) : null,
+    longestRun: Math.max(0, ...runs.map((r) => r.distance)),
+    biggestDrop: Math.max(0, ...runs.map((r) => r.vertical)),
+  };
+  return { points, alt, speed, segments, stats };
+}
+
+// --- formatting helpers ---------------------------------------------------
+export const kmh = (ms: number) => `${(ms * 3.6).toFixed(1)} km/u`;
+export const km = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`);
+export const meters = (m: number) => `${Math.round(m).toLocaleString('nl-NL')} m`;
+export function duration(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  return h > 0 ? `${h}u ${String(m).padStart(2, '0')}m` : `${m}m ${String(s).padStart(2, '0')}s`;
+}
+export const clock = (t: number) =>
+  new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });

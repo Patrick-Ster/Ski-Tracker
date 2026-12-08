@@ -1,0 +1,111 @@
+import * as SQLite from 'expo-sqlite';
+import type { Point } from './analysis';
+
+export type Session = {
+  id: number;
+  name: string | null;
+  start: number;
+  end: number | null;
+  points: number;
+};
+
+let db: SQLite.SQLiteDatabase | null = null;
+
+export function getDb(): SQLite.SQLiteDatabase {
+  if (db) return db;
+  db = SQLite.openDatabaseSync('skitracker.db');
+  db.execSync(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS sessions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT,
+      start INTEGER NOT NULL,
+      end INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS points (
+      session_id INTEGER NOT NULL,
+      t INTEGER NOT NULL,
+      lat REAL NOT NULL,
+      lon REAL NOT NULL,
+      alt REAL,
+      acc REAL,
+      spd REAL
+    );
+    CREATE INDEX IF NOT EXISTS points_session ON points(session_id, t);
+    CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
+  `);
+  return db;
+}
+
+export function getActiveSessionId(): number | null {
+  const row = getDb().getFirstSync<{ value: string }>("SELECT value FROM state WHERE key = 'active'");
+  return row ? Number(row.value) : null;
+}
+
+export function startSession(): number {
+  const d = getDb();
+  const res = d.runSync('INSERT INTO sessions (start) VALUES (?)', Date.now());
+  const id = Number(res.lastInsertRowId);
+  d.runSync("INSERT OR REPLACE INTO state (key, value) VALUES ('active', ?)", String(id));
+  return id;
+}
+
+export function endSession(): void {
+  const d = getDb();
+  const id = getActiveSessionId();
+  if (id != null) d.runSync('UPDATE sessions SET end = ? WHERE id = ?', Date.now(), id);
+  d.runSync("DELETE FROM state WHERE key = 'active'");
+}
+
+export function addPoints(sessionId: number, pts: Point[]): void {
+  const d = getDb();
+  d.withTransactionSync(() => {
+    for (const p of pts)
+      d.runSync(
+        'INSERT INTO points (session_id, t, lat, lon, alt, acc, spd) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        sessionId,
+        p.t,
+        p.lat,
+        p.lon,
+        p.alt,
+        p.acc,
+        p.spd,
+      );
+  });
+}
+
+export function listSessions(): Session[] {
+  return getDb().getAllSync<Session>(
+    `SELECT s.id, s.name, s.start, s.end, (SELECT COUNT(*) FROM points p WHERE p.session_id = s.id) AS points
+     FROM sessions s ORDER BY s.start DESC`,
+  );
+}
+
+export function getSession(id: number): Session | null {
+  return (
+    getDb().getFirstSync<Session>(
+      `SELECT s.id, s.name, s.start, s.end, (SELECT COUNT(*) FROM points p WHERE p.session_id = s.id) AS points
+       FROM sessions s WHERE s.id = ?`,
+      id,
+    ) ?? null
+  );
+}
+
+export function getPoints(sessionId: number): Point[] {
+  return getDb().getAllSync<Point>(
+    'SELECT t, lat, lon, alt, acc, spd FROM points WHERE session_id = ? ORDER BY t',
+    sessionId,
+  );
+}
+
+export function renameSession(id: number, name: string): void {
+  getDb().runSync('UPDATE sessions SET name = ? WHERE id = ?', name.trim() || null, id);
+}
+
+export function deleteSession(id: number): void {
+  const d = getDb();
+  d.withTransactionSync(() => {
+    d.runSync('DELETE FROM points WHERE session_id = ?', id);
+    d.runSync('DELETE FROM sessions WHERE id = ?', id);
+  });
+}
