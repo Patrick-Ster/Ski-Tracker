@@ -38,6 +38,8 @@ jobs:
         run: npx tsx scripts/gpsmode-test.ts
       - name: Test import, calories, weather summary and avalanche links
         run: npx tsx scripts/round4-test.ts
+      - name: Test holidays, piste collection and hotel auto-stop
+        run: npx tsx scripts/round6-test.ts
 
       - name: Set version
         run: |

@@ -2,7 +2,7 @@
 // Builds the Leaflet map page. Pure function (no React Native), so it can be tested in a browser.
 import type { Analysis } from './analysis';
 import type { Theme } from './theme';
-import type { OsmArea } from './pistes';
+import type { OsmArea, OsmLift, OsmPiste } from './pistes';
 import { LEAFLET_CSS, LEAFLET_JS } from './leafletAsset';
 
 const DIFF_COLOR = (t: Theme): Record<string, string> => ({
@@ -32,7 +32,23 @@ function vectorData(area: OsmArea | null | undefined, analysis: Analysis) {
   };
 }
 
-export function buildMapHtml(analysis: Analysis, t: Theme, area?: OsmArea | null, opts: { replay?: boolean } = {}): string {
+/** For 'pistes verzamelen': every piste/lift of a region, with done or not. */
+export type CollectData = { pistes: OsmPiste[]; lifts: OsmLift[]; done: Set<string>; liftsDone: Set<string> };
+
+function collectVec(c: CollectData) {
+  const r5 = (l: [number, number][]) => l.map(([a, o]) => [Math.round(a * 1e5) / 1e5, Math.round(o * 1e5) / 1e5]);
+  return {
+    pistes: c.pistes.map((p) => ({ n: p.name, d: p.diff, l: p.lines.map(r5), a: p.areas.map(r5), x: c.done.has(p.key) ? 1 : 0 })),
+    lifts: c.lifts.map((l) => ({ n: l.name, l: l.lines.map(r5), x: c.liftsDone.has(l.key) ? 1 : 0 })),
+  };
+}
+
+export function buildMapHtml(
+  analysis: Analysis,
+  t: Theme,
+  area?: OsmArea | null,
+  opts: { replay?: boolean; collect?: CollectData } = {},
+): string {
     const { points, segments, speed } = analysis;
     const step = Math.max(1, Math.floor(points.length / 3000)); // keep the page light
     const idx: number[] = [];
@@ -59,7 +75,8 @@ export function buildMapHtml(analysis: Analysis, t: Theme, area?: OsmArea | null
       lift: t.c.lift,
       other: t.c.other,
       defaultBase: t.darkMap ? 'Donker' : 'Topo',
-      vec: vectorData(area, analysis),
+      vec: opts.collect ? collectVec(opts.collect) : vectorData(area, analysis),
+      collect: !!opts.collect,
       replay: !!opts.replay,
       t0,
       diff: DIFF_COLOR(t),
@@ -115,18 +132,20 @@ var bases={
 var pistes;
 if(d.vec&&(d.vec.pistes.length||d.vec.lifts.length)){
  pistes=L.layerGroup();
- d.vec.pistes.forEach(function(p){var c=d.diff[p.d]||d.diff.unknown;var nm=p.n||'Piste zonder naam';
-  p.a.forEach(function(g){L.polygon(g,{color:c,weight:1,opacity:.5,fillColor:c,fillOpacity:.12,interactive:false}).addTo(pistes)});
-  p.l.forEach(function(g){L.polyline(g,{color:c,weight:4,opacity:.55,dashArray:(p.d==='freeride'||p.d==='extreme')?'4 6':null}).bindPopup(nm).addTo(pistes)});
+ // collect mode: done pistes bold in their colour, the rest thin and faint
+ d.vec.pistes.forEach(function(p){var c=d.diff[p.d]||d.diff.unknown;var nm=(p.n||'Piste zonder naam')+(d.collect?(p.x?' ✓ gereden':' · nog niet gereden'):'');
+  var on=!d.collect||p.x;
+  p.a.forEach(function(g){L.polygon(g,{color:c,weight:1,opacity:on?.5:.25,fillColor:c,fillOpacity:on?.12:.05,interactive:false}).addTo(pistes)});
+  p.l.forEach(function(g){L.polyline(g,{color:c,weight:d.collect?(p.x?6:2.5):4,opacity:d.collect?(p.x?.95:.45):.55,dashArray:d.collect&&!p.x?'3 6':(p.d==='freeride'||p.d==='extreme')?'4 6':null}).bindPopup(nm).addTo(pistes)});
  });
- d.vec.lifts.forEach(function(l){l.l.forEach(function(g){L.polyline(g,{color:d.liftLine,weight:2,opacity:.8,dashArray:'2 5'}).bindPopup(l.n).addTo(pistes)})});
+ d.vec.lifts.forEach(function(l){l.l.forEach(function(g){L.polyline(g,{color:d.liftLine,weight:d.collect&&l.x?3:2,opacity:d.collect&&!l.x?.4:.8,dashArray:'2 5'}).bindPopup(l.n+(d.collect?(l.x?' ✓':' · nog niet genomen'):'')).addTo(pistes)})});
  m.attributionControl.addAttribution('Pistes © OpenStreetMap-bijdragers (ODbL)');
 }else{
  pistes=L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{maxZoom:18,zIndex:10,attribution:'© OpenSnowMap.org'});
 }
 if(inST()) bases['Luchtfoto']=stOrtho();
 var base=store.get('base',d.defaultBase); if(!bases[base]) base=d.defaultBase;
-var showPistes=store.get('pistes','1')==='1';
+var showPistes=d.collect||store.get('pistes','1')==='1';
 var mode=store.get('mode','soort');
 bases[base].addTo(m); if(showPistes) pistes.addTo(m);
 var trackLayer=L.layerGroup().addTo(m);
@@ -134,7 +153,7 @@ var trackLayer=L.layerGroup().addTo(m);
 function speedColorSafe(v){var c=d.speedColors;return v<15?c[0]:v<30?c[1]:v<45?c[2]:v<60?c[3]:c[4]}
 function draw(){
  trackLayer.clearLayers();
- var tr=d.track; if(tr.length<2) return;
+ var tr=d.track; if(tr.length<2){ legend(); return; }
  if(mode==='snelheid'){
   for(var i=1;i<tr.length;i++){
    L.polyline([[tr[i-1][0],tr[i-1][1]],[tr[i][0],tr[i][1]]],{color:tr[i][3]===2?d.other:speedColorSafe(tr[i][2]),weight:tr[i][3]===1?5:3,opacity:.95,dashArray:tr[i][3]===2?'5 6':null}).addTo(trackLayer);
@@ -155,6 +174,7 @@ function draw(){
 }
 function legend(){
  var el=document.getElementById('legend');
+ if(d.collect){el.innerHTML='<div><i style="background:'+d.ui.text+';height:6px"></i>gereden</div><div><i style="background:'+d.ui.muted+';opacity:.5;height:2px"></i>nog niet</div>';return;}
  if(mode==='snelheid'){
   el.innerHTML=[['<15',d.speedColors[0]],['15–30',d.speedColors[1]],['30–45',d.speedColors[2]],['45–60',d.speedColors[3]],['60+',d.speedColors[4]]].map(function(x){return '<div><i style="background:'+x[1]+'"></i>'+x[0]+' km/u</div>'}).join('');
  }else{
@@ -165,6 +185,7 @@ function buttons(){
  var b=document.getElementById('bases'); b.innerHTML='';
  Object.keys(bases).forEach(function(k){var e=document.createElement('button');e.textContent=k;if(k===base)e.className='on';
   e.onclick=function(){m.removeLayer(bases[base]);base=k;bases[base].addTo(m);if(bases[base].bringToBack)bases[base].bringToBack();store.set('base',k);buttons()};b.appendChild(e)});
+ if(d.collect) return;
  var p=document.createElement('button');p.textContent='Pistes';if(showPistes)p.className='on';
  p.onclick=function(){showPistes=!showPistes;if(showPistes){pistes.addTo(m);draw();}else m.removeLayer(pistes);store.set('pistes',showPistes?'1':'0');buttons()};b.appendChild(p);
  var md=document.getElementById('modes'); md.innerHTML='';
@@ -205,7 +226,8 @@ function step(ts){
  rp.raf=requestAnimationFrame(step);
 }
 buttons(); draw();
-if(d.track.length>1){m.fitBounds(L.latLngBounds(d.track.map(function(p){return [p[0],p[1]]})),{padding:[40,40]});}
+if(d.collect&&d.vec&&d.vec.pistes.length){var bb=[];d.vec.pistes.forEach(function(p){p.l.forEach(function(g){g.forEach(function(x){bb.push(x)})})});m.fitBounds(L.latLngBounds(bb),{padding:[20,20]});}
+else if(d.track.length>1){m.fitBounds(L.latLngBounds(d.track.map(function(p){return [p[0],p[1]]})),{padding:[40,40]});}
 else{m.setView(d.track[0]?[d.track[0][0],d.track[0][1]]:[47.0,11.0],d.track.length?15:6);}
 }</script></body></html>`;
 }

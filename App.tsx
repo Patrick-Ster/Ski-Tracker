@@ -32,6 +32,8 @@ import * as Location from 'expo-location';
 import * as Network from 'expo-network';
 import ShareCard from './src/components/ShareCard';
 import { dayWeather, DayWeather } from './src/weather';
+import { groupTrips, mergeAnalyses, Trip, tripRange } from './src/trips';
+import { buildRegions, DiffCount, Region, regionName, regionStats, RegionStats } from './src/collect';
 import { bulletinsFor } from './src/avalanche';
 import {
   deleteSession,
@@ -51,10 +53,12 @@ import { shareGpx } from './src/gpx';
 import { exportBackup, importTrackFile, lastBackupTime, restoreBackup } from './src/backup';
 import { setupNotifications, SettingKey, settingOn } from './src/notify';
 import {
+  allAreas,
   areaFor,
   backfillPistes,
   cachedArea,
   deleteArea,
+  doneCounts,
   downloadAround,
   findPlace,
   pisteHistory,
@@ -80,7 +84,9 @@ type Route =
   | { name: 'run'; id: number; seg: number; part: number }
   | { name: 'settings' }
   | { name: 'season' }
-  | { name: 'live' };
+  | { name: 'live' }
+  | { name: 'collect'; key: string }
+  | { name: 'trip'; key: string };
 
 const nl1 = (n: number) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const kmhNum = (ms: number) => nl1(ms * 3.6);
@@ -94,7 +100,8 @@ const haptic = {
   success: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}),
 };
 // run screens are keyed per day, not per run, so stepping between runs doesn't replay the transition
-const routeKey = (r: Route) => (r.name === 'day' || r.name === 'run' ? `${r.name}-${r.id}` : r.name);
+const routeKey = (r: Route) =>
+  r.name === 'day' || r.name === 'run' ? `${r.name}-${r.id}` : r.name === 'collect' || r.name === 'trip' ? `${r.name}-${r.key}` : r.name;
 
 /** Fade + short slide when a screen appears. */
 function ScreenIn({ children, back }: { children: ReactNode; back?: boolean }) {
@@ -201,7 +208,9 @@ export default function App() {
   useEffect(() => {
     if (route.name === 'home') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setRoute(route.name === 'run' ? { name: 'day', id: route.id, part: route.part } : { name: 'home' });
+      setRoute(
+        route.name === 'run' ? { name: 'day', id: route.id, part: route.part } : route.name === 'collect' ? { name: 'season' } : { name: 'home' },
+      );
       return true;
     });
     return () => sub.remove();
@@ -226,6 +235,7 @@ export default function App() {
             onSettings={() => setRoute({ name: 'settings' })}
             onSeason={() => setRoute({ name: 'season' })}
             onLive={() => setRoute({ name: 'live' })}
+            onTrip={(key) => setRoute({ name: 'trip', key })}
           />
         )}
         {route.name === 'live' && <LiveScreen onBack={home} />}
@@ -252,7 +262,24 @@ export default function App() {
           </Deferred>
         )}
         {route.name === 'settings' && <SettingsScreen onBack={home} current={themeId} onChoose={chooseTheme} />}
-        {route.name === 'season' && <SeasonScreen onBack={home} onOpen={(id) => setRoute({ name: 'day', id, part: -1 })} />}
+        {route.name === 'season' && (
+          <SeasonScreen
+            onBack={home}
+            onOpen={(id) => setRoute({ name: 'day', id, part: -1 })}
+            onCollect={(key) => setRoute({ name: 'collect', key })}
+            onTrip={(key) => setRoute({ name: 'trip', key })}
+          />
+        )}
+        {route.name === 'collect' && (
+          <Deferred>
+            <CollectScreen regionKey={route.key} onBack={() => setRoute({ name: 'season' })} />
+          </Deferred>
+        )}
+        {route.name === 'trip' && (
+          <Deferred>
+            <TripScreen tripKey={route.key} onBack={home} onOpen={(id) => setRoute({ name: 'day', id, part: -1 })} />
+          </Deferred>
+        )}
         </ScreenIn>
       </View>
     </ThemeContext.Provider>
@@ -625,11 +652,13 @@ function HomeScreen({
   onSettings,
   onSeason,
   onLive,
+  onTrip,
 }: {
   onOpen: (id: number) => void;
   onSettings: () => void;
   onSeason: () => void;
   onLive: () => void;
+  onTrip: (key: string) => void;
 }) {
   const t = useTheme();
   const [tracking, setTracking] = useState(false);
@@ -782,7 +811,7 @@ function HomeScreen({
       </View>
 
       {/* day strip: today and earlier days, then season & records */}
-      <DayStrip sessions={sessions} shownId={shownId} activeId={activeId} onPick={(id) => pick(id)} onSeason={onSeason} />
+      <DayStrip sessions={sessions} shownId={shownId} activeId={activeId} onPick={(id) => pick(id)} onSeason={onSeason} onTrip={onTrip} />
 
       {/* status + start */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, gap: 10 }}>
@@ -1084,8 +1113,9 @@ function LiveScreen({ onBack }: { onBack: () => void }) {
 }
 
 // --- Day -------------------------------------------------------------------------
-function useDayAnalysis(id: number) {
-  const { points, full } = useMemo(() => {
+/** Points and analysis of a day; finished days come from dayCache. */
+function loadDay(id: number) {
+  {
     const sess = getSession(id);
     const key = sess?.end != null ? `${id}:${sess.end}:${sess.name ?? ''}` : null;
     const hit = key ? dayCache.get(key) : undefined;
@@ -1098,7 +1128,11 @@ function useDayAnalysis(id: number) {
       dayCache.set(key, res);
     }
     return res;
-  }, [id]);
+  }
+}
+
+function useDayAnalysis(id: number) {
+  const { points, full } = useMemo(() => loadDay(id), [id]);
   const parts = useMemo(() => dayParts(full), [full]);
   // Day-wide numbering, so "Afdaling 7" keeps its number in every view.
   const numbers = useMemo(() => {
@@ -1905,9 +1939,21 @@ const fmtRecord = (r: RecordItem) =>
   r.unit === 'km/u' || r.unit === 'km' ? `${nl1(r.value)} ${r.unit}` : `${int(r.value)}${r.unit ? ` ${r.unit}` : ''}`;
 const shortDate = (t: number) => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
 
-function SeasonScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (id: number) => void }) {
+function SeasonScreen({
+  onBack,
+  onOpen,
+  onCollect,
+  onTrip,
+}: {
+  onBack: () => void;
+  onOpen: (id: number) => void;
+  onCollect: (key: string) => void;
+  onTrip: (key: string) => void;
+}) {
   const t = useTheme();
   const days = useMemo(() => allSummaries(), []);
+  const trips = useMemo(() => currentTrips(), []);
+  const regions = useMemo(() => collectionRegions(), []);
   const totals = useMemo(() => seasonTotals(days), [days]);
   const recs = useMemo(() => records(days), [days]);
   const current = totals.find((x) => x.season === seasonOf(Date.now())) ?? totals[0];
@@ -1952,6 +1998,51 @@ function SeasonScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (id: num
           </T>
         </>
       )}
+
+      {trips.length > 0 && <SectionTitle>Vakanties</SectionTitle>}
+      {trips.map((tr) => (
+        <Pressable key={tr.key} onPress={() => onTrip(tr.key)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, marginBottom: 8 })}>
+          <Card>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <T kind="semibold" size={15}>
+                  {tripTitle(tr)}
+                </T>
+                <T size={12} color={t.c.muted}>
+                  {`${tr.days.length} ${tr.days.length === 1 ? 'skidag' : 'skidagen'} · ${tr.stats.runs} afdalingen · ${nl1(tr.stats.skiDistance / 1000)} km`}
+                </T>
+              </View>
+              <T kind="display" size={18} color={t.c.accent}>
+                {`${int(tr.stats.descent)} m`}
+              </T>
+              <ChevronIcon color={t.c.muted} />
+            </View>
+          </Card>
+        </Pressable>
+      ))}
+
+      {regions.length > 0 && <SectionTitle>Pistes verzamelen</SectionTitle>}
+      {regions.map((r) => (
+        <Pressable key={r.region.key} onPress={() => onCollect(r.region.key)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, marginBottom: 8 })}>
+          <Card>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <T kind="semibold" size={15} numberOfLines={1}>
+                  {r.name}
+                </T>
+                <T size={12} color={t.c.muted}>
+                  {`${r.stats.done} van ${r.stats.total} pistes · ${r.stats.liftsDone} van ${r.stats.lifts} liften`}
+                </T>
+                <ProgressBar value={r.stats.pct / 100} />
+              </View>
+              <T kind="display" size={20} color={t.c.accent}>
+                {`${r.stats.pct}%`}
+              </T>
+              <ChevronIcon color={t.c.muted} />
+            </View>
+          </Card>
+        </Pressable>
+      ))}
 
       {recs.length > 0 && <SectionTitle>Persoonlijke records</SectionTitle>}
       <View style={t.id === 'pistebord' ? { borderTopWidth: 3, borderColor: t.c.text } : { gap: 8 }}>
@@ -2031,12 +2122,14 @@ function DayStrip({
   activeId,
   onPick,
   onSeason,
+  onTrip,
 }: {
   sessions: Session[];
   shownId: number | null;
   activeId: number | null;
   onPick: (id: number) => void;
   onSeason: () => void;
+  onTrip: (key: string) => void;
 }) {
   const t = useTheme();
   const subs = useMemo(() => {
@@ -2052,6 +2145,11 @@ function DayStrip({
     }
     return m;
   }, [sessions]);
+  // latest holiday with 2+ days (shown as a chip before "Seizoen")
+  const trip = useMemo(() => {
+    const tr = currentTrips()[0];
+    return tr && tr.days.length >= 2 ? tr : null;
+  }, [sessions]); // eslint-disable-line react-hooks/exhaustive-deps
   if (sessions.length === 0) return null;
   const chip = (on: boolean) => ({
     minHeight: 52,
@@ -2089,6 +2187,16 @@ function DayStrip({
           </Pressable>
         );
       })}
+      {trip && (
+        <Pressable onPress={() => onTrip(trip.key)} accessibilityRole="button" style={({ pressed }) => [chip(false), { borderColor: t.c.accent, opacity: pressed ? 0.7 : 1 }]}>
+          <T kind="semibold" size={14} color={t.c.accent} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
+            Vakantie
+          </T>
+          <T size={11} color={t.c.muted}>
+            {`${trip.days.length} dagen · ${int(trip.stats.descent)} m`}
+          </T>
+        </Pressable>
+      )}
       <Pressable onPress={onSeason} accessibilityRole="button" style={({ pressed }) => [chip(false), { borderColor: t.c.accent, opacity: pressed ? 0.7 : 1 }]}>
         <T kind="semibold" size={14} color={t.c.accent} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
           Seizoen
@@ -2210,6 +2318,8 @@ function RecordingSection() {
       ) : null}
       {geo === 'no-permission' && <Btn title="Open Android-instellingen" kind="secondary" height={44} onPress={() => Linking.openSettings()} />}
       <View style={{ height: 1, backgroundColor: t.c.divider, marginTop: 8 }} />
+      <HotelSetting />
+      <View style={{ height: 1, backgroundColor: t.c.divider }} />
       <SettingSwitch
         title="Accubesparing (test)"
         sub="GPS elke 5 s in de lift en elke 10 s bij stilstand, elke 2 s zodra je skiet. Zet zichzelf uit als Android de GPS niet actief houdt."
@@ -2230,6 +2340,340 @@ function RecordingSection() {
         </T>
       </View>
     </Card>
+  );
+}
+
+// --- Holidays and "pistes verzamelen" ---------------------------------------------
+const currentTrips = (): Trip[] => groupTrips(allSummaries());
+const tripTitle = (tr: Trip) => getSetting(`name:${tr.key}`) || `Vakantie ${tripRange(tr.start, tr.end)}`;
+
+function collectionRegions(): { region: Region; name: string; stats: RegionStats }[] {
+  const runs = doneCounts('run');
+  const lifts = doneCounts('lift');
+  return buildRegions(allAreas())
+    .filter((r) => r.pistes.length > 0)
+    .map((region) => ({ region, name: regionName(region, runs), stats: regionStats(region, runs, lifts) }));
+}
+
+function ProgressBar({ value, color }: { value: number; color?: string }) {
+  const t = useTheme();
+  return (
+    <View style={{ height: 6, borderRadius: 3, backgroundColor: t.c.divider, marginTop: 6, overflow: 'hidden' }}>
+      <View style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%`, height: 6, borderRadius: 3, backgroundColor: color ?? t.c.accent }} />
+    </View>
+  );
+}
+
+const DIFF_NAME: Record<string, string> = {
+  novice: 'Oefenpistes',
+  easy: 'Blauw',
+  intermediate: 'Rood',
+  advanced: 'Zwart',
+  expert: 'Zwart (expert)',
+  freeride: 'Freeride',
+  extreme: 'Extreem',
+};
+
+function CollectScreen({ regionKey, onBack }: { regionKey: string; onBack: () => void }) {
+  const t = useTheme();
+  const data = useMemo(() => {
+    const runs = doneCounts('run');
+    const lifts = doneCounts('lift');
+    const region = buildRegions(allAreas()).find((r) => r.key === regionKey) ?? null;
+    if (!region) return null;
+    return { region, runs, lifts, name: regionName(region, runs), stats: regionStats(region, runs, lifts) };
+  }, [regionKey]);
+  const collect = useMemo(
+    () =>
+      data
+        ? {
+            pistes: data.region.pistes,
+            lifts: data.region.lifts,
+            done: new Set(data.region.pistes.filter((p) => data.runs.has(p.key)).map((p) => p.key)),
+            liftsDone: new Set(data.region.lifts.filter((l) => data.lifts.has(l.key)).map((l) => l.key)),
+          }
+        : undefined,
+    [data],
+  );
+  const empty = useMemo(() => mergeAnalyses([]), []);
+  const [show, setShow] = useState<'todo' | 'done'>('todo');
+  if (!data || !collect) return <ScreenHeader title="Pistes verzamelen" onBack={onBack} />;
+  const { region, runs, stats } = data;
+  const byDiff = (d: DiffCount) => region.pistes.filter((p) => p.diff === d.diff && (show === 'done' ? runs.has(p.key) : !runs.has(p.key)));
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
+      <ScreenHeader title={data.name} onBack={onBack} />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginTop: 12 }}>
+        <T kind="display" size={64} color={t.c.accent} style={{ lineHeight: 70 }}>
+          {`${stats.pct}%`}
+        </T>
+        <T size={14} color={t.c.muted} style={{ paddingBottom: 10, flex: 1 }}>
+          {`${stats.done} van ${stats.total} pistes gereden\n${stats.liftsDone} van ${stats.lifts} liften genomen`}
+        </T>
+      </View>
+      <Card style={{ marginTop: 12, gap: 10 }}>
+        {stats.byDiff.map((d) => (
+          <View key={d.diff}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <DiffDot diff={d.diff} />
+              <T kind="semibold" size={14} style={{ flex: 1 }}>
+                {DIFF_NAME[d.diff] ?? d.diff}
+              </T>
+              <T size={13} color={t.c.muted}>{`${d.done} / ${d.total}`}</T>
+            </View>
+            <ProgressBar value={d.total ? d.done / d.total : 0} />
+          </View>
+        ))}
+      </Card>
+      <SectionTitle>Kaart</SectionTitle>
+      <TrackMap analysis={empty} collect={collect} height={420} />
+      <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
+        Dik = gereden, dun gestippeld = nog niet. Tik op een piste voor de naam.
+      </T>
+      <View style={{ marginTop: 16 }}>
+        <TabBar
+          tabs={[
+            ['todo', `Nog te doen ${stats.total - stats.done}`],
+            ['done', `Gereden ${stats.done}`],
+          ]}
+          value={show}
+          onChange={setShow}
+        />
+      </View>
+      {stats.byDiff.map((d) => {
+        const list = byDiff(d).sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+        if (!list.length) return null;
+        return (
+          <Card key={d.diff} style={{ marginTop: 8 }}>
+            <T kind="semibold" size={13} color={t.c.muted} style={{ marginBottom: 4 }}>
+              {DIFF_NAME[d.diff] ?? d.diff}
+            </T>
+            {list.map((p, i) => (
+              <View key={p.key} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, gap: 8 }}>
+                <DiffDot diff={p.diff} size={10} />
+                <T size={14} style={{ flex: 1 }} numberOfLines={1}>
+                  {p.name}
+                </T>
+                {show === 'done' && (
+                  <T size={12} color={t.c.muted}>
+                    {`${runs.get(p.key)} ${runs.get(p.key) === 1 ? 'dag' : 'dagen'}`}
+                  </T>
+                )}
+              </View>
+            ))}
+          </Card>
+        );
+      })}
+      <T size={12} color={t.c.muted} style={{ marginTop: 12 }}>
+        Telt pistes met een naam uit OpenStreetMap. Het totaal groeit mee met de gebieden die de app kent: download het hele skigebied in
+        Instellingen → Pistes offline voor het volledige aantal.
+      </T>
+    </ScrollView>
+  );
+}
+
+function ScreenHeader({ title, onBack, right }: { title: string; onBack: () => void; right?: ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <IconButton onPress={onBack} label="Terug">
+        <BackIcon color={t.c.text} />
+      </IconButton>
+      <T kind="heading" size={22} style={{ flex: 1, textTransform: t.upper ? 'uppercase' : 'none' }} numberOfLines={1} adjustsFontSizeToFit>
+        {title}
+      </T>
+      {right}
+    </View>
+  );
+}
+
+function TripScreen({ tripKey, onBack, onOpen }: { tripKey: string; onBack: () => void; onOpen: (id: number) => void }) {
+  const t = useTheme();
+  const trip = useMemo(() => currentTrips().find((x) => x.key === tripKey) ?? null, [tripKey]);
+  const merged = useMemo(() => (trip ? mergeAnalyses(trip.days.map((d) => loadDay(d.id).full)) : null), [trip]);
+  const area = useMemo(() => {
+    const b = merged ? skiBbox(merged) : null;
+    return b ? cachedArea(b) : null;
+  }, [merged]);
+  const [name, setName] = useState(() => (trip ? tripTitle(trip) : ''));
+  const [editing, setEditing] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [menu, setMenu] = useState(false);
+  if (!trip || !merged) return <ScreenHeader title="Vakantie" onBack={onBack} />;
+  const st = trip.stats;
+  const save = () => {
+    setSetting(`name:${trip.key}`, name.trim());
+    setName(name.trim() || `Vakantie ${tripRange(trip.start, trip.end)}`);
+    setEditing(false);
+  };
+  const best = trip.days.reduce((a, d) => (d.stats.descent > a.stats.descent ? d : a), trip.days[0]);
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
+      {editing ? (
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            autoFocus
+            onSubmitEditing={save}
+            placeholder="Bv. Val Gardena 2026"
+            placeholderTextColor={t.c.muted}
+            style={{ flex: 1, height: 48, backgroundColor: t.c.surface, color: t.c.text, borderRadius: 10, paddingHorizontal: 10, fontFamily: t.f.body, fontSize: 16, borderWidth: 1, borderColor: t.c.divider }}
+          />
+          <Btn title="OK" onPress={save} height={44} />
+        </View>
+      ) : (
+        <ScreenHeader
+          title={name}
+          onBack={onBack}
+          right={
+            <IconButton onPress={() => setMenu(true)} label="Meer acties">
+              <MoreIcon color={t.c.text} />
+            </IconButton>
+          }
+        />
+      )}
+      <T size={13} color={t.c.muted} style={{ marginTop: 4 }}>
+        {`${tripRange(trip.start, trip.end)} · ${trip.days.length} ${trip.days.length === 1 ? 'skidag' : 'skidagen'}`}
+      </T>
+
+      <View style={{ marginTop: 14, backgroundColor: t.c.hero, borderRadius: t.radius, paddingVertical: t.id === 'pistebord' ? 14 : 2, paddingHorizontal: t.id === 'pistebord' ? 18 : 0 }}>
+        <T kind="semibold" size={12} color={t.c.heroMuted} style={{ letterSpacing: 1.2 }}>
+          HOOGTEMETERS OMLAAG
+        </T>
+        <CountUp kind="display" size={80} color={t.c.onHero} style={{ lineHeight: 86 }} value={st.descent} format={(x) => int(x)} animate />
+      </View>
+
+      <SectionTitle>Totaal</SectionTitle>
+      <StatGrid
+        columns={3}
+        items={[
+          [String(st.runs), undefined, 'Afdalingen'],
+          [nl1(st.skiDistance / 1000), 'km', 'Geskied'],
+          [kmhNum(st.maxSpeed), 'km/u', 'Topsnelheid'],
+          [hm(st.runTime), 'u', 'Op de piste'],
+          [String(st.lifts), undefined, 'Liften'],
+          [String(Math.round(st.liftWait / 60)), 'min', 'In de rij'],
+          [int(st.descent / trip.days.length), 'm', 'Gem. per dag'],
+          [st.maxAlt != null ? int(st.maxAlt) : '–', 'm', 'Hoogste punt'],
+          [int(kcal(st, weightKg())), 'kcal', 'Verbrand (≈)'],
+        ]}
+      />
+
+      <SectionTitle>Kaart</SectionTitle>
+      <TrackMap analysis={merged} area={area} height={380} />
+
+      <SectionTitle>Dagen</SectionTitle>
+      {trip.days.map((d) => {
+        const max = Math.max(...trip.days.map((x) => x.stats.descent), 1);
+        return (
+          <Pressable key={d.id} onPress={() => onOpen(d.id)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, marginBottom: 8 })}>
+            <Card>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <T kind="semibold" size={15} style={{ textTransform: 'capitalize' }}>
+                    {d.name || new Date(d.start).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'short' })}
+                  </T>
+                  <T size={12} color={t.c.muted}>
+                    {`${d.stats.runs} afdalingen · ${nl1(d.stats.skiDistance / 1000)} km · top ${kmhNum(d.stats.maxSpeed)} km/u${d.id === best.id && trip.days.length > 1 ? ' · beste dag' : ''}`}
+                  </T>
+                  <ProgressBar value={d.stats.descent / max} color={d.id === best.id ? t.c.accent : t.c.run} />
+                </View>
+                <T kind="display" size={17}>{`${int(d.stats.descent)} m`}</T>
+                <ChevronIcon color={t.c.muted} />
+              </View>
+            </Card>
+          </Pressable>
+        );
+      })}
+
+      <View style={{ marginTop: 12 }}>
+        <Btn title="Deel als afbeelding" onPress={() => setSharing(true)} disabled={merged.points.length < 2} />
+      </View>
+      <ShareModal
+        visible={sharing}
+        onClose={() => setSharing(false)}
+        analysis={merged}
+        title={name}
+        subtitle={`${tripRange(trip.start, trip.end)} · ${trip.days.length} skidagen`}
+      />
+      <ActionMenu
+        visible={menu}
+        onClose={() => setMenu(false)}
+        items={[
+          { label: 'Naam wijzigen', onPress: () => setEditing(true) },
+          { label: 'Deel als afbeelding', onPress: () => setSharing(true), disabled: merged.points.length < 2 },
+        ]}
+      />
+    </ScrollView>
+  );
+}
+
+/** Hotel position for the automatic stop. */
+function HotelSetting() {
+  const t = useTheme();
+  const [hotel, setHotel] = useState(() => getSetting('hotel'));
+  const [place, setPlace] = useState(() => getSetting('hotelName'));
+  const [busy, setBusy] = useState(false);
+  const [on, setOn] = useState(() => getSetting('autoStopHotel') !== '0');
+  const setHere = async () => {
+    setBusy(true);
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (perm.status !== 'granted') throw new Error('Geen toestemming voor je locatie.');
+      const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      if ((p.coords.accuracy ?? 0) > 100) throw new Error(`GPS nog onnauwkeurig (±${Math.round(p.coords.accuracy ?? 0)} m). Probeer het bij een raam of buiten.`);
+      const g = await Location.reverseGeocodeAsync(p.coords).catch(() => []);
+      const nm = [g[0]?.street, g[0]?.city].filter(Boolean).join(', ') || 'Huidige positie';
+      const v = JSON.stringify({ lat: p.coords.latitude, lon: p.coords.longitude });
+      setSetting('hotel', v);
+      setSetting('hotelName', nm);
+      setHotel(v);
+      setPlace(nm);
+      haptic.success();
+    } catch (e) {
+      Alert.alert('Hotel instellen mislukt', e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const clear = () => {
+    setSetting('hotel', '');
+    setSetting('hotelName', '');
+    setHotel('');
+    setPlace('');
+  };
+  return (
+    <View style={{ paddingVertical: 8, gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <T kind="semibold" size={15}>
+            Automatisch stoppen bij je hotel
+          </T>
+          <T size={12} color={t.c.muted}>
+            {hotel
+              ? `Hotel: ${place || 'ingesteld'}. Stopt na 14:00 als je 3 min binnen 200 m van je hotel bent, nadat je die dag verder dan 1 km weg was. Je krijgt een melding.`
+              : 'Sta in of bij je hotel en tik op de knop. De opname stopt dan vanzelf als je na het skiën terugkomt.'}
+          </T>
+        </View>
+        {!!hotel && (
+          <Switch
+            value={on}
+            onValueChange={(v) => {
+              setSetting('autoStopHotel', v ? '1' : '0');
+              setOn(v);
+            }}
+            trackColor={{ true: t.c.accent, false: t.c.divider }}
+          />
+        )}
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Btn title={busy ? 'Locatie bepalen…' : hotel ? 'Hotel opnieuw instellen' : 'Ik ben nu bij mijn hotel'} kind="secondary" height={44} onPress={setHere} disabled={busy} />
+        </View>
+        {!!hotel && <Btn title="Wis" kind="secondary" height={44} onPress={clear} />}
+      </View>
+    </View>
   );
 }
 

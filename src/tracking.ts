@@ -4,6 +4,8 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Barometer } from 'expo-sensors';
+import { decideHotel, Hotel, HotelState } from './hotel';
+import { invalidateSummary } from './season';
 import { addPoints, endSession, getActiveSessionId, getPointsSince, getSession, getSetting, setSetting, startSession } from './db';
 import type { Point } from './analysis';
 import { onNewPoints, requestNotificationPermission, settingOn, show } from './notify';
@@ -94,6 +96,22 @@ async function adaptRate(sessionId: number, pts: Point[]) {
   setSetting('gpsCheckPending', String(now));
 }
 
+/** Stops the recording when you are back at your hotel in the afternoon (setting 'hotel'). */
+async function checkHotel(sessionId: number, pts: Point[]): Promise<boolean> {
+  const raw = getSetting('hotel');
+  if (!raw || getSetting('autoStopHotel') === '0') return false;
+  const hotel = JSON.parse(raw) as Hotel;
+  const key = `hotelState:${sessionId}`;
+  const prev: HotelState = JSON.parse(getSetting(key) ?? '{"away":false,"since":null}');
+  const res = decideHotel(prev, pts, hotel, getSession(sessionId)?.start ?? 0);
+  setSetting(key, JSON.stringify(res.state));
+  if (!res.stop) return false;
+  await stopTracking();
+  invalidateSummary(sessionId);
+  await show('Opname gestopt bij je hotel', 'Je skidag is opgeslagen. Open de app voor je cijfers.');
+  return true;
+}
+
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, async ({ data, error }) => {
   if (error || !data) return;
   const sessionId = getActiveSessionId();
@@ -118,6 +136,11 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, 
     await onNewPoints(sessionId, fresh);
   } catch {
     // never let a storage or notification error kill the location service
+  }
+  try {
+    if (await checkHotel(sessionId, fresh)) return;
+  } catch {
+    // keep recording
   }
   try {
     await adaptRate(sessionId, fresh);

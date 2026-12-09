@@ -47,6 +47,8 @@ export function getDb(): SQLite.SQLiteDatabase {
       PRIMARY KEY (session_id, start_t)
     );
     CREATE INDEX IF NOT EXISTS run_piste_key ON run_piste(piste_key);
+    -- every piste/lift a run or lift went over (also the minor parts), for 'pistes verzamelen'
+    CREATE TABLE IF NOT EXISTS piste_done (session_id INTEGER NOT NULL, kind TEXT NOT NULL, piste_key TEXT NOT NULL, PRIMARY KEY (session_id, kind, piste_key));
   `);
   // air pressure (barometer), added in round 3
   const cols = db.getAllSync<{ name: string }>('PRAGMA table_info(points)');
@@ -139,6 +141,7 @@ export function deleteSession(id: number): void {
     d.runSync('DELETE FROM sessions WHERE id = ?', id);
     d.runSync('DELETE FROM summaries WHERE session_id = ?', id);
     d.runSync('DELETE FROM run_piste WHERE session_id = ?', id);
+    d.runSync('DELETE FROM piste_done WHERE session_id = ?', id);
     d.runSync('DELETE FROM state WHERE key = ?', `setting:pisteDone:${id}`);
     d.runSync('DELETE FROM state WHERE key = ?', `setting:weather:${id}`);
   });

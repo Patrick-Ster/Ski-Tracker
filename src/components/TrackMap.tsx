@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { Analysis } from '../analysis';
-import { buildMapHtml } from '../mapHtml';
+import { buildMapHtml, CollectData } from '../mapHtml';
 import { useTheme } from '../theme';
 import type { OsmArea } from '../pistes';
 
@@ -16,14 +16,16 @@ export default function TrackMap({
   area,
   height = 300,
   replay = false,
+  collect,
 }: {
   analysis: Analysis;
   area?: OsmArea | null;
   height?: number;
   replay?: boolean;
+  collect?: CollectData;
 }) {
   const t = useTheme();
-  const html = useMemo(() => buildMapHtml(analysis, t, area, { replay }), [analysis, t, area, replay]);
+  const html = useMemo(() => buildMapHtml(analysis, t, area, { replay, collect }), [analysis, t, area, replay, collect]);
 
   return (
     <View

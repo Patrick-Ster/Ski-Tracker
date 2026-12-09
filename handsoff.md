@@ -275,6 +275,34 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Satelliet:** gaat nu tot zoom 19, met tegels tot 18.
 - Getest in headless Chromium met een track die naar Val Gardena is verschoven: geen JS-fouten, alle lagen vragen de juiste URL's op en de WMS-aanvraag gebruikt EPSG:3857 met een correcte bbox. De beelden zelf kon ik niet bekijken: de hosts zijn geblokkeerd vanuit de container.
 
+## Update: ronde 6 – pistes verzamelen, stoppen bij het hotel, vakantie-overzicht (build 18)
+- **Pistes verzamelen** (`src/collect.ts`, `CollectScreen` in `App.tsx`):
+  - Opgeslagen OSM-gebieden waarvan de middelpunten binnen 25 km van elkaar liggen, vormen samen één regio. Pistes worden geteld op sleutel (naam + moeilijkheid), dus overlappende gebieden tellen een piste maar één keer.
+  - Pistes zonder naam tellen niet mee; dat zijn vooral verbindingsstukken.
+  - In Seizoen staat per regio een rij met percentage en balk. Het scherm toont % gereden, een balk per kleur, een kaart (gereden = dik in de eigen kleur, nog niet = dun gestippeld) en de lijsten "Nog te doen" en "Gereden" (met aantal dagen).
+  - De nieuwe tabel `piste_done` slaat per dag álle pistes op waar een afdaling overheen ging: het hoofddeel plus delen met minstens 20% aandeel. `PISTE_VERSION` is naar 2 gegaan, zodat de achtergrondtaak bij het opstarten alle eerdere dagen opnieuw koppelt. Met opgeslagen gebieden werkt dat offline.
+  - De regionaam is de naam van een gedownload gebied, anders "Gebied bij <meest gereden piste>".
+- **Automatisch stoppen bij het hotel** (`src/hotel.ts`, `checkHotel` in `src/tracking.ts`, `HotelSetting` in Instellingen → Opnemen):
+  - Je stelt het hotel in met "Ik ben nu bij mijn hotel"; de app vraagt een GPS-nauwkeurigheid van 100 m of beter en zoekt de straat en plaats op.
+  - De opname stopt als alle voorwaarden gelden:
+    - je was die opname verder dan 1 km van het hotel;
+    - het is 14:00 of later;
+    - de opname loopt minstens een uur;
+    - je bent 3 minuten binnen 200 m van het hotel, met tot 50 m extra marge voor de GPS-nauwkeurigheid.
+  - Punten met een onnauwkeurigheid boven 100 m tellen niet mee.
+  - Daarna volgt de melding "Opname gestopt bij je hotel". De tussenstand wordt per opname bewaard in `hotelState:<id>`.
+- **Vakantie-overzicht** (`src/trips.ts`, `TripScreen`):
+  - Skidagen horen bij dezelfde vakantie zolang er niet meer dan 2 rustdagen tussen zitten.
+  - Het scherm toont totalen (`sumStats`: sommen, maxima, gemiddelden opnieuw berekend), één kaart met alle sporen (`mergeAnalyses`), een lijst van de dagen met balkjes en de beste dag, en een deelafbeelding via dezelfde ShareCard.
+  - De naam is te wijzigen via ⋯ en wordt bewaard in `name:trip:<eerste dag-id>`.
+  - Je opent het scherm via de chip "Vakantie" in de dagenstrip (zodra de laatste vakantie 2 of meer dagen heeft) of via Seizoen → Vakanties.
+- Bij de kaart: een collect-modus in `buildMapHtml`, en de legenda verschijnt nu ook als er geen spoor is.
+- Getest:
+  - Nieuw script `scripts/round6-test.ts`, ook in CI. Het test het groeperen van vakanties en rustdagen, de som- en maximumstatistieken, het samengevoegde spoor, regio's met ontdubbeling, percentage en kleuren, en vijf hotelscenario's: stoppen na 3 min, niet bij de lunch, niet als je nooit weg was, niet bij langslopen, en niet bij slechte GPS.
+  - Verder tsc, alle testscripts en `expo export`.
+  - De verzamelkaart is in Chromium bekeken (geen fouten).
+  - Visueel nog niet gecontroleerd op een telefoon.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
@@ -285,7 +313,10 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-1. **Op de telefoon (build 17):**
+1. **Op de telefoon (build 18):**
+   - Stel je hotel in (Instellingen → Opnemen). Controleer na de skidag of de opname vanzelf stopte.
+   - Seizoen → Pistes verzamelen: controleer het percentage. Een gedownload gebied geeft het volledige totaal.
+   - Na 2 of meer dagen: open de chip Vakantie en probeer de deelafbeelding.
    - Bekijk een dag in Val Gardena met Luchtfoto, Terrein, Licht en Donker, en zoom flink in.
    - Instellingen → Pistes offline: zoek je skigebied en download het. Open daarna een dag of de kaart en kijk of de pistes er staan.
    - Controleer of Licht en Donker op de kaart nu tegels tonen.

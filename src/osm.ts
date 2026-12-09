@@ -6,9 +6,10 @@
 import { analyse, Analysis } from './analysis';
 import { getDb, getPoints, getSetting, listSessions, setSetting } from './db';
 import { matchDay, OsmArea, overpassQuery, parseOverpass, SegMatch, skiBbox } from './pistes';
+import type { AreaIn } from './collect';
 
 /** Bump when matching changes, so stored matches are redone. */
-export const PISTE_VERSION = 1;
+export const PISTE_VERSION = 2; // 2: also store every piste a run went over (piste_done)
 const ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 const PAD = 0.02; // ~2 km around the ski area
 const MAX_SPAN = 0.5; // degrees; larger = probably not one ski area, skip
@@ -85,8 +86,13 @@ export function saveMatches(sessionId: number, a: Analysis, m: Map<number, SegMa
   const d = getDb();
   d.withTransactionSync(() => {
     d.runSync('DELETE FROM run_piste WHERE session_id = ?', sessionId);
+    d.runSync('DELETE FROM piste_done WHERE session_id = ?', sessionId);
     for (const s of a.segments) {
-      const p = m.get(s.startTime)?.primary;
+      const sm = m.get(s.startTime);
+      for (const part of sm?.parts ?? [])
+        if (part.share >= 0.2 || part.key === sm?.primary?.key)
+          d.runSync('INSERT OR IGNORE INTO piste_done (session_id, kind, piste_key) VALUES (?, ?, ?)', sessionId, s.kind, part.key);
+      const p = sm?.primary;
       if (!p) continue;
       d.runSync(
         `INSERT OR REPLACE INTO run_piste (session_id, start_t, kind, piste_key, name, diff, duration, distance, vertical, max_speed, avg_speed, wait)
@@ -210,4 +216,31 @@ export async function findPlace(q: string): Promise<{ lat: number; lon: number; 
   const j = (await res.json()) as { lat: string; lon: string; display_name: string }[];
   if (!j.length) return null;
   return { lat: Number(j[0].lat), lon: Number(j[0].lon), name: j[0].display_name.split(',')[0] };
+}
+
+// --- Pistes verzamelen -------------------------------------------------------------
+
+/** All stored areas with their data, for the collection screen. */
+export function allAreas(): AreaIn[] {
+  const rows = getDb().getAllSync<{ id: number; name: string | null; s: number; w: number; n: number; e: number }>(
+    'SELECT id, name, s, w, n, e FROM osm_areas ORDER BY fetched DESC',
+  );
+  return rows.map((r) => {
+    let a = memo.get(r.id);
+    if (!a) {
+      const row = getDb().getFirstSync<{ json: string }>('SELECT json FROM osm_areas WHERE id = ?', r.id);
+      a = row ? (JSON.parse(row.json) as OsmArea) : { pistes: [], lifts: [] };
+      memo.set(r.id, a);
+    }
+    return { id: r.id, name: r.name, lat: (r.s + r.n) / 2, lon: (r.w + r.e) / 2, area: a };
+  });
+}
+
+/** On how many days each piste (kind 'run') or lift (kind 'lift') was done. */
+export function doneCounts(kind: 'run' | 'lift'): Map<string, number> {
+  const rows = getDb().getAllSync<{ piste_key: string; n: number }>(
+    'SELECT piste_key, COUNT(*) AS n FROM piste_done WHERE kind = ? GROUP BY piste_key',
+    kind,
+  );
+  return new Map(rows.map((r) => [r.piste_key, r.n]));
 }
