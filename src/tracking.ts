@@ -11,6 +11,7 @@ import type { Point } from './analysis';
 import { cancelMorning, onNewPoints, requestNotificationPermission, scheduleMorning, settingOn, show } from './notify';
 import { decideMode, GPS_INTERVAL, GpsMode } from './gpsMode';
 import { DEFAULT_THEME, THEMES, ThemeId } from './theme';
+import { ensureTerrainAround } from './dem';
 
 export const LOCATION_TASK = 'ski-location-task';
 
@@ -112,6 +113,8 @@ async function checkHotel(sessionId: number, pts: Point[]): Promise<boolean> {
   return true;
 }
 
+let terrainAt: { lat: number; lon: number } | null = null;
+
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, async ({ data, error }) => {
   if (error || !data) return;
   const sessionId = getActiveSessionId();
@@ -136,6 +139,14 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, 
     await onNewPoints(sessionId, fresh);
   } catch {
     // never let a storage or notification error kill the location service
+  }
+  // terrain tiles for exact heights: once per ~5 km moved (cheap when already on the phone)
+  const p0 = fresh[fresh.length - 1];
+  if (!terrainAt || Math.abs(terrainAt.lat - p0.lat) > 0.04 || Math.abs(terrainAt.lon - p0.lon) > 0.06) {
+    terrainAt = { lat: p0.lat, lon: p0.lon };
+    ensureTerrainAround(p0.lat, p0.lon).catch(() => {
+      terrainAt = null;
+    });
   }
   try {
     if (await checkHotel(sessionId, fresh)) return;

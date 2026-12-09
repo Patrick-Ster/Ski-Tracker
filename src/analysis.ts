@@ -52,6 +52,7 @@ export type DayStats = {
   avgLiftWait: number; // s, per lift with a known wait
   maxLiftWait: number; // s
   metHours: number; // energy use in MET-hours; kcal ≈ metHours × body weight (kg)
+  terrain?: boolean; // heights corrected with the terrain model (DEM)
 };
 
 export type Analysis = {
@@ -468,12 +469,97 @@ export function correctAltitude(raw: Point[]): Point[] {
   return withPressure >= 30 && withPressure >= pts.length * 0.6 ? fuseBarometer(pts) : pts;
 }
 
+/** Terrain height (m above sea level) at a point, or null when unknown. Set by dem.ts once tiles are cached. */
+export type Terrain = (lat: number, lon: number) => number | null;
+let terrain: Terrain | null = null;
+export function setTerrain(t: Terrain | null): void {
+  terrain = t;
+}
+/** Whether terrain heights are on the phone for this spot. */
+export function hasTerrain(lat: number, lon: number): boolean {
+  return terrain?.(lat, lon) != null;
+}
+
+/** Robust running offset: median per minute, then median over +-win minutes; nearest minute outside. */
+function runningMedian(samples: { t: number; v: number }[], winMin: number): (t: number) => number {
+  const t0 = samples[0].t;
+  const minute = (t: number) => Math.floor((t - t0) / 60000);
+  const buckets = new Map<number, number[]>();
+  for (const x of samples) {
+    const k = minute(x.t);
+    const arr = buckets.get(k) ?? [];
+    arr.push(x.v);
+    buckets.set(k, arr);
+  }
+  const keys = [...buckets.keys()].sort((p, q) => p - q);
+  const perMin = keys.map((k) => median(buckets.get(k)!));
+  const at = keys.map((k, i) => {
+    const win: number[] = [];
+    for (let j = i; j >= 0 && keys[j] >= k - winMin; j--) win.push(perMin[j]);
+    for (let j = i + 1; j < keys.length && keys[j] <= k + winMin; j++) win.push(perMin[j]);
+    return median(win);
+  });
+  return (t: number) => {
+    const k = minute(t);
+    let lo = 0;
+    let hi = keys.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (keys[mid] < k) lo = mid + 1;
+      else hi = mid;
+    }
+    const i = lo > 0 && Math.abs(keys[lo - 1] - k) < Math.abs(keys[lo] - k) ? lo - 1 : lo;
+    return at[i];
+  };
+}
+
+/**
+ * GPS height is often 20-70 m off (no barometer). With a terrain model:
+ * - on the ground (runs, queues, huts) the height IS the terrain height under you;
+ * - on lifts (cable above the ground) GPS keeps the shape, moved by the running GPS error measured on
+ *   the ground, and ramped so the ride starts and ends exactly on the terrain at the stations;
+ * - fixes without terrain data get GPS + running error.
+ * Returns null when there is too little terrain data to trust.
+ */
+export function terrainAltitude(points: Point[], t: Terrain): number[] | null {
+  const n = points.length;
+  if (n < 3) return null;
+  const dem = points.map((p) => t(p.lat, p.lon));
+  const known = dem.filter((v) => v != null).length;
+  if (known < n * 0.5) return null;
+  const gps = smoothAltitude(points);
+  // first pass on GPS only to find lift rides
+  const lift = new Uint8Array(n);
+  const rides = segment(points, gps, estimateSpeed(points)).filter((s) => s.kind === 'lift');
+  for (const s of rides) for (let i = s.start; i <= s.end; i++) lift[i] = 1;
+  const samples: { t: number; v: number }[] = [];
+  points.forEach((p, i) => {
+    if (!lift[i] && dem[i] != null && p.alt != null && (p.acc == null || p.acc <= 25)) samples.push({ t: p.t, v: dem[i]! - gps[i] });
+  });
+  const bias = samples.length >= 10 ? runningMedian(samples, 10) : () => 0;
+  const out = points.map((p, i) => (!lift[i] && dem[i] != null ? dem[i]! : gps[i] + bias(p.t)));
+  for (const s of rides) {
+    const a = s.start;
+    const b = s.end;
+    const da = dem[a] != null ? dem[a]! - out[a] : 0;
+    const db = dem[b] != null ? dem[b]! - out[b] : 0;
+    const span = points[b].t - points[a].t || 1;
+    for (let i = a; i <= b; i++) {
+      const f = (points[i].t - points[a].t) / span;
+      out[i] += da * (1 - f) + db * f;
+    }
+  }
+  return out;
+}
+
 export function analyse(raw: Point[]): Analysis {
-  const points = cleanPoints(correctAltitude(raw));
-  const alt = smoothAltitude(points);
+  let points = cleanPoints(correctAltitude(raw));
+  const ground = terrain ? terrainAltitude(points, terrain) : null;
+  if (ground) points = points.map((p, i) => ({ ...p, alt: ground[i] }));
+  const alt = smoothAltitude(points, ground ? 10 : 20);
   const speed = estimateSpeed(points);
   const segments = points.length > 2 ? annotateWaits(segment(points, alt, speed)) : [];
-  return { points, alt, speed, segments, stats: computeStats(points, alt, segments) };
+  return { points, alt, speed, segments, stats: { ...computeStats(points, alt, segments), terrain: !!ground } };
 }
 
 /** Part of an analysis (point indices from..to inclusive), with segments re-indexed and stats recomputed. */

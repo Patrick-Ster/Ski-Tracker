@@ -7,6 +7,7 @@ import { analyse, Analysis } from './analysis';
 import { getDb, getPoints, getSetting, listSessions, setSetting } from './db';
 import { hutsQuery, matchDay, OsmArea, overpassQuery, parseHuts, parseOverpass, SegMatch, skiBbox } from './pistes';
 import type { AreaIn } from './collect';
+import { ensureTerrain, ensureTerrainAround } from './dem';
 
 /** Bump when matching changes, so stored matches are redone. */
 export const PISTE_VERSION = 2; // 2: also store every piste a run went over (piste_done)
@@ -65,6 +66,7 @@ export type AreaResult = { area: OsmArea | null; status: 'ok' | 'cached' | 'none
 export async function areaFor(a: Analysis, allowNetwork: boolean): Promise<AreaResult> {
   const b = skiBbox(a);
   if (!b) return { area: null, status: 'none' };
+  if (allowNetwork) await ensureTerrain(b).catch(() => 0);
   const hit = cachedArea(b);
   if (hit) return { area: hit, status: 'cached' };
   if (b[2] - b[0] > MAX_SPAN || b[3] - b[1] > MAX_SPAN) return { area: null, status: 'too-big' };
@@ -179,6 +181,7 @@ export type StoredArea = { id: number; name: string | null; fetched: number; byt
 export async function downloadAround(lat: number, lon: number, km: number, name: string | null): Promise<StoredArea> {
   const b = boxAround(lat, lon, km);
   const area = await fetchArea(b);
+  await ensureTerrainAround(lat, lon, km).catch(() => 0);
   if (area.pistes.length + area.lifts.length === 0) throw new Error(`Geen pistes of liften gevonden binnen ${km} km.`);
   const json = JSON.stringify(area);
   const r = getDb().runSync(

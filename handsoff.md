@@ -467,6 +467,24 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - Niet te testen in de container: of Android de geofences van de stations op tijd afgeeft. Android geofencing is "best effort" en kan enkele minuten vertraging hebben.
 - **Open vraag:** op de screenshot staan twee keer "Gisteren 0 m · 0×". Waren dat echte skidagen (dan is er een bug in de dagsamenvatting), of korte test-/lege opnames?
 
+## Update: hoogte met terreinmodel (nog niet gebouwd; komt in de build van vanavond)
+- **Probleem (9 dec, Seiser Alm):** het stationsbord zegt EURO 1.916 m. Onze app gaf 1882 m (−34 m), Ski Tracks 1845 m (−71 m). Tijdens het wachten bij de lift telde onze app ook een nep-afdaling van 0,3 km / 27 m.
+- **Oorzaak:** de OnePlus 12 heeft geen bruikbare barometer, dus alleen GPS-hoogte. Die zit vaak 20–70 m ernaast, met ±8–15 m ruis. De geoïdecorrectie (ronde 3) haalt alleen de systematische +49 m weg, niet deze fout.
+- **Oplossing: terreinmodel (DEM) als grondwaarheid:**
+  - Bron: AWS Terrarium-tegels (gratis, geen key), z12, ongeveer 26 m per pixel en ~130 kB per tegel van 6×6 km. Ze worden gedownload bij de start van een opname (elke 5 km opnieuw gecontroleerd), bij "Pistes offline" en bij de analyse van een dag. Ze staan in `documents/dem/` en werken daarna offline.
+  - Controle met een echte tegel: op jouw positie (46.5449, 11.6139) zegt het DEM 1907 m en 100 m verderop 1916 m. Dat is ±10 m, tegen −34 m (wij) en −71 m (Ski Tracks).
+  - `terrainAltitude()` in `src/analysis.ts`:
+    - op de grond (afdalingen, wachtrij, hut): de hoogte = het terrein onder je, dus geen ruis meer en geen nep-afdalingen bij stilstand;
+    - in een lift (kabel boven de grond): de GPS-vorm, verschoven met de lopende GPS-fout (mediaan per minuut, ±10 min, gemeten op de grond). Begin en einde worden precies op de stations gezet;
+    - punten zonder tegel: GPS plus de lopende fout. Minder dan 50% dekking: gewoon GPS zoals eerst.
+  - Dagen worden opnieuw berekend (`SUMMARY_VERSION` 5), en nog eens zodra de tegels er zijn (`stats.terrain`). Ook de dag van vandaag wordt dus achteraf gecorrigeerd, omdat de ruwe punten bewaard blijven.
+- **Nieuwe bestanden:** `src/demCore.ts` (tegelrekenwerk, eigen PNG-decoder met `fflate`, bilineair samplen), `src/dem.ts` (download, cache, koppeling met de analyse), `scripts/terrain-test.ts` (in CI).
+- **Getest:**
+  - De PNG-decoder komt pixel voor pixel overeen met pngjs op 4 echte tegels.
+  - Synthetische dag met een GPS-fout van −40 → −25 m en ±8 m ruis. Alleen GPS: top 2378 en dal 1362 (echt 2407 en 1407). Met terrein: top 2409 en dal 1404; afdalingshoogte 2979 van 3000 m; wachtrij binnen 2,4 m stabiel; lift gemiddeld −0,8 m.
+  - tsc en alle 13 testscripts slagen.
+- **Niet te testen hier:** echte GPS-data van vandaag. Controleer het vanavond.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
@@ -477,6 +495,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
+0. **Vandaag: feedback verzamelen, vanavond één build** (tussendoor gepusht met `[skip ci]`). Na die build: open de dag van vandaag. De hoogte bij EURO moet nu rond 1.910 m liggen, en de nep-afdaling bij de lift moet weg zijn.
 1. **Op de telefoon (build 24), auto-start:**
    - Open de app één keer, zodat de nieuwe geofences worden geregistreerd. Controleer bij Instellingen → Opnemen of er staat "Actief voor … liftstations". Staat er "Nodig: locatietoestemming Altijd toestaan", zet die dan aan.
    - OxygenOS: Instellingen → Batterij → SkiTracker → "Niet optimaliseren" / "Achtergrondactiviteit toestaan".

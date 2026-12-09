@@ -52,6 +52,8 @@ jobs:
         run: npx tsx scripts/guidance-test.ts
       - name: Test auto-start stations and morning reminder
         run: npx tsx scripts/autostart-test.ts
+      - name: Test terrain heights (DEM)
+        run: npx tsx scripts/terrain-test.ts
 
       - name: Set version
         run: |
