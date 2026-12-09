@@ -515,12 +515,13 @@ function Btn({
       disabled={disabled}
       style={({ pressed }) => [
         {
-          height,
+          minHeight: height, // grows when a long title (or large text in sun mode) needs a second line
+          paddingVertical: 8,
           borderRadius: t.radius,
           backgroundColor: bg,
           alignItems: 'center',
           justifyContent: 'center',
-          paddingHorizontal: 18,
+          paddingHorizontal: 14,
           borderWidth: outlined ? (t.borderWidth > 1 ? 3 : 1) : 0,
           borderColor: t.c.border,
           opacity: pressed || disabled ? 0.6 : 1,
@@ -528,7 +529,7 @@ function Btn({
         flex && { flex: 1 },
       ]}
     >
-      <T kind="semibold" size={16} color={fg} numberOfLines={1}>
+      <T kind="semibold" size={16} color={fg} numberOfLines={2} style={{ textAlign: 'center' }}>
         {title}
       </T>
     </Pressable>
@@ -5234,7 +5235,7 @@ function OfflineSection() {
         <TextInput
           value={q}
           onChangeText={setQ}
-          placeholder="Of zoek een plaats, bv. St. Anton"
+          placeholder="Zoek een plaats"
           placeholderTextColor={t.c.muted}
           onSubmitEditing={search}
           returnKeyType="search"

@@ -660,6 +660,12 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **What failed + why:** de tekst van twee knoppen naast elkaar paste niet op een smal scherm, en de rand van `Btn kind="secondary"` was te zwaar voor dit gebruik. Het webcams-punt uit de eerdere sectie is dus vervallen.
 - **Next step:** in de volgende build de rij en de lijst achter de rij bekijken.
 
+## Update: afgekapte knoppen (nog niet gebouwd)
+- **What changed:** `Btn` had een vaste hoogte en `numberOfLines={1}`, waardoor langere titels werden afgekapt ("Hotel opnieuw in…", "Back-up …", "Terugzett…", "Download het hele gebied (10 …"). Nu is de hoogte een minimum (`minHeight`), mag de titel op 2 regels, staat hij gecentreerd en is de zijmarge iets kleiner (14). Geldt voor alle knoppen in de app. Het zoekveld bij Pistes offline heeft een kortere hint ("Zoek een plaats").
+- **What failed + why:** de eerste versie van de instellingen (build 28) is niet op een telefoon bekeken. Op een scherm met grotere tekst (zonmodus of Android-lettergrootte) paste de titel van veel knoppen niet op één regel. Eerdere knoppen hadden dit probleem ook, maar het viel minder op.
+- **Files involved:** `App.tsx` (`Btn`, `OfflineSection`).
+- **Next step:** in de volgende build alle knoppen nalopen, ook in zonmodus: Instellingen, Pistekaart, Dagmenu.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
