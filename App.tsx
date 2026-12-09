@@ -85,6 +85,8 @@ import { computeMedals, Medal, newMedals } from './src/medals';
 import { favouriteHut, pickCollage, seasonOver, seasonRange } from './src/recap';
 import { buildGraph, Graph, Leg, mergeAreas, nodesNear, RouteLevel } from './src/route';
 import PisteMap, { MapPick } from './src/components/PisteMap';
+import * as Speech from 'expo-speech';
+import { announcements, buildManeuvers, Maneuver, nextManeuver } from './src/guidance';
 import { follow as followRoute, NavInfo, NavState, newTourId, planTour, stopsLeft, Tour, TourLeg, TourPlan, TourStop, trackOf } from './src/tour';
 import { photosBetween } from './src/photoLibrary';
 import { allSummaries, DaySummary, getSummary, invalidateSummary, newRecordsFor, records, RecordItem, seasonOf, seasonTotals } from './src/season';
@@ -2699,7 +2701,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
             <View key={tour.id} style={{ marginBottom: 8 }}>
               <Card>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Pressable onPress={() => openTour(tour)} style={{ flex: 1 }}>
+                  <Pressable onPress={() => navigate(tour)} style={{ flex: 1 }} accessibilityHint="Start navigatie">
                     <T kind="semibold" size={15} numberOfLines={2}>
                       {tour.name}
                     </T>
@@ -2707,6 +2709,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
                       {`${tour.stops.length} ${tour.stops.length === 1 ? 'stop' : 'stops'} · ${LEVELS.find((x) => x[0] === tour.level)?.[1].toLowerCase()}${tour.start ? ` · vanaf ${tour.start.label}` : ''}${tour.region && tour.region !== regionKey ? ' · ander gebied' : ''}`}
                     </T>
                   </Pressable>
+                  <Btn title="Bewerk" kind="secondary" onPress={() => openTour(tour)} height={38} />
                   <Btn title="▶" onPress={() => navigate(tour)} height={38} />
                   <Pressable onPress={() => removeTour(tour)} hitSlop={10} accessibilityLabel={`Verwijder ${tour.name}`}>
                     <T size={16} color={t.c.muted}>
@@ -2763,6 +2766,26 @@ function regionGraph(r: Region): { area: OsmArea; graph: Graph } {
   return { area, graph: buildGraph(area) };
 }
 
+/** Big turn arrow (or lift/flag) for the navigation banner. */
+function ManeuverIcon({ m, color }: { m: Maneuver; color: string }) {
+  if (m.kind === 'lift') return <T size={38}>🚡</T>;
+  if (m.kind === 'arrive' || m.kind === 'stop') return <T size={38}>🏁</T>;
+  if (m.kind === 'start') return <T size={38}>⛷️</T>;
+  const a = Math.max(-150, Math.min(150, m.turn === 'straight' || m.turn == null ? 0 : m.angle));
+  return (
+    <Svg width={48} height={48} viewBox="0 0 48 48">
+      <Path
+        d="M24 44 V22"
+        stroke={color}
+        strokeWidth={7}
+        strokeLinecap="round"
+        fill="none"
+      />
+      <Path transform={`rotate(${a} 24 22)`} d="M24 22 V8 M14 16 L24 5 L34 16" stroke={color} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </Svg>
+  );
+}
+
 /** Following a planned tour: the step you are on in big letters, the next one, and the map following you. */
 function NavScreen({ onBack }: { onBack: () => void }) {
   useKeepAwake();
@@ -2787,6 +2810,16 @@ function NavScreen({ onBack }: { onBack: () => void }) {
   const [toast, setToast] = useState<string | null>(null);
   const [fitTick, setFitTick] = useState(0);
   const [showSteps, setShowSteps] = useState(false);
+  const [voice, setVoice] = useState(() => getSetting('navVoice') !== '0');
+  const voiceRef = useRef(voice);
+  voiceRef.current = voice;
+  const said = useRef(new Set<string>());
+  const lastReplanSpoken = useRef(false);
+  const offSaid = useRef(false);
+  const say = useCallback((text: string) => {
+    if (voiceRef.current) Speech.speak(text, { language: 'nl-NL', rate: 1.0 });
+  }, []);
+  useEffect(() => () => void Speech.stop(), []);
   const [mapH, setMapH] = useState(0);
   const navRef = useRef<NavState>({ along: 0, offSince: null });
   const lastLeg = useRef(0);
@@ -2794,6 +2827,10 @@ function NavScreen({ onBack }: { onBack: () => void }) {
   const lastReplan = useRef(0);
   const doneRef = useRef(false);
   const track = useMemo(() => (plan ? trackOf(plan.p.legs) : null), [plan]);
+  const maneuvers = useMemo<Maneuver[]>(
+    () => (plan && track ? buildManeuvers(plan.p.legs as TourLeg[], track, rg?.graph, plan.stops.map((x) => x.label)) : []),
+    [plan, track, rg],
+  );
 
   useEffect(() => {
     let sub: Location.LocationSubscription | null = null;
@@ -2823,6 +2860,8 @@ function NavScreen({ onBack }: { onBack: () => void }) {
       lastStop.current = 0;
       lastReplan.current = Date.now();
       doneRef.current = false;
+      said.current = new Set();
+      offSaid.current = false;
       setInfo(null);
       setPlan({ p, stops, offset });
     },
@@ -2840,6 +2879,14 @@ function NavScreen({ onBack }: { onBack: () => void }) {
     }
   }, [plan, rg, tour, pos, waited, replan]);
 
+  // a new plan: say the first step (and "new route" after re-planning)
+  useEffect(() => {
+    if (!plan || !maneuvers.length) return;
+    if (plan.offset > 0 || lastReplanSpoken.current) say('Nieuwe route berekend.');
+    lastReplanSpoken.current = true;
+    for (const txt of announcements(maneuvers, navRef.current.along, said.current)) say(txt);
+  }, [maneuvers]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // follow
   useEffect(() => {
     if (!pos || !plan || !track || !plan.p.legs.length) return;
@@ -2847,6 +2894,13 @@ function NavScreen({ onBack }: { onBack: () => void }) {
     const x = followRoute(track, plan.p.legs, navRef.current, { ...pos, t: now });
     navRef.current = x.state;
     setInfo(x);
+    if (!x.off) {
+      offSaid.current = false;
+      for (const txt of announcements(maneuvers, x.state.along, said.current)) say(txt);
+    } else if (x.offFor > 10 && !offSaid.current) {
+      offSaid.current = true;
+      say('Je wijkt af van de route.');
+    }
     if (x.leg !== lastLeg.current) {
       lastLeg.current = x.leg;
       haptic.tap();
@@ -2887,6 +2941,7 @@ function NavScreen({ onBack }: { onBack: () => void }) {
   const cur = legs[li];
   const next = legs[li + 1];
   const done = !!plan && (legs.length === 0 || !!info?.done);
+  const nm = nextManeuver(maneuvers, info?.state.along ?? 0);
   const fg = t.c.onPrimary;
   return (
     <View style={{ flex: 1 }}>
@@ -2907,24 +2962,27 @@ function NavScreen({ onBack }: { onBack: () => void }) {
             {`🏁 Je bent er! ${plan?.stops[plan.stops.length - 1]?.label ?? ''}`}
           </T>
         )}
-        {plan && !done && cur && (
+        {plan && !done && nm && (
           <>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={{ width: 40, alignItems: 'center' }}>
-                {cur.kind === 'piste' ? <DiffDot diff={cur.diff} size={28} /> : <T size={30}>{legIcon(cur)}</T>}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <View style={{ width: 64, alignItems: 'center' }}>
+                <ManeuverIcon m={nm.m} color={fg} />
+                <T kind="display" size={20} color={fg} style={{ marginTop: 2 }}>
+                  {nm.d < 30 ? 'nu' : distText(nm.d)}
+                </T>
               </View>
               <View style={{ flex: 1 }}>
-                <T kind="heading" size={22} color={fg} numberOfLines={2}>
-                  {legTitle(cur)}
+                <T kind="heading" size={24} color={fg} numberOfLines={2} adjustsFontSizeToFit>
+                  {nm.m.title}
                 </T>
-                <T kind="semibold" size={15} color={fg}>
-                  {`${cur.kind === 'piste' && cur.diff && DIFF_WORD[cur.diff] ? `${DIFF_WORD[cur.diff]} · ` : ''}nog ${distText(info?.legLeft ?? cur.dist)}`}
+                <T kind="semibold" size={15} color={fg} numberOfLines={1}>
+                  {nm.m.hint}
                 </T>
               </View>
             </View>
-            {next && (
-              <T size={14} color={fg} style={{ marginTop: 8, opacity: 0.9 }} numberOfLines={1}>
-                {`Daarna: ${legTitle(next)}`}
+            {cur && (
+              <T size={13} color={fg} style={{ marginTop: 8, opacity: 0.85 }} numberOfLines={1}>
+                {`Nu: ${legTitle(cur)} · nog ${distText(info?.legLeft ?? cur.dist)}`}
               </T>
             )}
           </>
@@ -2973,6 +3031,17 @@ function NavScreen({ onBack }: { onBack: () => void }) {
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Btn title="Overzicht" kind="secondary" onPress={() => setFitTick((x) => x + 1)} flex />
           <Btn title="Stappen" kind="secondary" onPress={() => setShowSteps(true)} flex />
+          <Btn
+            title={voice ? '🔊' : '🔇'}
+            kind="secondary"
+            onPress={() => {
+              const v = !voice;
+              setVoice(v);
+              setSetting('navVoice', v ? '1' : '0');
+              if (!v) Speech.stop();
+              else Speech.speak('Gesproken aanwijzingen aan.', { language: 'nl-NL' });
+            }}
+          />
           <Btn title={done ? 'Klaar' : 'Stop'} kind={done ? 'primary' : 'danger'} onPress={onBack} flex />
         </View>
       </View>

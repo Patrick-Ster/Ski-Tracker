@@ -218,7 +218,7 @@ export function nodesNear(g: Graph, p: { lat: number; lon: number }, r: number):
 }
 
 // --- search ----------------------------------------------------------------------------------
-export type Leg = { kind: EdgeKind; name: string; diff: Difficulty | null; liftType?: string; dist: number; time: number; pts: LL[]; way?: number };
+export type Leg = { kind: EdgeKind; name: string; diff: Difficulty | null; liftType?: string; dist: number; time: number; pts: LL[]; way?: number; /** graph node per point (-1: not a node) */ nodes: number[] };
 export type Route = { legs: Leg[]; time: number; dist: number; lifts: number; climb: number; path: LL[] };
 export type Target = { kind: 'piste' | 'lift'; key: string } | { kind: 'point'; lat: number; lon: number; r?: number };
 
@@ -314,7 +314,7 @@ export function planRoute(g: Graph, from: { lat: number; lon: number }, target: 
   edges.reverse();
   const legs: Leg[] = [];
   const first = v;
-  if (startWalk[first] > 40) legs.push({ kind: 'walk', name: '', diff: null, dist: startWalk[first], time: startWalk[first] / WALK, pts: [[from.lat, from.lon], [g.lat[first], g.lon[first]]] });
+  if (startWalk[first] > 40) legs.push({ kind: 'walk', name: '', diff: null, dist: startWalk[first], time: startWalk[first] / WALK, pts: [[from.lat, from.lon], [g.lat[first], g.lon[first]]], nodes: [-1, first] });
   for (const { from: a, e } of edges) {
     const w = e.way >= 0 ? g.ways[e.way] : null;
     const name = w?.name ?? '';
@@ -328,6 +328,7 @@ export function planRoute(g: Graph, from: { lat: number; lon: number }, target: 
       last.dist += e.dist;
       last.time += e.cost;
       last.pts.push([g.lat[e.to], g.lon[e.to]]);
+      last.nodes.push(e.to);
     } else
       legs.push({
         kind: e.kind,
@@ -337,6 +338,7 @@ export function planRoute(g: Graph, from: { lat: number; lon: number }, target: 
         dist: e.dist,
         time: e.cost,
         pts: [[g.lat[a], g.lon[a]], [g.lat[e.to], g.lon[e.to]]],
+        nodes: [a, e.to],
         way: e.way,
       });
   }
@@ -347,6 +349,7 @@ export function planRoute(g: Graph, from: { lat: number; lon: number }, target: 
     if (l.kind === 'walk' && l.dist < 30 && i > 0 && i < legs.length - 1) {
       const nx = legs[i + 1];
       nx.pts = [...l.pts, ...nx.pts];
+      nx.nodes = [...l.nodes, ...nx.nodes];
       nx.time += l.time;
       continue;
     }
@@ -355,6 +358,7 @@ export function planRoute(g: Graph, from: { lat: number; lon: number }, target: 
       prev.dist += l.dist;
       prev.time += l.time;
       prev.pts.push(...l.pts);
+      prev.nodes.push(...l.nodes);
       continue;
     }
     clean.push(l);

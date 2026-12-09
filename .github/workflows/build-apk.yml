@@ -48,6 +48,8 @@ jobs:
         run: npx tsx scripts/route-test.ts
       - name: Test tours and route following
         run: npx tsx scripts/tour-test.ts
+      - name: Test turn-by-turn guidance
+        run: npx tsx scripts/guidance-test.ts
 
       - name: Set version
         run: |

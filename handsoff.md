@@ -412,6 +412,38 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - In Chromium: stopnummers, navigatiezoom op je positie, gele markering en Overzicht. De blauwe stip lag eerst onder de route en ligt nu erboven.
   - Verder tsc, alle 10 testscripts en `expo export`. Op de telefoon nog niet gecontroleerd.
 
+## Update: gesproken navigatie zoals een Garmin (build 23)
+- **Manoeuvres** (`src/guidance.ts`, puur):
+  - Elke stap wordt een manoeuvre met richting. De bocht wordt berekend uit de koers 40 m vóór en 40 m na het punt: rechtdoor <25°, aanhouden <60°, links-/rechtsaf <135°, anders scherp.
+  - Pistenummers: OSM-`ref` stond al vóór de naam ("5 Saslong"). Dat wordt gesproken als "piste 5, Saslong" en getoond als "Piste 5 · Saslong".
+  - Teksten:
+    - "Neem nu de Gondel Alpha." / "Neem nu lift Ciampinoi."
+    - "Na de lift rechtsaf naar piste 7, Verbinding, blauw."
+    - "Rechtsaf. Neem nu piste 5, Saslong, rood."
+    - "Loop 80 meter naar …"
+    - "Stop 2 bereikt: …"
+    - "Je bent er: …"
+  - Splitsingen binnen een piste: waar een andere piste bergaf afsplitst (gedeelde OSM-knoop), zegt de app "Links aanhouden, blijf op piste 7, Verbinding". Op het scherm staat "niet naar <andere piste>". Er wordt minstens 80 m van begin en eind en 150 m tussen twee splitsingen aangehouden.
+  - Een kort stuk lopen (<60 m, bijvoorbeeld van de liftuitstap naar de piste) hoort bij de volgende stap en wordt niet apart genoemd.
+  - Timing (`announcements`):
+    - Vooraf: "Over 200 meter: lift X" / "Over 200 meter rechtsaf naar piste 5". Bij een splitsing 120 m vooraf.
+    - Op 35 m de "nu"-zin, bij aankomst op 40 m.
+    - Elke zin wordt één keer gezegd, en er wordt nooit meer dan 3 manoeuvres vooruit gekeken.
+    - Op de lift komt al "Straks bij het uitstappen rechtsaf naar …".
+- **Stem**:
+  - expo-speech, Nederlands (`nl-NL`), via de spraakengine van de telefoon. Het is offline als de Nederlandse stem van Google is gedownload.
+  - Aan/uit met 🔊/🔇 in het navigatiescherm (setting `navVoice`).
+  - Bij afwijken zegt de app "Je wijkt af van de route" en daarna "Nieuwe route berekend."
+- **Scherm**:
+  - Bovenaan groot, Garmin-stijl: een pijl die de bocht toont (of 🚡/🏁), de afstand tot de volgende manoeuvre ("200 m", "nu"), de pistenaam en een hint zoals "rechts aanhouden · rood".
+  - Kleiner daaronder: "Nu: Skiën: … · nog 850 m".
+- Tik op een bewaarde tocht om meteen te navigeren. "Bewerk" opent hem op de kaart.
+- In `Leg` (`src/route.ts`) staan nu ook de graafknopen (`nodes`), nodig voor de splitsingen.
+- Getest:
+  - `scripts/guidance-test.ts` (ook in CI): uitspraak van pistenummers, bochten, de volgorde lift → piste → splitsing → lift → aankomst, "Na de lift rechtsaf naar piste 7, Verbinding, blauw" en "Links aanhouden, blijf op piste 7" bij een afsplitsende piste. Bij het afrijden van de route wordt alles precies één keer gezegd, de waarschuwing komt 150–200 m voor de lift, en de aankomst komt als laatste.
+  - Verder tsc, alle 11 testscripts en `expo export`. Het manifest van expo-speech bevat de TTS-query die Android 11+ nodig heeft.
+  - Op de telefoon nog niet gecontroleerd, en ook niet hoe de stem klinkt.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
@@ -422,21 +454,24 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-1. **Op de telefoon (build 22), tochten:**
+1. **Op de telefoon (build 23), gesproken navigatie:**
+   - Controleer of de Nederlandse stem werkt. Zo niet: Android-instellingen → Systeem → Talen → Tekst-naar-spraak → Google → installeer Nederlands. Doe dat met wifi, dan werkt de stem ook offline.
+   - Rij een tocht met een oortje in of met de telefoon in je borstzak (het scherm blijft aan). Let op of de aankondigingen op tijd komen, en of links/rechts klopt bij liftuitstappen en splitsingen.
+2. **Op de telefoon (build 22), tochten:**
    - Plan 's avonds een tocht voor morgen: zet "Tocht met meerdere stops" aan, kies "Vanaf hotel", tik 3–4 stops en bewaar hem.
    - Op de piste: Mijn tochten → ▶. Let op of de stappen op tijd wisselen, of "nog X m" klopt, en of een nieuwe route komt als je bewust afwijkt.
    - Noteer stappen die niet kloppen met de borden. Waarschijnlijk staat de piste dan verkeerd in OSM, of ligt een liftstation verder dan 90 m van de piste.
-2. **Op de telefoon (build 21), pistekaart:**
+3. **Op de telefoon (build 21), pistekaart:**
    - Download eerst je skigebied (Instellingen → Pistes offline, of de knop op de pistekaart).
    - Open de pistekaart via het kaarticoon. Plan een paar bekende routes, bijvoorbeeld van Ortisei naar Seceda, naar de Saslong, of terug naar je hotel. Controleer of ze kloppen met de borden.
    - Een rode waarschuwing over omhoog lopen bij een route die eigenlijk gewoon kan, betekent dat de piste in OSM de verkeerde kant op getekend staat, of dat er een verbinding ontbreekt. Noteer welke.
-3. **Op de telefoon (build 20):**
+4. **Op de telefoon (build 20):**
    - Open een dag → tabblad Verhaal. Veeg daarna naar links en rechts tussen dagen en tussen afdalingen.
    - Deel een dag in de 3 stijlen (Kaart, Story, Met foto).
    - Zet Zon-modus aan op de piste en controleer of alles nog leesbaar is en past. Laat Automatisch donker aan en kijk na zonsondergang.
    - Stop een opname en kijk of er een medaille-pop-up komt (alleen bij iets nieuws). Seizoen → Medailles.
    - Seizoen → Seizoensoverzicht: geef toegang tot je foto's en deel de collage.
-4. **Ook nog op de telefoon (build 19):**
+5. **Ook nog op de telefoon (build 19):**
    - Start de app één keer met internet, zodat de hutten bij je opgeslagen gebieden komen. Kijk daarna bij een dag naar Overzicht → Pauzes en naar de kaart.
    - Kaart → "Foto's van deze dag op de kaart".
    - Stel je hotel in (Instellingen → Opnemen). Controleer na de skidag of de opname vanzelf stopte.
@@ -450,4 +485,4 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
    - Start een korte testopname, open "Groot scherm" (het scherm moet aan blijven), stop binnen 3 min en controleer dat de verwijdervraag komt.
    - Nog open van build 12: weerblok, afspelen, deelafbeelding, gewicht.
    - Importeer een Ski Tracks-GPX en vergelijk de cijfers met Ski Tracks. Dat is de afstemming die nog openstaat.
-5. **Geparkeerd:** Strava, Health Connect, ronde 5 (widget, Wear OS).
+6. **Geparkeerd:** Strava, Health Connect, ronde 5 (widget, Wear OS).
