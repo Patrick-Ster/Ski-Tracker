@@ -640,7 +640,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **What failed + why:** niets. Records gelden alleen voor gematchte pistes; afdalingen zonder pistenaam hebben geen record.
 - **Next step:** na een tweede dag op een bekende piste kijken of de melding klopt met de tabel in "Op deze piste".
 
-## Update: instellingenpagina opnieuw ingedeeld (nog niet gebouwd)
+## Update: instellingenpagina opnieuw ingedeeld (build 28)
 - **The goal:** de pagina zag er rommelig uit: losse kaarten zonder vaste volgorde, meldingen op twee plekken (de ochtend- en zonnebrandmelding stonden onder "Opnemen"), drie grote stijlkaarten onder elkaar en veel tekst tussen de schakelaars.
 - **Nieuwe indeling**, elke groep met een kop (icoon, kleine hoofdletters, dunne lijn en een regel uitleg):
   1. Weergave: stijl (3 compacte tegels naast elkaar), zonmodus, donker na zonsondergang.
