@@ -204,6 +204,7 @@ export function deleteSession(id: number): void {
     d.runSync('DELETE FROM piste_done WHERE session_id = ?', id);
     d.runSync('DELETE FROM state WHERE key = ?', `setting:pisteDone:${id}`);
     d.runSync('DELETE FROM state WHERE key = ?', `setting:weather:${id}`);
+    d.runSync('DELETE FROM state WHERE key = ?', `setting:note:${id}`);
   });
 }
 

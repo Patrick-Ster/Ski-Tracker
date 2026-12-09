@@ -574,6 +574,20 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - Schakelaar: Instellingen → Opnemen → Zonnebrandmelding (standaard aan).
 - Test `scripts/uv-test.ts` (in CI). Alle 15 testscripts, tsc en `expo export` slagen. Open-Meteo is vanuit de container niet bereikbaar, dus de echte UV-waarde is niet getest.
 
+## Update: stille hotelnavigatie, dagrapport, uitdagingen, notities, ghost (nog niet gebouwd)
+- **Naar hotel, stil:** het afslagmoment komt nu ook als trilling, naast de stem (die blijft voor wie een oortje in heeft).
+  - 1 lange trilling = afslag komt straks.
+  - 3 korte = nu afslaan.
+  - 2 lange = afgeweken, er wordt een nieuwe route berekend.
+  - 📳-knop in het navigatiescherm zet het trillen aan of uit (setting `navBuzz`).
+  - De volgende stap staat als vaste melding op het vergrendelscherm (kanaal `skitracker-nav`). Die wordt bijgewerkt per stap of per 50 m.
+  - "Zak"-stand: het scherm wordt zwart (accu, geen per-ongeluk-tikken). Houd 1,5 s ingedrukt om eruit te gaan.
+- **Dagrapport:** na stoppen (dagen >1 u) komt een melding: "Skidag klaar: N afdalingen · X m" met topsnelheid, km, liften, langste afdaling en wachttijd. Tikken opent de dag. Code: `src/report.ts`, `showDayReport` in `src/notify.ts`.
+- **Uitdagingen:** per skigebied: alle blauwe, rode en zwarte pistes (vanaf 2 pistes per kleur), alle liften en alle pistes. Staan op Seizoen → Pistes verzamelen. Een nieuw gehaalde uitdaging geeft na het stoppen een pop-up. Bij de eerste keer worden bestaande uitdagingen stil als gezien gemarkeerd. Code: `src/challenges.ts`.
+- **Notities:** per dag sterren, sneeuwchips, met wie, tekst (kaart "Jouw notitie" in Overzicht). Seizoensoverzicht toont het gemiddelde, de beste dag, de meest voorkomende sneeuw en met wie je het vaakst skiede. Wordt mee verwijderd met de dag. Code: `src/notes.ts` + `src/notesCore.ts` (puur, testbaar).
+- **Ghost:** in "Op deze piste" staat 👻 bij eerdere afdalingen. Tik voor een kaart met beide lijnen, afspelen (1×/4×/10×), een schuifbalk, live "+x s voor/achter" en het verschil bij de finish. Code: `src/ghostHtml.ts`.
+- **Tests:** `scripts/round8-test.ts` (in CI). Alle 16 testscripts slagen, plus tsc en `expo export`. De ghost-pagina is in Chromium getest zonder JS-fouten.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
@@ -584,6 +598,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
+0. **Na de build van vanavond, nieuw:** zet "Naar hotel" aan met de telefoon op stil en voel of de trillingen op tijd komen. Kijk na het stoppen of het dagrapport komt, vul een notitie in, en probeer 👻 bij een piste die je vaker hebt gedaan.
 0. **Vandaag na de build:** open de dag → ⋯ → Samenvoegen, zodat de twee opnames van 9 dec één dag worden. Vergelijk daarna met Ski Tracks: 8 runs, 5,5 km skiën, 929 m omlaag, gem. 26,8 km/u.
 0. **Pistenamen:** tik nu in de huidige build op "Download pistes rond mijn positie" en noteer de foutmelding als het mislukt. Na de build van vanavond moeten de namen vanzelf komen tijdens de opname.
 0. **Vandaag: feedback verzamelen, vanavond één build** (tussendoor gepusht met `[skip ci]`). Na die build: open de dag van vandaag. De hoogte bij EURO moet nu rond 1.910 m liggen, en de nep-afdaling bij de lift moet weg zijn.

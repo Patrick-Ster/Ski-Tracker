@@ -21,6 +21,7 @@ import {
   TextInput,
   TextStyle,
   useWindowDimensions,
+  Vibration,
   View,
   ViewStyle,
 } from 'react-native';
@@ -28,7 +29,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useFonts } from 'expo-font';
 import Svg, { Path } from 'react-native-svg';
-import { analyse, Analysis, clock, DayPart, dayParts, gpsGaps, duration, kcal, km, sliceAnalysis, speedProfile } from './src/analysis';
+import { analyse, Analysis, clock, DayPart, dayParts, gpsGaps, Segment, duration, kcal, km, sliceAnalysis, speedProfile } from './src/analysis';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import * as Haptics from 'expo-haptics';
@@ -59,7 +60,7 @@ import * as Notifications from 'expo-notifications';
 import { GPS_MODE_WORD } from './src/gpsMode';
 import { shareGpx } from './src/gpx';
 import { exportBackup, importTrackFile, lastBackupTime, restoreBackup } from './src/backup';
-import { setupNotifications, SettingKey, settingOn } from './src/notify';
+import { clearNavStep, setupNotifications, SettingKey, settingOn, showNavStep } from './src/notify';
 import {
   allAreas,
   areaFor,
@@ -89,6 +90,10 @@ import { DayPhoto, placePhotos } from './src/photos';
 import { buildStory, StoryItem } from './src/story';
 import { computeMedals, Medal, newMedals } from './src/medals';
 import { favouriteHut, pickCollage, seasonOver, seasonRange } from './src/recap';
+import { Challenge, challengesFor, newlyComplete } from './src/challenges';
+import { DayNote, getNote, saveNote, SNOW, summarizeNotes } from './src/notes';
+import { buildGhostHtml, ghostRun } from './src/ghostHtml';
+import { WebView } from 'react-native-webview';
 import { buildGraph, Graph, Leg, mergeAreas, nodesNear, RouteLevel } from './src/route';
 import PisteMap, { MapPick } from './src/components/PisteMap';
 import * as Speech from 'expo-speech';
@@ -299,6 +304,11 @@ export default function App() {
           .catch(() => 0)
           .then(() => {
             resetRegions();
+            const won = checkChallenges();
+            if (won.length) {
+              haptic.success();
+              Alert.alert(won.length === 1 ? 'Uitdaging gehaald! 🎉' : `${won.length} uitdagingen gehaald! 🎉`, won.map((c) => `${c.emoji} ${c.title}`).join('\n'));
+            }
             // first run with medals: count what you already had as seen, so only new ones pop up
             if (getSetting('medalsSeen') == null) {
               try {
@@ -868,10 +878,16 @@ function HomeScreen({
   const startRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     const handle = (r: Notifications.NotificationResponse | null) => {
-      if (!r || r.notification.request.content.data?.action !== 'start') return;
+      const action = r?.notification.request.content.data?.action;
+      if (!r || (action !== 'start' && action !== 'open')) return;
       const id = r.notification.request.identifier + ':' + r.actionIdentifier;
       if (getSetting('handledResponse') === id) return; // the last response is returned on every launch
       setSetting('handledResponse', id);
+      if (action === 'open') {
+        const day = Number(r.notification.request.content.data?.id);
+        if (day && getSession(day)) onOpen(day);
+        return;
+      }
       if (getActiveSessionId() == null) startRef.current();
     };
     Notifications.getLastNotificationResponseAsync().then(handle).catch(() => {});
@@ -935,6 +951,17 @@ function HomeScreen({
     } catch {
       // medals are a bonus
     }
+    // name today's pistes now, then see whether a challenge got completed
+    backfillPistes()
+      .catch(() => 0)
+      .then(() => {
+        resetRegions();
+        const won = checkChallenges();
+        if (won.length) {
+          haptic.success();
+          setTimeout(() => Alert.alert(won.length === 1 ? 'Uitdaging gehaald! 🎉' : `${won.length} uitdagingen gehaald! 🎉`, won.map((c) => `${c.emoji} ${c.title}`).join('\n')), 1500);
+        }
+      });
     const fresh = newRecordsFor(id);
     if (fresh.length) haptic.success();
     if (fresh.length)
@@ -1875,6 +1902,8 @@ function DayScreen({
         ]}
       />
 
+      <SectionTitle>Jouw notitie</SectionTitle>
+      <NoteCard id={id} />
         </View>
       )}
       {tab === 'verhaal' && (
@@ -2215,7 +2244,7 @@ function RunScreen({ id, segIndex, onBack, onGo }: { id: number; segIndex: numbe
         ))}
       </Card>
 
-      {pm && history.length >= 2 && <PisteHistory name={pisteLabel(pm)} history={history} current={seg.startTime} />}
+      {pm && history.length >= 2 && <PisteHistory name={pisteLabel(pm)} history={history} current={seg.startTime} mine={full.points.slice(seg.start, seg.end + 1)} />}
 
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 24 }}>
         <Btn title="Vorige" kind="secondary" flex disabled={pos <= 0} onPress={() => onGo(runIdx[pos - 1])} />
@@ -2228,8 +2257,22 @@ function RunScreen({ id, segIndex, onBack, onGo }: { id: number; segIndex: numbe
 
 // --- Season & records -----------------------------------------------------------
 /** All runs on the same piste (all days), compared on average and top speed. */
-function PisteHistory({ name, history, current }: { name: string; history: PisteRun[]; current: number }) {
+function PisteHistory({ name, history, current, mine }: { name: string; history: PisteRun[]; current: number; mine: { t: number; lat: number; lon: number }[] }) {
   const t = useTheme();
+  const [ghost, setGhost] = useState<string | null>(null);
+  const openGhost = (r: PisteRun) => {
+    try {
+      const { full: other } = loadDay(r.session_id);
+      const sg = other.segments
+        .filter((x) => x.kind === 'run')
+        .reduce<Segment | null>((m, x) => (Math.abs(x.startTime - r.start_t) < Math.abs((m?.startTime ?? Infinity) - r.start_t) ? x : m), null);
+      if (!sg || Math.abs(sg.startTime - r.start_t) > 180000) return Alert.alert('Niet gevonden', 'Die afdaling kon niet meer worden teruggevonden.');
+      const when = (ms: number) => `${new Date(ms).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })} ${clock(ms)}`;
+      setGhost(buildGhostHtml(ghostRun(`deze (${when(current)})`, mine), ghostRun(when(r.start_t), other.points.slice(sg.start, sg.end + 1)), t));
+    } catch (e) {
+      Alert.alert('Vergelijken mislukt', e instanceof Error ? e.message : String(e));
+    }
+  };
   const byAvg = [...history].sort((x, y) => y.avg_speed - x.avg_speed);
   const rank = byAvg.findIndex((r) => r.start_t === current) + 1;
   const bestAvg = byAvg[0];
@@ -2265,7 +2308,7 @@ function PisteHistory({ name, history, current }: { name: string; history: Piste
           const col = me ? t.c.accent : t.c.text;
           const kind = me ? 'semibold' : 'body';
           return (
-            <View key={r.start_t} style={{ flexDirection: 'row', paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider }}>
+            <Pressable key={r.start_t} disabled={me} onPress={() => openGhost(r)} style={({ pressed }) => ({ flexDirection: 'row', paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider, opacity: pressed ? 0.6 : 1 })}>
               <T kind={kind} size={13} color={col} style={{ flex: 1 }} numberOfLines={1}>
                 {`${new Date(r.start_t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })} ${clock(r.start_t)}${me ? ' · deze' : ''}`}
               </T>
@@ -2278,13 +2321,29 @@ function PisteHistory({ name, history, current }: { name: string; history: Piste
               <T kind={r.max_speed === bestTop ? 'semibold' : kind} size={13} color={r.max_speed === bestTop ? t.c.accent : col} style={{ width: 52, textAlign: 'right' }}>
                 {kmhNum(r.max_speed)}
               </T>
-            </View>
+              <T size={13} color={t.c.muted} style={{ width: 24, textAlign: 'right' }}>
+                {me ? '' : '👻'}
+              </T>
+            </Pressable>
           );
         })}
         <T size={11} color={t.c.muted} style={{ marginTop: 6 }}>
-          km/u. Vergelijk vooral de gemiddelde snelheid: niet elke afdaling begint of eindigt op hetzelfde punt.
+          km/u. Vergelijk vooral de gemiddelde snelheid: niet elke afdaling begint of eindigt op hetzelfde punt. Tik op een andere afdaling (👻) om ze tegelijk af te spelen op de kaart.
         </T>
       </Card>
+      <Modal visible={!!ghost} animationType="slide" onRequestClose={() => setGhost(null)}>
+        <View style={{ flex: 1, backgroundColor: t.c.bg }}>
+          <View style={{ padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <IconButton onPress={() => setGhost(null)} label="Sluiten">
+              <BackIcon color={t.c.text} />
+            </IconButton>
+            <T kind="semibold" size={17} style={{ flex: 1 }} numberOfLines={1}>
+              {`Ghost · ${name}`}
+            </T>
+          </View>
+          {ghost && <WebView source={{ html: ghost }} originWhitelist={['*']} style={{ flex: 1 }} />}
+        </View>
+      </Modal>
     </>
   );
 }
@@ -2292,6 +2351,46 @@ function PisteHistory({ name, history, current }: { name: string; history: Piste
 const fmtRecord = (r: RecordItem) =>
   r.unit === 'km/u' || r.unit === 'km' ? `${nl1(r.value)} ${r.unit}` : `${int(r.value)}${r.unit ? ` ${r.unit}` : ''}`;
 const shortDate = (t: number) => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** Stars, snow, who you skied with and a few words for one day (saved as you type). */
+function NoteCard({ id }: { id: number }) {
+  const t = useTheme();
+  const [n, setN] = useState<DayNote>(() => getNote(id));
+  const update = (p: Partial<DayNote>) =>
+    setN((cur) => {
+      const next = { ...cur, ...p };
+      saveNote(id, next);
+      return next;
+    });
+  const input = { borderWidth: 1, borderColor: t.c.divider, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, color: t.c.text, fontSize: 15 } as const;
+  return (
+    <Card style={{ gap: 10 }}>
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        {[1, 2, 3, 4, 5].map((k) => (
+          <Pressable key={k} onPress={() => (haptic.select(), update({ stars: n.stars === k ? 0 : k }))} hitSlop={6}>
+            <T size={30} color={k <= n.stars ? '#F5B301' : t.c.muted}>
+              {k <= n.stars ? '★' : '☆'}
+            </T>
+          </Pressable>
+        ))}
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {SNOW.map((w) => (
+          <Chip key={w} on={n.snow.includes(w)} title={w} onPress={() => update({ snow: n.snow.includes(w) ? n.snow.filter((x) => x !== w) : [...n.snow, w] })} />
+        ))}
+      </View>
+      <TextInput value={n.who} onChangeText={(v) => update({ who: v })} placeholder="Met wie? (bv. Sanne, Tom)" placeholderTextColor={t.c.muted} style={input} />
+      <TextInput
+        value={n.text}
+        onChangeText={(v) => update({ text: v })}
+        placeholder="Notitie: hoe was het?"
+        placeholderTextColor={t.c.muted}
+        multiline
+        style={[input, { minHeight: 70, textAlignVertical: 'top' }]}
+      />
+    </Card>
+  );
+}
 
 function Chip({ on, title, onPress }: { on: boolean; title: string; onPress: () => void }) {
   const t = useTheme();
@@ -2874,6 +2973,18 @@ function ManeuverIcon({ m, color }: { m: Maneuver; color: string }) {
 }
 
 /** Following a planned tour: the step you are on in big letters, the next one, and the map following you. */
+/** Vibration patterns for navigation cues (ms: wait, on, off, on, …). */
+const BUZZ = {
+  pre: [0, 600],
+  now: [0, 250, 150, 250, 150, 250],
+  off: [0, 800, 300, 800],
+  arrive: [0, 200, 100, 200, 100, 700],
+} satisfies Record<string, number[]>;
+const cueKind = (ms: Maneuver[], txt: string): 'pre' | 'now' | 'arrive' => {
+  const m = ms.find((x) => x.now === txt);
+  return !m ? 'pre' : m.kind === 'arrive' ? 'arrive' : 'now';
+};
+
 function NavScreen({ onBack }: { onBack: () => void }) {
   useKeepAwake();
   const t = useTheme();
@@ -2903,13 +3014,27 @@ function NavScreen({ onBack }: { onBack: () => void }) {
   const said = useRef(new Set<string>());
   const lastReplanSpoken = useRef(false);
   const offSaid = useRef(false);
-  const say = useCallback((text: string) => {
+  const [buzz, setBuzz] = useState(() => getSetting('navBuzz') !== '0');
+  const buzzRef = useRef(buzz);
+  buzzRef.current = buzz;
+  const [pocket, setPocket] = useState(false);
+  const say = useCallback((text: string, kind: 'pre' | 'now' | 'off' | 'arrive' | 'info' = 'info') => {
     if (voiceRef.current) Speech.speak(text, { language: 'nl-NL', rate: 1.0 });
+    // vibration, for a phone on silent in your pocket: 1 long = soon, 3 short = now, 2 long = off the route
+    if (buzzRef.current && kind !== 'info') Vibration.vibrate(BUZZ[kind]);
   }, []);
-  useEffect(() => () => void Speech.stop(), []);
+  useEffect(
+    () => () => {
+      Speech.stop();
+      Vibration.cancel();
+      clearNavStep();
+    },
+    [],
+  );
   const [mapH, setMapH] = useState(0);
   const navRef = useRef<NavState>({ along: 0, offSince: null });
   const lastLeg = useRef(0);
+  const lastStepKey = useRef('');
   const lastStop = useRef(0);
   const lastReplan = useRef(0);
   const doneRef = useRef(false);
@@ -2971,7 +3096,7 @@ function NavScreen({ onBack }: { onBack: () => void }) {
     if (!plan || !maneuvers.length) return;
     if (plan.offset > 0 || lastReplanSpoken.current) say('Nieuwe route berekend.');
     lastReplanSpoken.current = true;
-    for (const txt of announcements(maneuvers, navRef.current.along, said.current)) say(txt);
+    for (const txt of announcements(maneuvers, navRef.current.along, said.current)) say(txt, cueKind(maneuvers, txt));
   }, [maneuvers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // follow
@@ -2983,10 +3108,18 @@ function NavScreen({ onBack }: { onBack: () => void }) {
     setInfo(x);
     if (!x.off) {
       offSaid.current = false;
-      for (const txt of announcements(maneuvers, x.state.along, said.current)) say(txt);
+      for (const txt of announcements(maneuvers, x.state.along, said.current)) say(txt, cueKind(maneuvers, txt));
     } else if (x.offFor > 10 && !offSaid.current) {
       offSaid.current = true;
-      say('Je wijkt af van de route.');
+      say('Je wijkt af van de route.', 'off');
+    }
+    // next step on the lock screen (updated per step and per 50 m)
+    const nx = nextManeuver(maneuvers, x.state.along);
+    const stepKey = nx ? `${nx.i}:${Math.round(nx.d / 50)}` : 'done';
+    if (stepKey !== lastStepKey.current) {
+      lastStepKey.current = stepKey;
+      if (x.done || !nx) showNavStep('Bestemming bereikt', plan.stops[plan.stops.length - 1]?.label ?? '');
+      else showNavStep(`${nx.d < 40 ? 'Nu' : `Over ${Math.max(50, Math.round(nx.d / 50) * 50)} m`}: ${nx.m.title}`, nx.m.hint || `nog ${distText(x.left)}`);
     }
     if (x.leg !== lastLeg.current) {
       lastLeg.current = x.leg;
@@ -3129,9 +3262,31 @@ function NavScreen({ onBack }: { onBack: () => void }) {
               else Speech.speak('Gesproken aanwijzingen aan.', { language: 'nl-NL' });
             }}
           />
+          <Btn
+            title={buzz ? '📳' : '📴'}
+            kind="secondary"
+            onPress={() => {
+              const v = !buzz;
+              setBuzz(v);
+              setSetting('navBuzz', v ? '1' : '0');
+              if (v) Vibration.vibrate(BUZZ.pre);
+            }}
+          />
+          <Btn title="Zak" kind="secondary" onPress={() => setPocket(true)} />
           <Btn title={done ? 'Klaar' : 'Stop'} kind={done ? 'primary' : 'danger'} onPress={onBack} flex />
         </View>
       </View>
+      {pocket && (
+        <Pressable
+          onLongPress={() => setPocket(false)}
+          delayLongPress={1500}
+          style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 30 }}
+        >
+          <Text style={{ color: '#3A3A3A', fontSize: 15, textAlign: 'center' }}>
+            {'Zakmodus: navigatie loopt door en trilt bij elke aanwijzing.\n1 lang = straks · 3 kort = nu · 2 lang = afgeweken\n\nHoud 1,5 s vast om terug te gaan.'}
+          </Text>
+        </Pressable>
+      )}
 
       <Modal visible={showSteps} transparent animationType="slide" onRequestClose={() => setShowSteps(false)}>
         <Pressable onPress={() => setShowSteps(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
@@ -3167,6 +3322,7 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
   const best = useMemo(() => days.reduce<DaySummary | null>((m, d) => (!m || d.stats.descent > m.stats.descent ? d : m), null), [days]);
   const pistes = useMemo(() => topPistesBetween(from, to, 3), [from, to]);
   const counts = useMemo(() => seasonCounts(from, to), [from, to]);
+  const notes = useMemo(() => summarizeNotes(days.map((d) => ({ id: d.id, note: getNote(d.id) }))), [days]);
   const peak = useMemo(() => {
     const max = (f: (d: DaySummary) => number) => days.reduce<DaySummary | null>((m, d) => (!m || f(d) > f(m) ? d : m), null);
     return {
@@ -3371,6 +3527,38 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
           </View>
         ))}
       </Card>
+
+      {notes.rated + notes.snow.length + notes.buddies.length > 0 && (
+        <>
+          <SectionTitle>Jouw notities</SectionTitle>
+          <Card>
+            {notes.rated > 0 && (
+              <View style={{ paddingVertical: 6 }}>
+                <T size={12} color={t.c.muted}>{`Gemiddeld (${notes.rated} ${notes.rated === 1 ? 'dag' : 'dagen'} beoordeeld)`}</T>
+                <T kind="semibold" size={15}>{`${'★'.repeat(Math.round(notes.avg))}${'☆'.repeat(5 - Math.round(notes.avg))} ${nl1(notes.avg)}`}</T>
+              </View>
+            )}
+            {notes.best && (
+              <Pressable onPress={() => onOpen(notes.best!.id)} style={{ paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider }}>
+                <T size={12} color={t.c.muted}>Mooiste dag volgens jou</T>
+                <T kind="semibold" size={15}>{`${shortDate(getSession(notes.best.id)?.start ?? 0)} · ${'★'.repeat(notes.best.stars)}`}</T>
+              </Pressable>
+            )}
+            {notes.snow.length > 0 && (
+              <View style={{ paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider }}>
+                <T size={12} color={t.c.muted}>Sneeuw</T>
+                <T kind="semibold" size={15}>{notes.snow.map(([w, k]) => `${w} ${k}×`).join(' · ')}</T>
+              </View>
+            )}
+            {notes.buddies.length > 0 && (
+              <View style={{ paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider }}>
+                <T size={12} color={t.c.muted}>Vaakst mee</T>
+                <T kind="semibold" size={15}>{notes.buddies.slice(0, 4).map(([w, k]) => `${w} ${k}×`).join(' · ')}</T>
+              </View>
+            )}
+          </Card>
+        </>
+      )}
 
       <SectionTitle>Hoogtepunten</SectionTitle>
       <Card>
@@ -4279,6 +4467,26 @@ const regions = () => (regionCache ??= buildRegions(allAreas()).filter((r) => r.
 const resetRegions = () => {
   regionCache = null;
 };
+/** Challenges in every ski area you skied; celebrates the ones completed since last time. */
+function checkChallenges(): Challenge[] {
+  try {
+    const runs = doneCounts('run');
+    const lifts = doneCounts('lift');
+    const all = regions()
+      .filter((r) => r.pistes.some((p) => runs.has(p.key)))
+      .flatMap((r) => challengesFor(r.key, regionName(r, runs), regionStats(r, runs, lifts)));
+    const seen = new Set<string>(JSON.parse(getSetting('challengesSeen') ?? '[]') as string[]);
+    const fresh = newlyComplete(all, seen);
+    // first run ever: mark what is already complete as seen, without a party for old days
+    const first = getSetting('challengesSeen') == null;
+    for (const c of all) if (c.complete) seen.add(c.id);
+    setSetting('challengesSeen', JSON.stringify([...seen]));
+    return first ? [] : fresh;
+  } catch {
+    return [];
+  }
+}
+
 /** Sets up navigation from where you are to your hotel. Returns false when no hotel or no pistes there. */
 function hotelTour(): boolean {
   let h: { lat: number; lon: number } | null = null;
@@ -4494,6 +4702,21 @@ function CollectScreen({ regionKey, onBack }: { regionKey: string; onBack: () =>
               <T size={13} color={t.c.muted}>{`${d.done} / ${d.total}`}</T>
             </View>
             <ProgressBar value={d.total ? d.done / d.total : 0} />
+          </View>
+        ))}
+      </Card>
+      <SectionTitle>Uitdagingen</SectionTitle>
+      <Card style={{ gap: 10 }}>
+        {challengesFor(region.key, data.name, stats).map((c) => (
+          <View key={c.id}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <T size={16}>{c.complete ? '✅' : c.emoji}</T>
+              <T kind="semibold" size={14} style={{ flex: 1 }} numberOfLines={2}>
+                {c.title}
+              </T>
+              <T size={13} color={c.complete ? t.c.accent : t.c.muted}>{c.complete ? 'Gehaald!' : `nog ${c.total - c.done}`}</T>
+            </View>
+            <ProgressBar value={c.total ? c.done / c.total : 0} />
           </View>
         ))}
       </Card>

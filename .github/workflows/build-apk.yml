@@ -58,6 +58,8 @@ jobs:
         run: npx tsx scripts/uv-test.ts
       - name: Test terrain heights (DEM)
         run: npx tsx scripts/terrain-test.ts
+      - name: Round 8 test (challenges, notes, day report, ghost)
+        run: npx tsx scripts/round8-test.ts
 
       - name: Set version
         run: |

@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Local notifications: "you forgot to stop" reminder and (optional, off by default) a short message after each run.
 import { uvPlan, uvToday } from './uv';
+import { dayReport } from './report';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { analyse } from './analysis';
-import { getPointsSince, getSession, getSetting, setSetting } from './db';
+import { getPoints, getPointsSince, getSession, getSetting, setSetting } from './db';
 import type { Point } from './analysis';
 import { nextMorning } from './stations';
 
@@ -19,6 +20,25 @@ export async function setupNotifications(): Promise<void> {
       name: 'Skidag',
       importance: Notifications.AndroidImportance.DEFAULT,
     });
+  if (Platform.OS === 'android')
+    await Notifications.setNotificationChannelAsync(NAV_CHANNEL, {
+      name: 'Navigatie',
+      importance: Notifications.AndroidImportance.LOW, // no sound, no pop-up: the app vibrates itself
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    });
+}
+
+const NAV_CHANNEL = 'skitracker-nav';
+/** Ongoing notification with the next navigation step (lock screen, pulled-down shade). */
+export async function showNavStep(title: string, body: string): Promise<void> {
+  await Notifications.scheduleNotificationAsync({
+    identifier: 'nav-step',
+    content: { title, body, sticky: true, autoDismiss: false, ...(Platform.OS === 'android' ? { channelId: NAV_CHANNEL } : {}) },
+    trigger: null,
+  }).catch(() => null);
+}
+export async function clearNavStep(): Promise<void> {
+  await Notifications.dismissNotificationAsync('nav-step').catch(() => {});
 }
 
 export async function requestNotificationPermission(): Promise<boolean> {
@@ -131,4 +151,14 @@ export async function uvCheck(lat: number, lon: number): Promise<void> {
   } finally {
     uvBusy = false;
   }
+}
+
+/** After a real ski day: a notification with the key numbers; a tap opens the day. */
+export async function showDayReport(sessionId: number): Promise<void> {
+  const r = dayReport(analyse(getPoints(sessionId)));
+  if (!r) return;
+  await Notifications.scheduleNotificationAsync({
+    content: { title: r.title, body: r.body, data: { action: 'open', id: sessionId }, ...(Platform.OS === 'android' ? { channelId: CHANNEL } : {}) },
+    trigger: null,
+  }).catch(() => null);
 }
