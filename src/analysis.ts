@@ -209,7 +209,7 @@ function pathDistance(points: Point[], from: number, to: number): number {
 }
 
 /** Split [from,to] wherever the skier stood still for a long time (lunch, waiting for friends). */
-function splitOnStops(points: Point[], speed: number[], from: number, to: number): [number, number][] {
+function splitOnStops(points: Point[], speed: number[], from: number, to: number, minStop = STOP_SPLIT_SECONDS): [number, number][] {
   const parts: [number, number][] = [];
   let partStart = from;
   let i = from;
@@ -217,7 +217,7 @@ function splitOnStops(points: Point[], speed: number[], from: number, to: number
     if (speed[i] < MOVING_SPEED) {
       let j = i;
       while (j + 1 <= to && speed[j + 1] < MOVING_SPEED) j++;
-      if ((points[j].t - points[i].t) / 1000 >= STOP_SPLIT_SECONDS) {
+      if ((points[j].t - points[i].t) / 1000 >= minStop) {
         if (i - 1 > partStart) parts.push([partStart, i - 1]);
         partStart = j + 1;
       }
@@ -301,6 +301,29 @@ function buildSegment(
   };
 }
 
+/**
+ * Riding a gondola or chair DOWN looks like a run (height drops). It is told apart by being dead
+ * straight over a long distance at an even speed; skiing curves and changes speed all the time.
+ */
+export function isRideDown(points: Point[], speed: number[], from: number, to: number, s: Segment): boolean {
+  if (s.distance < 400 || s.duration < 60) return false;
+  // straightness on fixes ~20 s apart, so GPS jitter between single fixes does not count as curving
+  let path = 0;
+  let prev = from;
+  for (let i = from + 1; i <= to; i++)
+    if (i === to || points[i].t - points[prev].t >= 20000) {
+      path += haversine(points[prev], points[i]);
+      prev = i;
+    }
+  if (path <= 0 || haversine(points[from], points[to]) / path < 0.95) return false;
+  const v: number[] = [];
+  for (let i = from; i <= to; i++) if (speed[i] >= MOVING_SPEED) v.push(speed[i]);
+  if (v.length < 10) return false;
+  const mean = v.reduce((n, x) => n + x, 0) / v.length;
+  const sd = Math.sqrt(v.reduce((n, x) => n + (x - mean) ** 2, 0) / v.length);
+  return mean >= 2 && mean <= 9 && sd / mean < 0.2;
+}
+
 export function segment(points: Point[], alt: number[], speed: number[]): Segment[] {
   const ext = zigzag(alt);
   const segs: Segment[] = [];
@@ -308,7 +331,21 @@ export function segment(points: Point[], alt: number[], speed: number[]): Segmen
     const a = ext[k];
     const b = ext[k + 1];
     const kind: SegmentKind = alt[b] < alt[a] ? 'run' : 'lift';
-    const parts = kind === 'run' ? splitOnStops(points, speed, a, b) : [[a, b] as [number, number]];
+    let parts = kind === 'run' ? splitOnStops(points, speed, a, b) : [[a, b] as [number, number]];
+    if (kind === 'run') {
+      // a ride down by gondola sits between short stops (boarding, getting off): take it out
+      const out: [number, number][] = [];
+      for (const [pa, pb] of parts) {
+        const subs = splitOnStops(points, speed, pa, pb, 30);
+        const down = subs.map(([x, y]) => {
+          const [ta, tb] = trim(speed, x, y);
+          return tb > ta && isRideDown(points, speed, ta, tb, buildSegment('run', points, alt, speed, ta, tb));
+        });
+        if (down.some(Boolean)) subs.forEach((sp, k) => !down[k] && out.push(sp));
+        else out.push([pa, pb]);
+      }
+      parts = out;
+    }
     for (const [pa, pb] of parts) {
       const [ta, tb] = kind === 'run' ? trim(speed, pa, pb) : trimClimb(points, alt, speed, pa, pb);
       if (tb <= ta) continue;

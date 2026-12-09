@@ -516,6 +516,17 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - De status "Pauze" op het startscherm heet nu "Stilstand"; het was geen pauzeknop.
 - Getest: tsc. De databasefuncties zijn niet getest in de container (expo-sqlite draait alleen op het toestel).
 
+## Update: gondel naar beneden telt niet meer als afdaling (nog niet gebouwd; komt in de build van vanavond)
+- **Gevonden bij de vraag over auto-stop (9 dec):** met de gondel of stoeltjeslift naar beneden telde als een afdaling. De hoogte daalt immers.
+- **Oplossing:** `isRideDown()` in `src/analysis.ts`. Een stuk omlaag is een liftrit als het:
+  - minstens 400 m en 60 s duurt;
+  - recht is: hemelsbreed / afgelegde weg ≥ 0,95, gemeten op punten ~20 s uit elkaar, zodat GPS-ruis niet als bochten telt;
+  - een gelijkmatige snelheid heeft: gemiddeld 2–9 m/s met een variatiecoëfficiënt < 0,2.
+  - Skiën heeft bochten en wisselt van snelheid, dus valt daar niet onder.
+  - De afdaling wordt eerst geknipt bij stilstand van ≥ 30 s (instappen en uitstappen), zodat de rit los van een afdaling ervoor of erna beoordeeld wordt. Wordt een rit herkend, dan verdwijnt alleen die rit; de rest blijft een afdaling.
+- Test `scripts/ridedown-test.ts` (in CI): 5 seeds, telkens 3 runs met en zonder gondel naar beneden, hoogtemeters gelijk (±30 m). Een rechte, versnellende schuss van 600 m blijft een afdaling. `simulate` 10/10 en alle 14 tests slagen.
+- **Auto-stop (vraag van de gebruiker):** de opname stopt alleen vanzelf bij het hotel (ingesteld, vanaf 14:00, na > 1 km weg geweest, 3 min binnen 200 m). Niet in de gondel naar beneden. Zonder hotel komt na 15:00 bij 60 min stilstand een stopherinnering.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
