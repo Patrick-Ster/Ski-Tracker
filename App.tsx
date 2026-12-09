@@ -4245,25 +4245,17 @@ function RecordingSection() {
         def
         onChange={() => syncGeofences().then(setGeo).catch(() => setGeo('error'))}
       />
-      <SettingSwitch
-        title="Ochtendmelding"
-        sub="Na een skidag om 08:30 de volgende ochtend: „Gaan we skiën?” Eén tik start de opname. Vervalt zodra de opname al loopt."
-        keyName="morningReminder"
-        def
-      />
-      <SettingSwitch
-        title="Zonnebrandmelding"
-        sub="Bij de eerste GPS-punten van de dag: de UV-index van vandaag. Vanaf UV 6 een melding om je in te smeren, en om 12:30 nog een keer."
-        keyName="uvReminder"
-        def
-      />
       {geoText ? (
-        <T size={12} color={geo === 'no-permission' ? t.c.rec : t.c.muted} style={{ marginBottom: 6 }}>
+        <T size={12} color={geo === 'no-permission' ? t.c.rec : t.c.muted} style={{ marginBottom: 8 }}>
           {geoText}
         </T>
       ) : null}
-      {geo === 'no-permission' && <Btn title="Open Android-instellingen" kind="secondary" height={44} onPress={() => Linking.openSettings()} />}
-      <View style={{ height: 1, backgroundColor: t.c.divider, marginTop: 8 }} />
+      {geo === 'no-permission' && (
+        <View style={{ marginBottom: 8 }}>
+          <Btn title="Open Android-instellingen" kind="secondary" height={44} onPress={() => Linking.openSettings()} />
+        </View>
+      )}
+      <View style={{ height: 1, backgroundColor: t.c.divider }} />
       <HotelSetting />
       <View style={{ height: 1, backgroundColor: t.c.divider }} />
       <SettingSwitch
@@ -5377,38 +5369,74 @@ function BackupSection() {
 }
 
 // --- Settings -------------------------------------------------------------------
-function ThemePreview({ theme, selected, onPress }: { theme: Theme; selected: boolean; onPress: () => void }) {
+/** Compact style choice: three tiles in a row. */
+function ThemeTile({ theme, selected, onPress }: { theme: Theme; selected: boolean; onPress: () => void }) {
   const t = useTheme();
   return (
     <Pressable
       accessibilityRole="radio"
       accessibilityState={{ selected }}
+      accessibilityLabel={`Stijl ${theme.name}`}
       onPress={onPress}
-      style={{
-        borderRadius: 16,
-        borderWidth: selected ? 3 : 1,
-        borderColor: selected ? t.c.accent : t.c.divider,
-        backgroundColor: theme.c.bg,
-        padding: 14,
-        marginBottom: 10,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 14,
-      }}
+      style={{ flex: 1, borderRadius: 14, borderWidth: selected ? 2.5 : 1, borderColor: selected ? t.c.accent : t.c.divider, backgroundColor: theme.c.bg, padding: 10, alignItems: 'center', gap: 8 }}
     >
-      <View style={{ width: 92, height: 72, borderRadius: theme.radius, backgroundColor: theme.c.hero === 'transparent' ? theme.c.surface : theme.c.hero, borderWidth: theme.borderWidth, borderColor: theme.c.border, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ fontFamily: theme.f.display, fontSize: 36, color: theme.c.onHero }}>54,2</Text>
+      <View style={{ width: '100%', height: 54, borderRadius: Math.min(theme.radius, 12), backgroundColor: theme.c.hero === 'transparent' ? theme.c.surface : theme.c.hero, borderWidth: theme.borderWidth, borderColor: theme.c.border, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ fontFamily: theme.f.display, fontSize: 26, color: theme.c.onHero }}>54,2</Text>
       </View>
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: theme.f.heading, fontSize: 20, color: theme.c.text }}>{theme.upper ? theme.name.toUpperCase() : theme.name}</Text>
-        <Text style={{ fontFamily: theme.f.body, fontSize: 13, color: theme.c.muted, marginTop: 2 }}>{theme.tagline}</Text>
-        <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
-          {[theme.c.accent, theme.c.rec, theme.c.pisteBlue, theme.c.pisteRed, theme.c.pisteBlack].map((c, i) => (
-            <View key={i} style={{ width: 16, height: 16, borderRadius: 4, backgroundColor: c, borderWidth: 1, borderColor: theme.c.divider }} />
-          ))}
-        </View>
+      <Text numberOfLines={1} style={{ fontFamily: theme.f.heading, fontSize: 14, color: theme.c.text }}>
+        {theme.upper ? theme.name.toUpperCase() : theme.name}
+      </Text>
+      <View style={{ flexDirection: 'row', gap: 4 }}>
+        {[theme.c.accent, theme.c.rec, theme.c.pisteBlue, theme.c.pisteRed].map((c, i) => (
+          <View key={i} style={{ width: 11, height: 11, borderRadius: 3, backgroundColor: c, borderWidth: 1, borderColor: theme.c.divider }} />
+        ))}
       </View>
     </Pressable>
+  );
+}
+
+/** Heading of a group of settings: icon, small caps label and a one-line explanation. */
+function GroupTitle({ icon, title, sub }: { icon: string; title: string; sub?: string }) {
+  const t = useTheme();
+  return (
+    <View style={{ marginTop: 28, marginBottom: 8, paddingHorizontal: 4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <T size={15}>{icon}</T>
+        <T kind="semibold" size={12} color={t.c.muted} style={{ letterSpacing: 1.2 }}>
+          {title.toUpperCase()}
+        </T>
+        <View style={{ flex: 1, height: 1, backgroundColor: t.c.divider }} />
+      </View>
+      {!!sub && (
+        <T size={12} color={t.c.muted} style={{ marginTop: 4 }}>
+          {sub}
+        </T>
+      )}
+    </View>
+  );
+}
+
+const Hair = () => {
+  const t = useTheme();
+  return <View style={{ height: 1, backgroundColor: t.c.divider }} />;
+};
+
+/** Collapsed by default: help and fine print that you rarely need. */
+function Fold({ title, children }: { title: string; children: ReactNode }) {
+  const t = useTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <Card style={{ paddingVertical: 4 }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((o) => !o)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 8 }}>
+        <T kind="semibold" size={15} style={{ flex: 1 }}>
+          {title}
+        </T>
+        <T size={14} color={t.c.muted}>
+          {open ? '▲' : '▼'}
+        </T>
+      </Pressable>
+      {open && <View style={{ paddingBottom: 12 }}>{children}</View>}
+    </Card>
   );
 }
 
@@ -5435,11 +5463,13 @@ function SettingsScreen({
         </T>
       </View>
 
-      <SectionTitle>Stijl</SectionTitle>
-      {(Object.keys(THEMES) as ThemeId[]).map((id) => (
-        <ThemePreview key={id} theme={THEMES[id]} selected={id === current} onPress={() => onChoose(id)} />
-      ))}
-      <Card style={{ marginTop: 4 }}>
+      <GroupTitle icon="🎨" title="Weergave" sub="Hoe de app eruitziet." />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {(Object.keys(THEMES) as ThemeId[]).map((id) => (
+          <ThemeTile key={id} theme={THEMES[id]} selected={id === current} onPress={() => onChoose(id)} />
+        ))}
+      </View>
+      <Card style={{ marginTop: 10 }}>
         <SettingSwitch
           title="Zonmodus"
           sub="Grotere tekst en maximaal contrast, voor fel zonlicht en een zonnebril. Werkt met elke stijl."
@@ -5447,7 +5477,7 @@ function SettingsScreen({
           def={false}
           onChange={onStyle}
         />
-        <View style={{ height: 1, backgroundColor: t.c.divider }} />
+        <Hair />
         <SettingSwitch
           title="Donker na zonsondergang"
           sub="Schakelt automatisch naar Gletsjer (donker) tussen zonsondergang en zonsopkomst op de plek waar je bent."
@@ -5457,7 +5487,10 @@ function SettingsScreen({
         />
       </Card>
 
-      <SectionTitle>Meldingen</SectionTitle>
+      <GroupTitle icon="⏺️" title="Opnemen" sub="Starten, stoppen en GPS." />
+      <RecordingSection />
+
+      <GroupTitle icon="🔔" title="Meldingen" />
       <Card>
         <SettingSwitch
           title="Herinnering om te stoppen"
@@ -5465,7 +5498,21 @@ function SettingsScreen({
           keyName="stopReminder"
           def
         />
-        <View style={{ height: 1, backgroundColor: t.c.divider }} />
+        <Hair />
+        <SettingSwitch
+          title="Ochtendmelding"
+          sub="Na een skidag om 08:30 de volgende ochtend: „Gaan we skiën?” Eén tik start de opname."
+          keyName="morningReminder"
+          def
+        />
+        <Hair />
+        <SettingSwitch
+          title="Zonnebrandmelding"
+          sub="De UV-index van vandaag. Vanaf UV 6 een melding om je in te smeren, en om 12:30 nog een keer."
+          keyName="uvReminder"
+          def
+        />
+        <Hair />
         <SettingSwitch
           title="Melding na elke afdaling"
           sub="Topsnelheid en hoogtemeters op je vergrendelscherm"
@@ -5474,38 +5521,35 @@ function SettingsScreen({
         />
       </Card>
 
-      <SectionTitle>Opnemen</SectionTitle>
-      <RecordingSection />
-
-      <SectionTitle>Profiel</SectionTitle>
+      <GroupTitle icon="👤" title="Profiel" />
       <WeightSetting />
 
-      <SectionTitle>Pistes offline</SectionTitle>
+      <GroupTitle icon="🗺️" title="Pistes offline" sub="Pistes en hoogtes vooraf downloaden voor gebruik zonder bereik." />
       <OfflineSection />
 
-      <SectionTitle>Back-up</SectionTitle>
+      <GroupTitle icon="💾" title="Back-up en import" sub="Je skidagen veilig bewaren of overzetten." />
       <BackupSection />
 
-      <SectionTitle>Betrouwbaar opnemen op OnePlus</SectionTitle>
-      <Card>
-        <T size={14} style={{ lineHeight: 21 }}>
-          OxygenOS stopt apps op de achtergrond om batterij te sparen. Zet in de app-instellingen van SkiTracker:
-          {'\n'}• Batterij → Batterijgebruik: <T kind="semibold" size={14}>Onbeperkt</T>
-          {'\n'}• Locatie: <T kind="semibold" size={14}>Altijd toestaan</T>, nauwkeurige locatie aan
-          {'\n'}• Meldingen aan (de opnamemelding houdt de app in leven)
-          {'\n'}• Vergrendel de app eventueel in het recente-apps-overzicht
-        </T>
-        <View style={{ marginTop: 12 }}>
-          <Btn title="Open app-instellingen" kind="secondary" onPress={() => Linking.openSettings()} />
-        </View>
-      </Card>
-
-      <SectionTitle>Over</SectionTitle>
-      <T size={13} color={t.c.muted} style={{ lineHeight: 19 }}>
-        © 2026 Patrick-Ster. Alle rechten voorbehouden.{'\n'}Kaartdata © OpenStreetMap-bijdragers (ODbL), kaart ©
-        OpenTopoMap (CC-BY-SA), CARTO, satellietbeelden © Esri/Maxar, pistes © OpenSnowMap.org, piste- en liftnamen via Overpass API, weer © Open-Meteo.com (CC BY 4.0). Kaartbibliotheek Leaflet (BSD-2). Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open
-        Font License).
-      </T>
+      <GroupTitle icon="❓" title="Hulp en info" />
+      <View style={{ gap: 8 }}>
+        <Fold title="Stopt de opname op de achtergrond? (OnePlus)">
+          <T size={14} style={{ lineHeight: 21 }}>
+            OxygenOS stopt apps op de achtergrond om batterij te sparen. Zet in de app-instellingen van SkiTracker:
+            {'\n'}• Batterij → Batterijgebruik: <T kind="semibold" size={14}>Onbeperkt</T>
+            {'\n'}• Locatie: <T kind="semibold" size={14}>Altijd toestaan</T>, nauwkeurige locatie aan
+            {'\n'}• Meldingen aan (de opnamemelding houdt de app in leven)
+            {'\n'}• Vergrendel de app eventueel in het recente-apps-overzicht
+          </T>
+          <View style={{ marginTop: 12 }}>
+            <Btn title="Open app-instellingen" kind="secondary" onPress={() => Linking.openSettings()} />
+          </View>
+        </Fold>
+        <Fold title="Over SkiTracker en bronnen">
+          <T size={13} color={t.c.muted} style={{ lineHeight: 19 }}>
+            © 2026 Patrick-Ster. Alle rechten voorbehouden.{'\n\n'}Kaartdata © OpenStreetMap-bijdragers (ODbL), kaart © OpenTopoMap (CC-BY-SA), CARTO, satellietbeelden © Esri/Maxar, pistes © OpenSnowMap.org, piste- en liftnamen via Overpass API, weer © Open-Meteo.com (CC BY 4.0), hoogtes © AWS Terrain Tiles. Kaartbibliotheek Leaflet (BSD-2). Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open Font License).
+          </T>
+        </Fold>
+      </View>
     </ScrollView>
   );
 }

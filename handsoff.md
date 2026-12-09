@@ -640,6 +640,20 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **What failed + why:** niets. Records gelden alleen voor gematchte pistes; afdalingen zonder pistenaam hebben geen record.
 - **Next step:** na een tweede dag op een bekende piste kijken of de melding klopt met de tabel in "Op deze piste".
 
+## Update: instellingenpagina opnieuw ingedeeld (nog niet gebouwd)
+- **The goal:** de pagina zag er rommelig uit: losse kaarten zonder vaste volgorde, meldingen op twee plekken (de ochtend- en zonnebrandmelding stonden onder "Opnemen"), drie grote stijlkaarten onder elkaar en veel tekst tussen de schakelaars.
+- **Nieuwe indeling**, elke groep met een kop (icoon, kleine hoofdletters, dunne lijn en een regel uitleg):
+  1. Weergave: stijl (3 compacte tegels naast elkaar), zonmodus, donker na zonsondergang.
+  2. Opnemen: automatisch starten, automatisch stoppen bij hotel, accubesparing, hoogte-info.
+  3. Meldingen: alle vier bij elkaar (herinnering om te stoppen, ochtend, zonnebrand, na elke afdaling).
+  4. Profiel: gewicht.
+  5. Pistes offline.
+  6. Back-up en import.
+  7. Hulp en info: twee uitklapbare blokken (OnePlus-batterij en over/bronnen), standaard dicht.
+- **Files involved:** alleen `App.tsx`: `SettingsScreen`, `RecordingSection`, en nieuw `ThemeTile`, `GroupTitle`, `Hair`, `Fold`. Er is geen instelling toegevoegd of verwijderd; de bronnenlijst noemt nu ook de AWS Terrain Tiles.
+- **What failed + why:** niets. Tsc en de bundle-check slagen, maar de pagina is niet op een apparaat bekeken (geen schermafbeelding mogelijk in deze omgeving).
+- **Next step:** in de volgende build de pagina doorlopen in alle 3 de stijlen en in zonmodus. Let op de drie stijltegels op een smal scherm.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
