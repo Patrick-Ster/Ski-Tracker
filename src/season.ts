@@ -3,7 +3,7 @@
 import { analyse, DayStats, hasTerrain } from './analysis';
 import { getDb, getPoints, listSessions, Session } from './db';
 
-const SUMMARY_VERSION = 5; // bump when the analysis changes, so cached summaries are recomputed (3: sea-level altitude, barometer; 4: metHours; 5: terrain heights)
+const SUMMARY_VERSION = 6; // bump when the analysis changes, so cached summaries are recomputed (3: sea-level altitude, barometer; 4: metHours; 5: terrain heights; 6: moving average speed)
 
 export type DaySummary = { id: number; start: number; end: number | null; name: string | null; stats: DayStats };
 

@@ -527,6 +527,24 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - Test `scripts/ridedown-test.ts` (in CI): 5 seeds, telkens 3 runs met en zonder gondel naar beneden, hoogtemeters gelijk (±30 m). Een rechte, versnellende schuss van 600 m blijft een afdaling. `simulate` 10/10 en alle 14 tests slagen.
 - **Auto-stop (vraag van de gebruiker):** de opname stopt alleen vanzelf bij het hotel (ingesteld, vanaf 14:00, na > 1 km weg geweest, 3 min binnen 200 m). Niet in de gondel naar beneden. Zonder hotel komt na 15:00 bij 60 min stilstand een stopherinnering.
 
+## Update: vergelijking met Ski Tracks op echte data (9 dec) + gemiddelde snelheid in beweging (nog niet gebouwd)
+- De gebruiker stuurde de GPX van Ski Tracks van 9 dec (Seiser Alm, 4.245 punten, 10:44–15:33) plus de eindstand. **De GPX staat bewust niet in de repo** (openbaar, bevat locaties).
+- **Eindstand Ski Tracks:** 18 runs, ski vertical 2.345 m, lift 1.547 m, ski 14,4 km, gem. 24,6 km/u, max 62,2 km/u, hoogte 996–2.076 m.
+  - Ski Tracks telt de gondel naar beneden (Seiser Alm Bahn, ~1.860 → 997 m) als afdaling. Zonder die rit: 17 runs en ~1.480 m.
+- **Onze analyse op dezelfde GPX:**
+  - alleen GPS: 18 runs, 18 liften, 1.950 m omlaag, 2.243 m omhoog, 13,6 km;
+  - met terreinmodel: 16 runs, 14 liften, 2.030 m omlaag, 1.979 m omhoog, 17,2 km, gem. 26,0 km/u;
+  - de gondel naar beneden telt niet mee;
+  - EURO-lift elke keer ~100 m (1.806 → 1.906 m; bord 1.916 m).
+- **Gemiddelde snelheid aangepast:** eerst afstand / hele duur van de afdaling (inclusief stops onder 3 min) → 17,3 km/u. Nu alleen de tijd in beweging (≥ 5,4 km/u, intervallen ≤ 30 s), zoals de "ski avg" van Ski Tracks → 26,0 km/u, tegen 24,6 bij Ski Tracks.
+  - `Segment.movingTime`; `avgSpeed` van een afdaling en `avgRunSpeed` gebruiken die.
+  - `SUMMARY_VERSION` 6.
+- **Open:**
+  - Onze hoogtemeters omhoog én omlaag liggen ~30% boven die van Ski Tracks. Beide zijn intern consistent (omhoog ≈ omlaag).
+  - De GPX van Ski Tracks heeft 32 gaten van meer dan 1 min (stilstand wordt overgeslagen); een deel van het verschil kan daar liggen.
+  - Controle zonder ground truth is niet mogelijk. Bekende liften navragen (dal- en bergstation) zou het beslissen.
+  - Topsnelheid uit de GPX 59,9 km/u: de export heeft geen snelheidsveld. Onze eigen opname gaf, net als Ski Tracks, 62,2.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

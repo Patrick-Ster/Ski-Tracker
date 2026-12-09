@@ -24,7 +24,8 @@ export type Segment = {
   distance: number; // m (horizontal)
   vertical: number; // m, positive (drop for runs, gain for lifts)
   maxSpeed: number; // m/s
-  avgSpeed: number; // m/s
+  avgSpeed: number; // m/s; runs: while moving (>= 5 km/u), like Ski Tracks' "ski avg"
+  movingTime?: number; // s, runs: time moving (stops inside the run left out)
   avgSlope: number; // degrees, runs only
   topAlt: number;
   bottomAlt: number;
@@ -284,6 +285,15 @@ function buildSegment(
     maxSpeed = Math.max(maxSpeed, s);
   }
   const vertical = kind === 'run' ? alt[from] - alt[to] : alt[to] - alt[from];
+  // moving average: only the intervals where you move, so a stop to wait for friends doesn't pull it down
+  let movingTime = 0;
+  let movingDist = 0;
+  for (let i = from + 1; i <= to; i++) {
+    const dt = (points[i].t - points[i - 1].t) / 1000;
+    if (dt <= 0 || dt > 30 || speed[i] < MOVING_SPEED) continue;
+    movingTime += dt;
+    movingDist += haversine(points[i - 1], points[i]);
+  }
   return {
     kind,
     start: from,
@@ -294,7 +304,8 @@ function buildSegment(
     distance,
     vertical: Math.max(0, vertical),
     maxSpeed,
-    avgSpeed: duration > 0 ? distance / duration : 0,
+    avgSpeed: kind === 'run' && movingTime > 0 ? movingDist / movingTime : duration > 0 ? distance / duration : 0,
+    movingTime: kind === 'run' ? movingTime : undefined,
     avgSlope: kind === 'run' && distance > 0 ? (Math.atan(Math.max(0, vertical) / distance) * 180) / Math.PI : 0,
     topAlt: top,
     bottomAlt: bottom,
@@ -385,7 +396,10 @@ function computeStats(points: Point[], alt: number[], segments: Segment[]): DayS
     skiDistance,
     totalDistance: points.length > 1 ? pathDistance(points, 0, points.length - 1) : 0,
     maxSpeed: max(runs.map((r) => r.maxSpeed)),
-    avgRunSpeed: runTime > 0 ? skiDistance / runTime : 0,
+    avgRunSpeed: (() => {
+      const mt = sum(runs.map((r) => r.movingTime ?? r.duration));
+      return mt > 0 ? sum(runs.map((r) => r.avgSpeed * (r.movingTime ?? r.duration))) / mt : 0;
+    })(),
     runTime,
     liftTime: sum(lifts.map((l) => l.duration)),
     totalTime: points.length > 1 ? (points[points.length - 1].t - points[0].t) / 1000 : 0,
