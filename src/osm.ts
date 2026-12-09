@@ -278,3 +278,23 @@ export function liftRides(): LiftRide[] {
     )
     .map((r) => ({ key: r.piste_key, name: r.name, t: r.start_t, wait: r.wait }));
 }
+
+/** Every piste done per day (for medals). */
+export function pisteDays(): { key: string; dayId: number; dayStart: number }[] {
+  return getDb()
+    .getAllSync<{ piste_key: string; session_id: number; start: number }>(
+      "SELECT d.piste_key, d.session_id, s.start FROM piste_done d JOIN sessions s ON s.id = d.session_id WHERE d.kind = 'run'",
+    )
+    .map((r) => ({ key: r.piste_key, dayId: r.session_id, dayStart: r.start }));
+}
+
+/** Pistes skied most often in a time window (season recap). */
+export function topPistesBetween(start: number, end: number, limit = 3): PisteTotal[] {
+  return getDb().getAllSync<PisteTotal>(
+    `SELECT r.piste_key, MAX(r.name) AS name, MAX(r.diff) AS diff, COUNT(*) AS n, MAX(r.max_speed) AS best, SUM(r.vertical) AS vertical
+     FROM run_piste r JOIN sessions s ON s.id = r.session_id
+     WHERE r.kind = 'run' AND s.start >= ? AND s.start < ?
+     GROUP BY r.piste_key ORDER BY n DESC, vertical DESC LIMIT ?`,
+    start, end, limit,
+  );
+}

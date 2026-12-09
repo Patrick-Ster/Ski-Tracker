@@ -42,6 +42,8 @@ jobs:
         run: npx tsx scripts/round6-test.ts
       - name: Test huts, lunch, nearby pistes, lift queues, forecast and photos
         run: npx tsx scripts/round7-test.ts
+      - name: Test day story, medals, sun mode and season recap
+        run: npx tsx scripts/design2-test.ts
 
       - name: Set version
         run: |

@@ -30,7 +30,7 @@ const json = {
     { type: 'node' as const, id: 13, lat: 46.5466, lon: 11.7536, tags: { amenity: 'cafe' } }, // no name
   ],
 };
-const area = parseOverpass(json);
+const area = parseOverpass(json as unknown as Parameters<typeof parseOverpass>[0]);
 const names = (area.huts ?? []).map((h) => h.name).sort();
 check('huts kept', names.join(',') === 'Baita Sole,Rifugio Firenze', names.join(', '));
 

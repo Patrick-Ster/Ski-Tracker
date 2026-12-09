@@ -330,6 +330,38 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - Fotopins en de postMessage zijn in Chromium getest.
   - Verder tsc, alle testscripts en `expo export`. Op een telefoon nog niet gecontroleerd.
 
+## Update: designronde 2 – dagverhaal, deelstijlen, vegen, grafieken, kaart, medailles, zon-modus, seizoensoverzicht (build 20)
+- **Dagverhaal** (`src/story.ts`, tabblad Verhaal bij een dag):
+  - Een tijdlijn van start, elke lift (met wachttijd), elke afdaling (met pistenaam en kleur), pauzes/lunch met de hut, foto's en het einde.
+  - Labels: snelste, langste en meeste hoogtemeters. Een tik op een foto opent die groot.
+- **Deelafbeelding in 3 stijlen** (`src/components/ShareCard.tsx`):
+  - Kaart (vierkant), Story 9:16 (voor Instagram/WhatsApp-status) en Met foto: je eigen foto van die dag als achtergrond met witte route. "Andere foto" wisselt de foto.
+  - Wordt opgeslagen als PNG van 1080 px breed.
+- **Vegen:** naar links of rechts vegen op een dag gaat naar de vorige of volgende dag; bij een afdaling naar de vorige of volgende afdaling. Een veeg telt pas bij een horizontale beweging van 80 px of meer, zodat scrollen en grafiek-scrubben blijven werken.
+- **Grafieken:** het hoogteprofiel kleurt per afdaling in de pistekleur, liften zijn gestreept, onder de lijn zit een verloop en er staat een 🍽️-markering bij de lunch.
+- **Kaart:**
+  - Het spoor tekent zich in 1,4 s op (alleen in de weergave Soort).
+  - Er zijn vlaggen ▶ en 🏁 voor start en finish, en een gloed rond de snelste afdaling.
+  - `<meta charset="utf-8">` is toegevoegd. Zonder die regel liet Chromium de emoji's en het ©-teken als rommel zien.
+- **Medailles** (`src/medals.ts`):
+  - Het zijn 16 medailles: eerste dag, 5.000/10.000 hm op een dag, 80/100 km/u, 30 afdalingen, 50 km, vroege vogel (start vóór 8:45), tot de laatste lift (na 16:30), eerste zwarte piste, 25/50/100 verschillende pistes, 5 dagen op rij, 100.000 hm in totaal, en de helft van een skigebied.
+  - Seizoen → Medailles toont een raster: behaalde medailles in kleur met datum, de andere grijs met voortgang. Een tik op een behaalde medaille opent die dag.
+  - Na het stoppen van een opname verschijnt een pop-up met stuiter-animatie en trilling als je iets nieuws haalde.
+  - Bij de eerste start met deze versie gelden alle al behaalde medailles als gezien (`medalsSeen`). Daardoor komt er geen pop-up voor oude dagen.
+- **Zon-modus en automatisch donker** (Instellingen → Stijl):
+  - Zon-modus maakt de tekst 15% groter, geeft maximaal contrast (zwart/wit) en dikkere randen.
+  - Automatisch donker schakelt na zonsondergang over naar Gletsjer (donker). De zonnestand wordt berekend met de NOAA-formule op je laatste positie; er is geen internet voor nodig.
+- **Laden:** skeleton-blokken terwijl een dag wordt berekend, en pull-to-refresh op het startscherm.
+- **Seizoensoverzicht met fotocollage** (nieuw scherm via Seizoen, `src/recap.ts`):
+  - De kaart is groot en heet "Je seizoen zit erop!" zodra je laatste skidag meer dan 14 dagen geleden is of het mei–oktober is. Anders heet ze gewoon "Seizoensoverzicht".
+  - Een deelbare kaart met het seizoen, skidagen, hoogtemeters, km en topsnelheid. Daaronder een collage van maximaal 12 foto's, verdeeld over al je skidagen en over de dag (`pickCollage`), plus favoriete piste, favoriete hut, beste dag en de emoji's van je medailles.
+  - Daaronder staan de hoogtepunten: beste dag, favoriete hut (de meeste minuten pauze, berekend per dag zonder de UI te blokkeren), de 3 vaakst gereden pistes, totalen, vakanties en de medailles van dat seizoen.
+  - Nieuw in `src/osm.ts`: `topPistesBetween` (favoriete pistes binnen het seizoen).
+- Getest:
+  - Nieuw script `scripts/design2-test.ts`, ook in CI, met 39 checks: dagverhaal, alle medailles inclusief de reeks die breekt bij een gat, zonnestand in Ortisei (12:00 → 20,5°, 17:15 donker, 06:30 donker), zon-modus voor alle 3 thema's, seizoensgrenzen, collage-keuze en favoriete hut.
+  - Kaartanimatie in Chromium: na 150 ms zijn 1.396 punten getekend, aan het eind 3.555, met 1 gloedlijn, de vlaggen en de fotopin.
+  - Verder tsc, alle 8 testscripts en `expo export`. Op een telefoon nog niet gecontroleerd.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
@@ -340,7 +372,13 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-1. **Op de telefoon (build 19):**
+1. **Op de telefoon (build 20):**
+   - Open een dag → tabblad Verhaal. Veeg daarna naar links en rechts tussen dagen en tussen afdalingen.
+   - Deel een dag in de 3 stijlen (Kaart, Story, Met foto).
+   - Zet Zon-modus aan op de piste en controleer of alles nog leesbaar is en past. Laat Automatisch donker aan en kijk na zonsondergang.
+   - Stop een opname en kijk of er een medaille-pop-up komt (alleen bij iets nieuws). Seizoen → Medailles.
+   - Seizoen → Seizoensoverzicht: geef toegang tot je foto's en deel de collage.
+2. **Ook nog op de telefoon (build 19):**
    - Start de app één keer met internet, zodat de hutten bij je opgeslagen gebieden komen. Kijk daarna bij een dag naar Overzicht → Pauzes en naar de kaart.
    - Kaart → "Foto's van deze dag op de kaart".
    - Stel je hotel in (Instellingen → Opnemen). Controleer na de skidag of de opname vanzelf stopte.
@@ -354,4 +392,4 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
    - Start een korte testopname, open "Groot scherm" (het scherm moet aan blijven), stop binnen 3 min en controleer dat de verwijdervraag komt.
    - Nog open van build 12: weerblok, afspelen, deelafbeelding, gewicht.
    - Importeer een Ski Tracks-GPX en vergelijk de cijfers met Ski Tracks. Dat is de afstemming die nog openstaat.
-2. **Geparkeerd:** Strava, Health Connect, ronde 5 (widget, Wear OS).
+3. **Geparkeerd:** Strava, Health Connect, ronde 5 (widget, Wear OS).

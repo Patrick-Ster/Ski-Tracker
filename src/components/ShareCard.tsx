@@ -3,15 +3,18 @@
 // so no third-party map in the picture) and the main numbers, in the chosen theme.
 // Captured with react-native-view-shot at 1080 × 1350 (4:5).
 import { forwardRef, useMemo } from 'react';
-import { Text, View } from 'react-native';
-import Svg, { Polyline, Rect } from 'react-native-svg';
+import { Image, Text, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Polyline, Rect, Stop } from 'react-native-svg';
 import type { Analysis } from '../analysis';
 import { useTheme } from '../theme';
 
 export const CARD_W = 360;
 export const CARD_H = 450;
+export type ShareVariant = 'kaart' | 'story' | 'foto';
+/** Height of the card on screen; captured at 3× (1080 wide). Story = 9:16. */
+export const cardHeight = (v: ShareVariant) => (v === 'story' ? 640 : CARD_H);
 
-type Props = { analysis: Analysis; title: string; subtitle: string; kcal: number | null };
+type Props = { analysis: Analysis; title: string; subtitle: string; kcal: number | null; variant?: ShareVariant; photoUri?: string | null };
 
 const nl = (n: number, d = 0) => n.toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d });
 
@@ -52,11 +55,11 @@ function routeLines(a: Analysis, w: number, h: number) {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const ShareCard = forwardRef<any, Props>(function ShareCard({ analysis, title, subtitle, kcal }, ref) {
+const ShareCard = forwardRef<any, Props>(function ShareCard({ analysis, title, subtitle, kcal, variant = 'kaart', photoUri }, ref) {
   const t = useTheme();
   const st = analysis.stats;
   const mapW = CARD_W - 40;
-  const mapH = 170;
+  const mapH = variant === 'story' ? 300 : 170;
   const lines = useMemo(() => routeLines(analysis, mapW - 16, mapH - 16), [analysis, mapW]);
   const dark = t.dark || t.id === 'pistebord';
   const bg = t.id === 'pistebord' ? '#0A0A0A' : t.c.bg;
@@ -81,8 +84,10 @@ const ShareCard = forwardRef<any, Props>(function ShareCard({ analysis, title, s
     [kcal != null ? `≈ ${nl(kcal)}` : '–', up('kcal')],
   ];
 
+  if (variant === 'foto') return <PhotoCard ref={ref} {...{ analysis, title, subtitle, photoUri, big, lines, mapW, mapH, f, accent }} />;
+
   return (
-    <View ref={ref} collapsable={false} style={{ width: CARD_W, height: CARD_H, backgroundColor: bg, padding: 20 }}>
+    <View ref={ref} collapsable={false} style={{ width: CARD_W, height: cardHeight(variant), backgroundColor: bg, padding: 20, justifyContent: variant === 'story' ? 'space-between' : 'flex-start' }}>
       <Text style={{ fontFamily: f.semibold, fontSize: 10, letterSpacing: 2, color: accent }}>SKITRACKER</Text>
       <Text numberOfLines={1} style={{ fontFamily: f.heading, fontSize: 24, color: fg, marginTop: 2, textTransform: t.upper ? 'uppercase' : 'none' }}>
         {title}
@@ -108,10 +113,10 @@ const ShareCard = forwardRef<any, Props>(function ShareCard({ analysis, title, s
         </Svg>
       </View>
 
-      <View style={{ flexDirection: 'row', marginTop: 14 }}>
+      <View style={{ flexDirection: variant === 'story' ? 'column' : 'row', marginTop: 14, gap: variant === 'story' ? 6 : 0 }}>
         {big.map(([v, c], i) => (
-          <View key={c} style={{ flex: 1 }}>
-            <Text style={{ fontFamily: f.display, fontSize: 30, color: i === 0 ? accent : fg }}>{v}</Text>
+          <View key={c} style={{ flex: variant === 'story' ? 0 : 1 }}>
+            <Text style={{ fontFamily: f.display, fontSize: variant === 'story' ? 40 : 30, color: i === 0 ? accent : fg, lineHeight: variant === 'story' ? 44 : undefined }}>{v}</Text>
             <Text style={{ fontFamily: f.medium, fontSize: 10, color: muted, letterSpacing: t.upper ? 1 : 0 }}>{c}</Text>
           </View>
         ))}
@@ -127,5 +132,51 @@ const ShareCard = forwardRef<any, Props>(function ShareCard({ analysis, title, s
     </View>
   );
 });
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const PhotoCard = forwardRef<any, { analysis: Analysis; title: string; subtitle: string; photoUri?: string | null; big: [string, string][]; lines: { kind: number; pts: string }[]; mapW: number; mapH: number; f: Record<string, string>; accent: string }>(
+  function PhotoCard({ title, subtitle, photoUri, big, lines, mapW, mapH, f }, ref) {
+    return (
+      <View ref={ref} collapsable={false} style={{ width: CARD_W, height: CARD_H, backgroundColor: '#111', overflow: 'hidden' }}>
+        {photoUri ? <Image source={{ uri: photoUri }} style={{ position: 'absolute', width: CARD_W, height: CARD_H }} resizeMode="cover" /> : null}
+        <Svg width={CARD_W} height={CARD_H} style={{ position: 'absolute' }}>
+          <Defs>
+            <LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#000" stopOpacity={0.55} />
+              <Stop offset="0.35" stopColor="#000" stopOpacity={0.05} />
+              <Stop offset="0.6" stopColor="#000" stopOpacity={0.15} />
+              <Stop offset="1" stopColor="#000" stopOpacity={0.8} />
+            </LinearGradient>
+          </Defs>
+          <Rect x={0} y={0} width={CARD_W} height={CARD_H} fill="url(#shade)" />
+        </Svg>
+        <View style={{ padding: 20, flex: 1, justifyContent: 'space-between' }}>
+          <View>
+            <Text style={{ fontFamily: f.semibold, fontSize: 10, letterSpacing: 2, color: '#FFFFFF', opacity: 0.85 }}>SKITRACKER</Text>
+            <Text numberOfLines={1} style={{ fontFamily: f.heading, fontSize: 24, color: '#FFFFFF' }}>
+              {title}
+            </Text>
+            <Text style={{ fontFamily: f.body, fontSize: 12, color: '#EEEEEE' }}>{subtitle}</Text>
+          </View>
+          <View>
+            <Svg width={mapW * 0.55} height={mapH * 0.55}>
+              {lines.map((l, i) => (
+                <Polyline key={i} points={l.pts} fill="none" stroke="#FFFFFF" strokeWidth={l.kind === 1 ? 2.2 : 1} strokeDasharray={l.kind === 2 ? '3 3' : undefined} opacity={l.kind === 0 ? 0.5 : 0.95} transform="scale(0.55)" />
+              ))}
+            </Svg>
+            <View style={{ flexDirection: 'row', marginTop: 10 }}>
+              {big.map(([v, c]) => (
+                <View key={c} style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: f.display, fontSize: 28, color: '#FFFFFF' }}>{v}</Text>
+                  <Text style={{ fontFamily: f.medium, fontSize: 10, color: '#EEEEEE' }}>{c}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        </View>
+      </View>
+    );
+  },
+);
 
 export default ShareCard;

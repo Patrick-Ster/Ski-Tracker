@@ -50,6 +50,7 @@ export type Theme = {
   borderWidth: number;
   contours: boolean; // contour-line decoration (Topokaart)
   darkMap: boolean;
+  scale?: number; // text size factor (sun mode)
 };
 
 export const THEMES: Record<ThemeId, Theme> = {
@@ -191,3 +192,22 @@ export const useTheme = () => useContext(ThemeContext);
 
 /** Label text: capitals in Pistebord, as written elsewhere. */
 export const label = (t: Theme, s: string) => (t.upper ? s.toUpperCase() : s);
+
+/**
+ * Sun mode: the chosen style with extra-large text and the highest contrast (secondary text as dark as
+ * the main text), for reading the phone in bright sun with sunglasses.
+ */
+export function sunMode(t: Theme): Theme {
+  return {
+    ...t,
+    scale: 1.15,
+    c: {
+      ...t.c,
+      text: t.dark ? '#FFFFFF' : '#000000',
+      muted: t.dark ? '#E0E0E0' : '#1A1A1A',
+      divider: t.dark ? '#8A8A8A' : '#6A6A6A',
+      border: t.dark ? '#FFFFFF' : '#000000',
+    },
+    borderWidth: Math.max(2, t.borderWidth),
+  };
+}

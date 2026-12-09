@@ -31,7 +31,7 @@ export async function show(title: string, body: string) {
   }).catch(() => {});
 }
 
-export type SettingKey = 'stopReminder' | 'notifyRuns' | 'gpsSaver' | 'autoStart';
+export type SettingKey = 'stopReminder' | 'notifyRuns' | 'gpsSaver' | 'autoStart' | 'sunMode' | 'autoDark';
 export const settingOn = (key: SettingKey, def: boolean) => {
   const v = getSetting(key);
   return v == null ? def : v === '1';

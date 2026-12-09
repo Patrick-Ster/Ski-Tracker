@@ -70,8 +70,20 @@ export function buildMapHtml(
       const n = s.kind === 'run' ? ++r : ++l;
       labels.push({ lat: points[s.start].lat, lon: points[s.start].lon, txt: `${s.kind === 'run' ? 'Afdaling' : 'Lift'} ${n}`, kind: s.kind });
     });
+    // fastest run, in positions of the (thinned) track, for a glow on the map
+    let fast: [number, number] | null = null;
+    const fs = segments.filter((x) => x.kind === 'run').sort((x, y) => y.maxSpeed - x.maxSpeed)[0];
+    if (fs) {
+      const a = idx.findIndex((i) => i >= fs.start);
+      let b = -1;
+      idx.forEach((i, k) => {
+        if (i <= fs.end) b = k;
+      });
+      if (a >= 0 && b > a) fast = [a, b];
+    }
     const data = JSON.stringify({
       track,
+      fast,
       labels,
       run: t.c.run,
       lift: t.c.lift,
@@ -87,7 +99,7 @@ export function buildMapHtml(
       speedColors: t.c.speed,
       ui: { bg: t.c.surface, text: t.c.text, muted: t.c.muted, accent: t.c.accent, border: t.c.divider },
     });
-    return `<!DOCTYPE html><html><head>
+    return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <style>${LEAFLET_CSS}</style>
 <script>${LEAFLET_JS}</script>
@@ -101,6 +113,7 @@ html,body,#m{margin:0;height:100%;background:${t.c.surface};font-family:sans-ser
 .hs-light{mix-blend-mode:multiply;opacity:.45}
 .hs-dark{mix-blend-mode:screen;opacity:.35}
 #modes{bottom:30px;left:8px}
+.flag div{width:24px;height:24px;border-radius:12px;border:2px solid #fff;color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 .cam div{width:30px;height:30px;border-radius:15px;background:#fff;border:2px solid ${t.c.accent};display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .leaflet-control-attribution{font-size:9px;line-height:1.3;max-width:100%}
 #legend{position:absolute;z-index:1000;bottom:30px;right:8px;background:${t.c.surface};border:1px solid ${t.c.divider};border-radius:8px;padding:5px 7px;font-size:11px;color:${t.c.text};line-height:1.5}
@@ -161,16 +174,19 @@ var camIcon=L.divIcon({className:'cam',html:'<div>📷</div>',iconSize:[30,30],i
 d.photos.forEach(function(p,i){L.marker([p[0],p[1]],{icon:camIcon,zIndexOffset:500}).on('click',function(){if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify({photo:i}))}).addTo(photoLayer)});
 
 function speedColorSafe(v){var c=d.speedColors;return v<15?c[0]:v<30?c[1]:v<45?c[2]:v<60?c[3]:c[4]}
-function draw(){
+// draw(n): only the first n track points (used by the opening animation); draw(): everything
+function draw(n){
  trackLayer.clearLayers();
  var tr=d.track; if(tr.length<2){ legend(); return; }
+ var full=!n; n=n||tr.length;
+ if(full&&d.fast){ L.polyline(tr.slice(d.fast[0],d.fast[1]+1).map(function(p){return [p[0],p[1]]}),{color:d.ui.accent,weight:16,opacity:.28,lineCap:'round',interactive:false}).addTo(trackLayer); }
  if(mode==='snelheid'){
-  for(var i=1;i<tr.length;i++){
+  for(var i=1;i<n;i++){
    L.polyline([[tr[i-1][0],tr[i-1][1]],[tr[i][0],tr[i][1]]],{color:tr[i][3]===2?d.other:speedColorSafe(tr[i][2]),weight:tr[i][3]===1?5:3,opacity:.95,dashArray:tr[i][3]===2?'5 6':null}).addTo(trackLayer);
   }
  }else{
   var groups=[],cur=null,kind=-1;
-  for(var j=0;j<tr.length;j++){
+  for(var j=0;j<n;j++){
    if(tr[j][3]!==kind){ if(cur) cur.pts.push([tr[j][0],tr[j][1]]); kind=tr[j][3]; cur={kind:kind,pts:[]}; groups.push(cur); }
    cur.pts.push([tr[j][0],tr[j][1]]);
   }
@@ -179,7 +195,12 @@ function draw(){
    L.polyline(g.pts,{color:c,weight:g.kind===1?5:g.kind===2?3:2,opacity:g.kind===0?.7:1,dashArray:g.kind===2?'6 6':null}).addTo(trackLayer);
   });
  }
- d.labels.forEach(function(lb){ if(lb.kind==='run') L.circleMarker([lb.lat,lb.lon],{radius:4,color:'#fff',weight:1.5,fillColor:mode==='snelheid'?'#222':d.run,fillOpacity:1}).bindPopup(lb.txt).addTo(trackLayer); });
+ if(full){
+  L.marker([tr[0][0],tr[0][1]],{icon:L.divIcon({className:'flag',html:'<div style="background:#1E8E3E">▶</div>',iconSize:[24,24],iconAnchor:[12,12]}),interactive:false}).addTo(trackLayer);
+  var e=tr[tr.length-1];
+  L.marker([e[0],e[1]],{icon:L.divIcon({className:'flag',html:'<div style="background:#0A0A0A">🏁</div>',iconSize:[24,24],iconAnchor:[12,12]}),interactive:false}).addTo(trackLayer);
+ }
+ if(full) d.labels.forEach(function(lb){ if(lb.kind==='run') L.circleMarker([lb.lat,lb.lon],{radius:4,color:'#fff',weight:1.5,fillColor:mode==='snelheid'?'#222':d.run,fillOpacity:1}).bindPopup(lb.txt).addTo(trackLayer); });
  legend();
 }
 function legend(){
@@ -235,7 +256,16 @@ function step(ts){
  document.getElementById('legend').innerHTML='<div class="big">'+clockAt(rp.tt)+'</div><div>'+Math.round(a[2])+' km/u'+(kind?' · '+kind:'')+'</div>';
  rp.raf=requestAnimationFrame(step);
 }
-buttons(); draw();
+// opening animation: the track draws itself in ~1.4 s (kind view only; the speed view has too many pieces)
+function animate(){
+ var tr=d.track;
+ if(d.collect||tr.length<20||mode!=='soort'||store.get('anim','1')!=='1'){draw();return;}
+ var s0=null,dur=1400;
+ function f(ts){ if(s0==null)s0=ts; var k=Math.min(1,(ts-s0)/dur), e=1-Math.pow(1-k,3);
+  if(k<1){ draw(Math.max(2,Math.floor(e*tr.length))); requestAnimationFrame(f); } else draw(); }
+ requestAnimationFrame(f);
+}
+buttons(); animate();
 if(d.collect&&d.vec&&d.vec.pistes.length){var bb=[];d.vec.pistes.forEach(function(p){p.l.forEach(function(g){g.forEach(function(x){bb.push(x)})})});m.fitBounds(L.latLngBounds(bb),{padding:[20,20]});}
 else if(d.track.length>1){m.fitBounds(L.latLngBounds(d.track.map(function(p){return [p[0],p[1]]})),{padding:[40,40]});}
 else{m.setView(d.track[0]?[d.track[0][0],d.track[0][1]]:[47.0,11.0],d.track.length?15:6);}

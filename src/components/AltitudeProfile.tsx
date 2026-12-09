@@ -1,13 +1,26 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Line, Polygon, Polyline, Text as SvgText } from 'react-native-svg';
+import Svg, { Defs, Line, LinearGradient, Polygon, Polyline, Stop, Text as SvgText } from 'react-native-svg';
+import type { Segment } from '../analysis';
 import type { Analysis } from '../analysis';
 import { useTheme } from '../theme';
 import { enoughForChart, indexAt, ScrubLabel, ScrubLine, useScrub } from './scrub';
 
-// Altitude over time; runs in red, lifts in blue. Works offline.
-export default function AltitudeProfile({ analysis, height = 140 }: { analysis: Analysis; height?: number }) {
+// Altitude over time. Runs in their piste colour when known (else the run colour), lifts dashed,
+// a soft gradient under the line and optional markers (e.g. 🍽️ at lunch). Works offline.
+export type ProfileMarker = { t: number; label: string };
+export default function AltitudeProfile({
+  analysis,
+  height = 140,
+  colorFor,
+  markers = [],
+}: {
+  analysis: Analysis;
+  height?: number;
+  colorFor?: (s: Segment) => string | undefined;
+  markers?: ProfileMarker[];
+}) {
   const t = useTheme();
   const [width, setWidth] = useState(0);
   const { points, alt, segments } = analysis;
@@ -42,7 +55,13 @@ export default function AltitudeProfile({ analysis, height = 140 }: { analysis: 
     for (let t = firstHour.getTime() + 3600000; t < t1; t += 3600000) hours.push(t);
     return (
       <Svg width={width} height={height}>
-        <Polygon points={`${padL},${h} ${line(0, points.length - 1)} ${padL + w},${h}`} fill={t.c.profileFill} />
+        <Defs>
+          <LinearGradient id="alt" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={t.c.accent} stopOpacity={t.dark ? 0.35 : 0.22} />
+            <Stop offset="1" stopColor={t.c.accent} stopOpacity={0.02} />
+          </LinearGradient>
+        </Defs>
+        <Polygon points={`${padL},${h} ${line(0, points.length - 1)} ${padL + w},${h}`} fill="url(#alt)" />
         {hours.map((h0) => (
           <SvgText key={h0} x={x(h0)} y={height - 4} fontSize={10} fill={t.c.muted} fontFamily={t.f.body} textAnchor="middle">
             {new Date(h0).getHours()}:00
@@ -60,13 +79,25 @@ export default function AltitudeProfile({ analysis, height = 140 }: { analysis: 
             key={`${s.kind}${s.start}`}
             points={line(s.start, s.end)}
             fill="none"
-            stroke={s.kind === 'run' ? t.c.run : t.c.lift}
-            strokeWidth={2.5}
+            stroke={s.kind === 'run' ? colorFor?.(s) ?? t.c.run : t.c.lift}
+            strokeWidth={s.kind === 'run' ? 3 : 2}
+            strokeDasharray={s.kind === 'lift' ? '5 4' : undefined}
+            strokeLinecap="round"
           />
         ))}
+        {markers
+          .filter((m) => m.t >= t0 && m.t <= t1)
+          .map((m) => {
+            const i = indexAt(analysis, m.t);
+            return (
+              <SvgText key={m.t} x={x(m.t)} y={Math.max(14, y(alt[i]) - 6)} fontSize={14} textAnchor="middle">
+                {m.label}
+              </SvgText>
+            );
+          })}
       </Svg>
     );
-  }, [width, height, points, alt, segments, t, ok, w]);
+  }, [width, height, points, alt, segments, t, ok, w, colorFor, markers, analysis]);
 
   const i = scrub.x != null && ok ? indexAt(analysis, points[0].t + ((scrub.x - padL) / Math.max(1, w)) * (points[points.length - 1].t - points[0].t)) : -1;
   return (
