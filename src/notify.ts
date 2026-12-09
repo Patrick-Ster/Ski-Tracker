@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Local notifications: "you forgot to stop" reminder and (optional, off by default) a short message after each run.
+import type { PisteRecord } from './pisteRecords';
 import { uvPlan, uvToday } from './uv';
 import { dayReport } from './report';
 import * as Notifications from 'expo-notifications';
@@ -155,7 +156,16 @@ export async function uvCheck(lat: number, lon: number): Promise<void> {
 
 /** After a real ski day: a notification with the key numbers; a tap opens the day. */
 export async function showDayReport(sessionId: number): Promise<void> {
-  const r = dayReport(analyse(getPoints(sessionId)));
+  // the pistes of this day are matched a moment after stopping; wait for that (max 10 s) to find records
+  let records: PisteRecord[] = [];
+  try {
+    const osm = await import('./osm');
+    await Promise.race([osm.backfillPistes(), new Promise((res) => setTimeout(res, 10000))]);
+    records = osm.recordsOfDay(sessionId);
+  } catch {
+    records = [];
+  }
+  const r = dayReport(analyse(getPoints(sessionId)), records);
   if (!r) return;
   await Notifications.scheduleNotificationAsync({
     content: { title: r.title, body: r.body, data: { action: 'open', id: sessionId }, ...(Platform.OS === 'android' ? { channelId: CHANNEL } : {}) },

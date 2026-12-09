@@ -3,6 +3,7 @@
 // so names, colours and the piste layer on the map also work offline afterwards.
 // Stores the matched runs per piste in run_piste, for comparisons across days.
 // Data © OpenStreetMap contributors, ODbL 1.0.
+import { findRecords, PisteRecord } from './pisteRecords';
 import { analyse, Analysis, haversine, setStationHeights } from './analysis';
 import { getDb, getPoints, getSetting, listSessions, setSetting } from './db';
 import { hutsQuery, matchDay, OsmArea, overpassQuery, parseHuts, parseOverpass, SegMatch, skiBbox } from './pistes';
@@ -204,6 +205,15 @@ export function pisteHistory(key: string, kind: 'run' | 'lift' = 'run'): PisteRu
     'SELECT session_id, start_t, duration, distance, vertical, max_speed, avg_speed, wait FROM run_piste WHERE piste_key = ? AND kind = ? ORDER BY start_t',
     key, kind,
   );
+}
+
+/** Piste records set in this day (see pisteRecords.ts). Needs the day's runs matched to pistes first. */
+export function recordsOfDay(sessionId: number): PisteRecord[] {
+  const rows = getDb().getAllSync<{ piste_key: string; name: string } & PisteRun>(
+    "SELECT piste_key, name, session_id, start_t, duration, distance, vertical, max_speed, avg_speed, wait FROM run_piste WHERE session_id = ? AND kind = 'run'",
+    sessionId,
+  );
+  return findRecords(sessionId, rows.map((r) => ({ key: r.piste_key, name: r.name, run: r })), (k) => pisteHistory(k));
 }
 
 export type PisteTotal = { piste_key: string; name: string; diff: string | null; n: number; best: number; vertical: number };

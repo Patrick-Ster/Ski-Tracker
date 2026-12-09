@@ -608,7 +608,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Dagscherm:** het ene grote raster "Statistieken" (16 gelijke tegels) is opgesplitst in Afstand / Hoogte / Afdalingen en liften / Tijd, elk met een accentkleur. Calorieën staan nu als regel tekst. Hoogteprofiel en snelheidsprofiel krijgen ook een accentstreepje.
 - **Overig:** lange waarden worden kleiner geschaald in plaats van afgekapt (dus geen "62,2 k..." meer).
 
-## Update: open/dicht vandaag, openingstijden, webcams (nog niet gebouwd)
+## Update: open/dicht vandaag, openingstijden, webcams (build 27)
 - **The goal:** wat de officiële My Dolomiti-app heeft en wij niet: weten wat open is. Live status is niet beschikbaar zonder koppeling met hun systeem, dus handmatig en uit OSM.
 - **Open/dicht vandaag (punt 1):**
   - Pistekaart → knop "Open / dicht vandaag" → lijst met alle liften en pistes van het gebied, met zoekveld en een schakelaar per regel.
@@ -627,6 +627,18 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - In de Dolomieten staan opening_hours lang niet overal in OSM. Waar ze ontbreken, blijft het handmatige "dicht" de enige manier.
   - Live status (zoals My Dolomiti) niet gebouwd: geen openbare koppeling, en hun site uitlezen mag niet.
 - **Next step:** in de volgende build bij een gesloten lift testen of de hotelnavigatie een andere route kiest.
+
+## Update: piste-records (build 27)
+- **The goal:** een melding als je op een piste sneller was dan ooit. Dit is punt 6 uit de laatste featurelijst.
+- **Wat:**
+  - Record = de hoogste gemiddelde snelheid op die piste over al je dagen. Gemiddelde snelheid is eerlijker dan tijd, omdat afdalingen op dezelfde piste niet altijd op hetzelfde punt beginnen of eindigen.
+  - De eerste keer op een piste telt nooit als record, en afdalingen korter dan 250 m (stukjes, een piste die je kruist) tellen niet mee. Per dag telt alleen je beste afdaling op die piste.
+  - Het dagrapport na het stoppen noemt het: titel "… · 🏆 2", tekst "🏆 Record op Saslong (35,0 km/u, +3,0)" met maximaal 2 pistes en "en N meer".
+  - In "Op deze piste" staat 🏆 bij de snelste afdaling, en de kop zegt "is je piste-record 🏆".
+- **Volgorde:** de pistes van een dag worden pas na het stoppen aan afdalingen gekoppeld. Het dagrapport wacht daar maximaal 10 s op voordat de melding komt. Lukt het koppelen niet in die tijd (geen internet voor de pistes), dan komt de melding zonder record; het 🏆 in de dag zelf staat er later wel.
+- **Files involved:** `src/pisteRecords.ts` (nieuw, puur), `src/osm.ts` (`recordsOfDay`), `src/report.ts`, `src/notify.ts`, `App.tsx` (PisteHistory), `scripts/records-test.ts` (in CI).
+- **What failed + why:** niets. Records gelden alleen voor gematchte pistes; afdalingen zonder pistenaam hebben geen record.
+- **Next step:** na een tweede dag op een bekende piste kijken of de melding klopt met de tabel in "Op deze piste".
 
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.

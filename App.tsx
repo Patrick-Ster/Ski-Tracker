@@ -2358,7 +2358,7 @@ function PisteHistory({ name, history, current, mine }: { name: string; history:
           {name}
         </T>
         <T size={13} color={t.c.muted} style={{ marginBottom: 8 }}>
-          {`${history.length}× gereden op ${days} ${days === 1 ? 'dag' : 'dagen'} · deze afdaling ${rank === 1 ? 'is je snelste' : `is ${rank}e van ${history.length}`} (gem. snelheid)`}
+          {`${history.length}× gereden op ${days} ${days === 1 ? 'dag' : 'dagen'} · deze afdaling ${rank === 1 ? (history.length > 1 ? 'is je piste-record 🏆' : 'is je snelste') : `is ${rank}e van ${history.length}`} (gem. snelheid)`}
         </T>
         <View style={{ flexDirection: 'row', paddingVertical: 4 }}>
           <T size={11} color={t.c.muted} style={{ flex: 1 }}>
@@ -2381,7 +2381,7 @@ function PisteHistory({ name, history, current, mine }: { name: string; history:
           return (
             <Pressable key={r.start_t} disabled={me} onPress={() => openGhost(r)} style={({ pressed }) => ({ flexDirection: 'row', paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider, opacity: pressed ? 0.6 : 1 })}>
               <T kind={kind} size={13} color={col} style={{ flex: 1 }} numberOfLines={1}>
-                {`${new Date(r.start_t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })} ${clock(r.start_t)}${me ? ' · deze' : ''}`}
+                {`${new Date(r.start_t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })} ${clock(r.start_t)}${me ? ' · deze' : ''}${r === bestAvg && history.length > 1 ? ' 🏆' : ''}`}
               </T>
               <T kind={kind} size={13} color={col} style={{ width: 56, textAlign: 'right' }}>
                 {duration(r.duration)}

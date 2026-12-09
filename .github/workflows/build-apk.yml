@@ -62,6 +62,8 @@ jobs:
         run: npx tsx scripts/round8-test.ts
       - name: Test closed lifts and opening hours
         run: npx tsx scripts/closures-test.ts
+      - name: Test piste records
+        run: npx tsx scripts/records-test.ts
 
       - name: Set version
         run: |
