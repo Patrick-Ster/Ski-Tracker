@@ -12,7 +12,9 @@ export type OsmPiste = { key: string; name: string; diff: Difficulty; lines: Lat
 export type OsmLift = { key: string; name: string; type: string; lines: LatLon[][]; bbox: BBox };
 export type OsmHut = { name: string; kind: 'hut' | 'restaurant' | 'cafe' | 'bar'; lat: number; lon: number };
 /** huts: restaurants/huts on the mountain; missing in areas stored before round 7 (filled in later). */
-export type OsmArea = { pistes: OsmPiste[]; lifts: OsmLift[]; huts?: OsmHut[] };
+/** Lift station with its official height (OSM `ele`), used to pin lift rides to the real station height. */
+export type OsmStation = { name: string; lat: number; lon: number; ele: number };
+export type OsmArea = { pistes: OsmPiste[]; lifts: OsmLift[]; huts?: OsmHut[]; stations?: OsmStation[] };
 
 export type PisteShare = { key: string; name: string; diff: Difficulty | null; share: number };
 /** Match for one run or lift. primary = the piste/lift that covers most of it. */
@@ -122,7 +124,36 @@ export function parseOverpass(json: { elements?: OverpassEl[] }): OsmArea {
   for (const p of out) p.bbox = bboxOf([...p.lines, ...p.areas]);
   const area: OsmArea = { pistes: out, lifts };
   area.huts = parseHuts(json, area);
+  area.stations = parseStations(els);
   return area;
+}
+
+/** "2015", "2015 m", "2.015", "2015,5" → metres; null when not a plausible height. */
+export function parseEle(v: string | undefined): number | null {
+  if (!v) return null;
+  let t = v.trim().replace(/\s*m$/i, '');
+  if (/^\d{1,2}\.\d{3}$/.test(t)) t = t.replace('.', ''); // 2.015 = thousands separator
+  t = t.replace(',', '.');
+  const n = Number(t);
+  return Number.isFinite(n) && n > -500 && n < 9000 ? n : null;
+}
+
+/** Lift stations (node, or the centre of a station building) that have an `ele` tag. */
+export function parseStations(els: OverpassEl[]): OsmStation[] {
+  const out: OsmStation[] = [];
+  for (const el of els) {
+    if (el.tags?.aerialway !== 'station') continue;
+    const ele = parseEle(el.tags.ele);
+    if (ele == null) continue;
+    let lat = el.lat, lon = el.lon;
+    if ((lat == null || lon == null) && el.geometry?.length) {
+      lat = el.geometry.reduce((n, p) => n + p.lat, 0) / el.geometry.length;
+      lon = el.geometry.reduce((n, p) => n + p.lon, 0) / el.geometry.length;
+    }
+    if (lat == null || lon == null) continue;
+    out.push({ name: displayName(el.tags) || 'Station', lat: r6(lat), lon: r6(lon), ele });
+  }
+  return out;
 }
 
 const HUT_KIND: Record<string, OsmHut['kind']> = { alpine_hut: 'hut', wilderness_hut: 'hut', restaurant: 'restaurant', fast_food: 'restaurant', cafe: 'cafe', bar: 'bar', pub: 'bar' };
@@ -360,7 +391,7 @@ export function pisteLabel(p: { name: string; diff: Difficulty | null }): string
 /** Overpass QL for all downhill pistes and lifts in a bbox. */
 export function overpassQuery(b: BBox): string {
   const bb = b.map((x) => x.toFixed(5)).join(',');
-  return `[out:json][timeout:90];(way["piste:type"="downhill"](${bb});relation["piste:type"="downhill"](${bb});way["aerialway"](${bb});nwr["tourism"~"^(alpine_hut|wilderness_hut)$"](${bb});nwr["amenity"~"^(restaurant|fast_food|cafe|bar|pub)$"](${bb}););out geom;`;
+  return `[out:json][timeout:90];(way["piste:type"="downhill"](${bb});relation["piste:type"="downhill"](${bb});way["aerialway"](${bb});nwr["aerialway"="station"]["ele"](${bb});nwr["tourism"~"^(alpine_hut|wilderness_hut)$"](${bb});nwr["amenity"~"^(restaurant|fast_food|cafe|bar|pub)$"](${bb}););out geom;`;
 }
 
 // --- breaks and lunch ---------------------------------------------------------------

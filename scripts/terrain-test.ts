@@ -3,7 +3,8 @@
 // height correction of a ski day whose GPS height is 25-40 m too low and noisy (no barometer).
 // Run: npx tsx scripts/terrain-test.ts
 import { zlibSync } from 'fflate';
-import { analyse, setTerrain, Point } from '../src/analysis';
+import { analyse, setTerrain, setStationHeights, haversine, Point } from '../src/analysis';
+import { parseEle, parseStations } from '../src/pistes';
 import { decodePng, sampleHeight, terrariumHeights, tileKey, tileXY, TILE, DEM_ZOOM, tilesFor } from '../src/demCore';
 import { geoidHeight } from '../src/geoid';
 
@@ -165,6 +166,22 @@ for (let i = lift.start; i <= lift.end; i++) {
 }
 const mean = lErr.reduce((n, x) => n + x, 0) / lErr.length;
 check('Lift heights', Math.abs(mean) < 6, `mean error ${mean.toFixed(1)} m on the chair (GPS only was ~-40)`);
+// official station heights (OSM ele) pin the lift ends: top station 12 m above the terrain model there
+const topSt = { lat: LAT + 0.012, lon: LON - 0.004, ele: ground(LAT + 0.012, LON - 0.004) + 12 };
+setTerrain((la, lo) => sampleHeight(get, la, lo));
+setStationHeights((la, lo) => (haversine({ lat: la, lon: lo }, topSt) < 100 ? topSt.ele : null));
+const pinned = analyse(day());
+setStationHeights(null);
+const pl = pinned.segments.find((x) => x.kind === 'lift')!;
+const topErr = pinned.alt[pl.end] - topSt.ele;
+check('Lift pinned to station ele', Math.abs(topErr) < 6, `top of ride ${pinned.alt[pl.end].toFixed(0)} m, station ${topSt.ele.toFixed(0)} m`);
+check('parseEle', parseEle('2015') === 2015 && parseEle('2.015') === 2015 && parseEle('2015 m') === 2015 && parseEle('1857,5') === 1857.5 && parseEle('abc') === null, '2015 / 2.015 / 2015 m / 1857,5 / abc');
+const sts = parseStations([
+  { type: 'node', id: 1, lat: 46.55, lon: 11.6, tags: { aerialway: 'station', ele: '2015', name: 'Panorama' } },
+  { type: 'way', id: 2, tags: { aerialway: 'station', ele: '1815' }, geometry: [{ lat: 46.54, lon: 11.61 }, { lat: 46.5402, lon: 11.6102 }] },
+  { type: 'node', id: 3, lat: 46.5, lon: 11.6, tags: { aerialway: 'station' } },
+] as never);
+check('parseStations', sts.length === 2 && sts[0].ele === 2015 && Math.abs(sts[1].lat - 46.5401) < 1e-6, `${sts.length} stations, ${sts.map((x) => `${x.name} ${x.ele}`).join(', ')}`);
 // too little terrain data (outside the tiles) → plain GPS, no crash
 setTerrain(() => null);
 check('No tiles → GPS', analyse(day()).stats.terrain === false, 'falls back');

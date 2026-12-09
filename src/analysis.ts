@@ -526,6 +526,13 @@ let terrain: Terrain | null = null;
 export function setTerrain(t: Terrain | null): void {
   terrain = t;
 }
+/** Official height of a lift station near a point (OSM `ele`, within ~100 m), or null. Set by osm.ts. */
+export type StationHeight = (lat: number, lon: number) => number | null;
+let stationHeight: StationHeight | null = null;
+export function setStationHeights(f: StationHeight | null): void {
+  stationHeight = f;
+}
+
 /** Whether terrain heights are on the phone for this spot. */
 export function hasTerrain(lat: number, lon: number): boolean {
   return terrain?.(lat, lon) != null;
@@ -592,8 +599,11 @@ export function terrainAltitude(points: Point[], t: Terrain): number[] | null {
   for (const s of rides) {
     const a = s.start;
     const b = s.end;
-    const da = dem[a] != null ? dem[a]! - out[a] : 0;
-    const db = dem[b] != null ? dem[b]! - out[b] : 0;
+    // ride ends on the station: its official height when OSM has one, else the terrain there
+    const ha = stationHeight?.(points[a].lat, points[a].lon) ?? dem[a];
+    const hb = stationHeight?.(points[b].lat, points[b].lon) ?? dem[b];
+    const da = ha != null ? ha - out[a] : 0;
+    const db = hb != null ? hb - out[b] : 0;
     const span = points[b].t - points[a].t || 1;
     for (let i = a; i <= b; i++) {
       const f = (points[i].t - points[a].t) / span;

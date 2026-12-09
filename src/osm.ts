@@ -3,7 +3,7 @@
 // so names, colours and the piste layer on the map also work offline afterwards.
 // Stores the matched runs per piste in run_piste, for comparisons across days.
 // Data © OpenStreetMap contributors, ODbL 1.0.
-import { analyse, Analysis } from './analysis';
+import { analyse, Analysis, haversine, setStationHeights } from './analysis';
 import { getDb, getPoints, getSetting, listSessions, setSetting } from './db';
 import { hutsQuery, matchDay, OsmArea, overpassQuery, parseHuts, parseOverpass, SegMatch, skiBbox } from './pistes';
 import type { AreaIn } from './collect';
@@ -113,6 +113,8 @@ export async function ensureAreaAround(lat: number, lon: number): Promise<void> 
       big[0], big[1], big[2], big[3], Date.now(), JSON.stringify(area),
     );
     memo.set(Number(r.lastInsertRowId), area);
+    stationIndex = null;
+    await ensureTerrainAround(lat, lon, 6).catch(() => 0);
   } catch {
     aroundFailedAt = Date.now();
   } finally {
@@ -158,6 +160,7 @@ async function areaForInner(a: Analysis, allowNetwork: boolean): Promise<AreaRes
     big[0], big[1], big[2], big[3], Date.now(), JSON.stringify(area),
   );
   memo.set(Number(r.lastInsertRowId), area);
+  stationIndex = null;
   return { area, status: 'ok' };
 }
 
@@ -265,6 +268,7 @@ export async function downloadAround(lat: number, lon: number, km: number, name:
   );
   const id = Number(r.lastInsertRowId);
   memo.set(id, area);
+  stationIndex = null;
   return { id, name, fetched: Date.now(), bytes: json.length, pistes: area.pistes.length, lifts: area.lifts.length, lat, lon };
 }
 
@@ -287,6 +291,7 @@ export function storedAreas(): StoredArea[] {
 export function deleteArea(id: number): void {
   getDb().runSync('DELETE FROM osm_areas WHERE id = ?', id);
   memo.delete(id);
+  stationIndex = null;
 }
 
 /** Place search (OpenStreetMap Nominatim), e.g. "St. Anton am Arlberg". */
@@ -376,3 +381,39 @@ export function topPistesBetween(start: number, end: number, limit = 3): PisteTo
     start, end, limit,
   );
 }
+
+// --- official station heights for the analysis -------------------------------------------------
+let stationIndex: { lat: number; lon: number; ele: number }[] | null = null;
+function stations(): { lat: number; lon: number; ele: number }[] {
+  if (stationIndex) return stationIndex;
+  const seen = new Set<string>();
+  stationIndex = [];
+  try {
+    for (const a of allAreas())
+      for (const st of a.area.stations ?? []) {
+        const k = `${st.lat},${st.lon}`;
+        if (!seen.has(k)) {
+          seen.add(k);
+          stationIndex.push(st);
+        }
+      }
+  } catch {
+    stationIndex = [];
+  }
+  return stationIndex;
+}
+/** Height of the nearest lift station within 100 m, or null. */
+export function stationHeightAt(lat: number, lon: number): number | null {
+  let best: number | null = null;
+  let bd = 100;
+  for (const st of stations()) {
+    if (Math.abs(st.lat - lat) > 0.002 || Math.abs(st.lon - lon) > 0.003) continue;
+    const d = haversine(st, { lat, lon });
+    if (d < bd) {
+      bd = d;
+      best = st.ele;
+    }
+  }
+  return best;
+}
+setStationHeights(stationHeightAt);

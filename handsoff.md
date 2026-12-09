@@ -545,6 +545,19 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - Controle zonder ground truth is niet mogelijk. Bekende liften navragen (dal- en bergstation) zou het beslissen.
   - Topsnelheid uit de GPX 59,9 km/u: de export heeft geen snelheidsveld. Onze eigen opname gaf, net als Ski Tracks, 62,2.
 
+## Update: hoogtes worden meegedownload met de pistes (nog niet gebouwd)
+- **Vraag (9 dec):** de hoogtes moeten mee worden geïmporteerd wanneer de pistes downloaden.
+- **Terreinmodel:** komt nu bij elke pistedownload mee:
+  - "Download rond mijn positie" en "Pistes offline" (al zo);
+  - de analyse van een dag (al zo);
+  - **nieuw:** ook bij de automatische download tijdens de opname (`ensureAreaAround`).
+- **Officiële stationshoogtes uit OpenStreetMap:**
+  - De Overpass-query haalt nu ook `nwr["aerialway"="station"]["ele"]` op. `parseStations`/`parseEle` in `src/pistes.ts` (accepteert "2015", "2.015", "2015 m", "1857,5"; van een stationsgebouw telt het midden).
+  - Opgeslagen als `OsmArea.stations`.
+  - `stationHeightAt()` in `src/osm.ts` (dichtstbijzijnde station binnen 100 m) wordt via `setStationHeights` aan de analyse gegeven.
+  - In `terrainAltitude` eindigt een liftrit op de officiële stationshoogte als die er is, anders op het terrein. Dat moet de ~15–20 m die we bij Panorama boven te laag zaten (1.994–1.999 tegen officieel 2.015) rechtzetten, als OSM daar `ele` heeft. Of dat zo is, kon ik niet controleren (Overpass is geblokkeerd vanuit de container).
+- Test (terrain-test): het bergstation ligt 12 m boven het terreinmodel en de rit eindigt binnen 4 m daarvan (het resterende verschil komt van het gladstrijken); parseEle en parseStations. Alle 14 testscripts en `expo export` slagen.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
