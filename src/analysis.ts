@@ -562,6 +562,13 @@ export function analyse(raw: Point[]): Analysis {
   return { points, alt, speed, segments, stats: { ...computeStats(points, alt, segments), terrain: !!ground } };
 }
 
+/** Stretches without any GPS fix (service stopped by the phone, tunnel, GPS lost), longest first. */
+export function gpsGaps(points: { t: number }[], minSec = 90): { from: number; to: number }[] {
+  const out: { from: number; to: number }[] = [];
+  for (let i = 1; i < points.length; i++) if (points[i].t - points[i - 1].t >= minSec * 1000) out.push({ from: points[i - 1].t, to: points[i].t });
+  return out.sort((a, b) => b.to - b.from - (a.to - a.from));
+}
+
 /** Part of an analysis (point indices from..to inclusive), with segments re-indexed and stats recomputed. */
 export function sliceAnalysis(a: Analysis, from: number, to: number): Analysis {
   const lo = Math.max(0, from);

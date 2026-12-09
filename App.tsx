@@ -28,7 +28,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useFonts } from 'expo-font';
 import Svg, { Path } from 'react-native-svg';
-import { analyse, Analysis, clock, DayPart, dayParts, duration, kcal, km, sliceAnalysis, speedProfile } from './src/analysis';
+import { analyse, Analysis, clock, DayPart, dayParts, gpsGaps, duration, kcal, km, sliceAnalysis, speedProfile } from './src/analysis';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import * as Haptics from 'expo-haptics';
@@ -1677,6 +1677,7 @@ function DayScreen({
   const [menu, setMenu] = useState(false);
   const [tab, setTab] = useState<'overzicht' | 'verhaal' | 'afdalingen' | 'kaart' | 'weer'>('overzicht');
   const breaks = useMemo(() => findBreaks(a, area?.huts ?? []), [a, area]);
+  const gaps = useMemo(() => gpsGaps(points), [points]);
   const pisteColor = useCallback(
     (sg: { startTime: number }) => {
       const d = matches?.get(sg.startTime)?.primary?.diff;
@@ -1797,6 +1798,14 @@ function DayScreen({
       />
       {tab === 'overzicht' && (
         <View>
+      {gaps.length > 0 && (
+        <T size={12} color={t.c.muted} style={{ marginBottom: 8 }}>
+          {`GPS-onderbreking: ${gaps
+            .slice(0, 3)
+            .map((g) => `${clock(g.from)}–${clock(g.to)}`)
+            .join(', ')}${gaps.length > 3 ? ` (+${gaps.length - 3})` : ''}. Wat je toen deed, kon niet worden opgenomen; meestal stopt de telefoon de app (batterijbeheer).`}
+        </T>
+      )}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {tiles.map(([v, c], i) => (
           <View
