@@ -588,7 +588,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Ghost:** in "Op deze piste" staat 👻 bij eerdere afdalingen. Tik voor een kaart met beide lijnen, afspelen (1×/4×/10×), een schuifbalk, live "+x s voor/achter" en het verschil bij de finish. Code: `src/ghostHtml.ts`.
 - **Tests:** `scripts/round8-test.ts` (in CI). Alle 16 testscripts slagen, plus tsc en `expo export`. De ghost-pagina is in Chromium getest zonder JS-fouten.
 
-## Update: secties met eigen accentkleur (nog niet gebouwd)
+## Update: secties met eigen accentkleur (build 26)
 - **Probleem:** de secties op het startscherm (Snelheid, Afstand, Hoogte, Afdalingen) zagen er allemaal hetzelfde uit: elk een raster van 3 gelijke tegels.
 - **Accentkleur per sectie** (`Tone` / `toneColor` / `toneTint` in `src/theme.ts`, per stijl afgestemd op contrast):
   - snelheid oranje of rood;
@@ -619,7 +619,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 
 ## Next step
 0. **Build 25 staat klaar** (https://github.com/Patrick-Ster/Ski-Tracker/releases/download/build-25/SkiTracker-25.apk). Bij de eerste start worden de opgeslagen pistegebieden eenmalig gewist, zodat je het automatisch downloaden test.
-0. **Volgende build:** kijk of de secties op het startscherm en het dagscherm nu duidelijk van elkaar te onderscheiden zijn, in alle 3 de stijlen en in zon-modus.
+0. **Build 26:** kijk of de secties op het startscherm en het dagscherm nu duidelijk van elkaar te onderscheiden zijn, in alle 3 de stijlen en in zon-modus.
 0. **Na installatie, nieuw:** zet "Naar hotel" aan met de telefoon op stil en voel of de trillingen op tijd komen. Kijk na het stoppen of het dagrapport komt, vul een notitie in, en probeer 👻 bij een piste die je vaker hebt gedaan.
 0. **Vandaag na de build:** open de dag → ⋯ → Samenvoegen, zodat de twee opnames van 9 dec één dag worden. Vergelijk daarna met Ski Tracks: 8 runs, 5,5 km skiën, 929 m omlaag, gem. 26,8 km/u.
 0. **Pistenamen:** tik nu in de huidige build op "Download pistes rond mijn positie" en noteer de foutmelding als het mislukt. Na de build van vanavond moeten de namen vanzelf komen tijdens de opname.
