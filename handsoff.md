@@ -654,6 +654,12 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **What failed + why:** niets. Tsc en de bundle-check slagen, maar de pagina is niet op een apparaat bekeken (geen schermafbeelding mogelijk in deze omgeving).
 - **Next step:** in de volgende build de pagina doorlopen in alle 3 de stijlen en in zonmodus. Let op de drie stijltegels op een smal scherm.
 
+## Update: webcamknop weg, open/dicht-knop opnieuw (nog niet gebouwd)
+- **What changed:** de knop "Webcams en sneeuw" is verwijderd op verzoek. De knop "Open / dicht vandaag" werd afgekapt ("Open / dich…") en kreeg de dikke witte rand van een secundaire knop. Nu een eigen rij over de volle breedte: 🚧, titel, een regel status ("N dicht gemeld, routes gaan eromheen", rode rand als er iets dicht is) en een pijltje.
+- **Files involved:** `App.tsx` (PisteMapScreen).
+- **What failed + why:** de tekst van twee knoppen naast elkaar paste niet op een smal scherm, en de rand van `Btn kind="secondary"` was te zwaar voor dit gebruik. Het webcams-punt uit de eerdere sectie is dus vervallen.
+- **Next step:** in de volgende build de rij en de lijst achter de rij bekijken.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

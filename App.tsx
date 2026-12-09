@@ -2875,22 +2875,24 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
       </View>
 
       {area && (
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setClosuresOpen(true)}
+          style={({ pressed }) => ({ marginTop: 10, minHeight: 48, borderRadius: t.radius, borderWidth: 1, borderColor: closedNow.size ? t.c.rec : t.c.divider, backgroundColor: t.c.surface, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10, opacity: pressed ? 0.7 : 1 })}
+        >
+          <T size={18}>🚧</T>
           <View style={{ flex: 1 }}>
-            <Btn title={closedNow.size ? `Open / dicht (${closedNow.size} dicht)` : 'Open / dicht vandaag'} kind="secondary" height={44} onPress={() => setClosuresOpen(true)} />
+            <T kind="semibold" size={15}>
+              Open of dicht vandaag
+            </T>
+            <T size={12} color={closedNow.size ? t.c.rec : t.c.muted}>
+              {closedNow.size ? `${closedNow.size} dicht gemeld, routes gaan eromheen` : 'Meld een lift of piste als dicht'}
+            </T>
           </View>
-          <View style={{ flex: 1 }}>
-            <Btn
-              title="Webcams en sneeuw"
-              kind="secondary"
-              height={44}
-              onPress={() => {
-                const n = region ? regionName(region, runs) : '';
-                Linking.openURL(`https://www.google.com/search?q=${encodeURIComponent(`${n} webcam sneeuwhoogte`)}`).catch(() => {});
-              }}
-            />
-          </View>
-        </View>
+          <T size={20} color={t.c.muted}>
+            ›
+          </T>
+        </Pressable>
       )}
 
       {/* where to */}
