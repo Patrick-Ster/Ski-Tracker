@@ -504,6 +504,18 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Eenmalige reset (op verzoek van de gebruiker):** bij de eerste start van de nieuwe build worden alle opgeslagen pistegebieden (`osm_areas`) één keer gewist (`migration:osmWipe1` in `src/db.ts`), zodat het automatisch downloaden getest kan worden. De per dag opgeslagen koppelingen (`run_piste`) blijven.
 - Getest: tsc, testscripts en `expo export`. Overpass is vanuit de container niet bereikbaar, dus het downloaden zelf is niet getest.
 
+## Update: één dag = één opname, samenvoegen, GPS-gaten (nog niet gebouwd; komt in de build van vanavond)
+- **Melding (9 dec):** de app begon midden op de dag een nieuwe dag, terwijl Ski Tracks de hele dag doorliep. Gemiddelden en totalen klopten daardoor niet; de topsnelheid (62,2 km/u) wel. Eerder: "na de pauze is de laatste rit niet geregistreerd".
+- **Oplossing:**
+  - `startSession()` in `src/db.ts`: is er vandaag al een afgesloten opname, dan gaat die verder (`end` weer leeg) in plaats van dat er een nieuwe dag begint.
+  - **Samenvoegen** (`mergeSessions`, `sameDayOthers`): in het ⋯-menu van een dag staat "Samenvoegen met de andere opname(s) van deze dag". Daarbij:
+    - alle punten gaan naar de vroegste opname;
+    - de caches (samenvatting, pistekoppelingen) worden opnieuw berekend;
+    - loopt een van de opnames nog, dan blijft de samengevoegde dag actief.
+  - **GPS-gaten** (`gpsGaps`): Overzicht toont "GPS-onderbreking: 11:55–12:03" bij gaten van 90 s of meer. Zo is te zien of er niets is opgenomen (opname gestopt of app stilgezet door de telefoon), of dat de herkenning faalde.
+  - De status "Pauze" op het startscherm heet nu "Stilstand"; het was geen pauzeknop.
+- Getest: tsc. De databasefuncties zijn niet getest in de container (expo-sqlite draait alleen op het toestel).
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
@@ -514,6 +526,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
+0. **Vandaag na de build:** open de dag → ⋯ → Samenvoegen, zodat de twee opnames van 9 dec één dag worden. Vergelijk daarna met Ski Tracks: 8 runs, 5,5 km skiën, 929 m omlaag, gem. 26,8 km/u.
 0. **Pistenamen:** tik nu in de huidige build op "Download pistes rond mijn positie" en noteer de foutmelding als het mislukt. Na de build van vanavond moeten de namen vanzelf komen tijdens de opname.
 0. **Vandaag: feedback verzamelen, vanavond één build** (tussendoor gepusht met `[skip ci]`). Na die build: open de dag van vandaag. De hoogte bij EURO moet nu rond 1.910 m liggen, en de nep-afdaling bij de lift moet weg zijn.
 1. **Op de telefoon (build 24), auto-start:**

@@ -69,8 +69,28 @@ export function getActiveSessionId(): number | null {
   return row ? Number(row.value) : null;
 }
 
+/** Latest finished recording that started on the same calendar day as `now`, or null. */
+export function sameDaySession(now = Date.now()): number | null {
+  const day = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  const row = getDb().getFirstSync<{ id: number }>(
+    'SELECT id FROM sessions WHERE start >= ? AND start <= ? AND end IS NOT NULL ORDER BY start DESC LIMIT 1',
+    day.getTime(),
+    now,
+  );
+  return row?.id ?? null;
+}
+
+/** Starts recording. On a day that already has a recording, that one continues (one day = one recording). */
 export function startSession(): number {
   const d = getDb();
+  const again = sameDaySession();
+  if (again != null) {
+    d.runSync('UPDATE sessions SET end = NULL WHERE id = ?', again);
+    d.runSync('DELETE FROM summaries WHERE session_id = ?', again);
+    d.runSync("INSERT OR REPLACE INTO state (key, value) VALUES ('active', ?)", String(again));
+    return again;
+  }
   const res = d.runSync('INSERT INTO sessions (start) VALUES (?)', Date.now());
   const id = Number(res.lastInsertRowId);
   d.runSync("INSERT OR REPLACE INTO state (key, value) VALUES ('active', ?)", String(id));
@@ -134,6 +154,40 @@ export function getPointsSince(sessionId: number, since: number): Point[] {
     sessionId,
     since,
   );
+}
+
+/** Other recordings that started on the same calendar day as this one. */
+export function sameDayOthers(id: number): Session[] {
+  const s = getSession(id);
+  if (!s) return [];
+  const day = new Date(s.start);
+  day.setHours(0, 0, 0, 0);
+  return listSessions().filter((x) => x.id !== id && x.start >= day.getTime() && x.start < day.getTime() + 86400000);
+}
+
+/** Merges recordings into the earliest one (points moved, per-day caches dropped). Returns its id. */
+export function mergeSessions(ids: number[]): number {
+  const d = getDb();
+  const ss = ids.map(getSession).filter((x): x is Session => !!x).sort((a, b) => a.start - b.start);
+  if (ss.length < 2) return ss[0]?.id ?? ids[0];
+  const keep = ss[0];
+  const active = getActiveSessionId();
+  const anyOpen = ss.some((x) => x.end == null);
+  const end = anyOpen ? null : Math.max(...ss.map((x) => x.end ?? 0));
+  d.withTransactionSync(() => {
+    for (const o of ss) {
+      d.runSync('DELETE FROM summaries WHERE session_id = ?', o.id);
+      d.runSync('DELETE FROM run_piste WHERE session_id = ?', o.id);
+      d.runSync('DELETE FROM piste_done WHERE session_id = ?', o.id);
+      d.runSync('DELETE FROM state WHERE key = ?', `setting:pisteDone:${o.id}`);
+      if (o.id === keep.id) continue;
+      d.runSync('UPDATE points SET session_id = ? WHERE session_id = ?', keep.id, o.id);
+      d.runSync('DELETE FROM sessions WHERE id = ?', o.id);
+    }
+    d.runSync('UPDATE sessions SET end = ?, name = COALESCE(name, ?) WHERE id = ?', end, ss.find((x) => x.name)?.name ?? null, keep.id);
+    if (active != null && ss.some((x) => x.id === active)) d.runSync("INSERT OR REPLACE INTO state (key, value) VALUES ('active', ?)", String(keep.id));
+  });
+  return keep.id;
 }
 
 export function renameSession(id: number, name: string): void {

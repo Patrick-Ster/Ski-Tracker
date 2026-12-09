@@ -41,6 +41,8 @@ import { buildRegions, DiffCount, liftWaits, nearbyTodo, NearbyTodo, Region, reg
 import { bulletinsFor } from './src/avalanche';
 import {
   deleteSession,
+  mergeSessions,
+  sameDayOthers,
   getActiveSessionId,
   getPoints,
   getPointsSince,
@@ -103,7 +105,7 @@ import { isNight } from './src/sun';
 
 type Route =
   | { name: 'home' }
-  | { name: 'day'; id: number; part: number; dir?: 1 | -1 }
+  | { name: 'day'; id: number; part: number; dir?: 1 | -1; rev?: number }
   | { name: 'run'; id: number; seg: number; part: number }
   | { name: 'settings' }
   | { name: 'season' }
@@ -371,12 +373,12 @@ export default function App() {
         {route.name === 'day' && (
           <Deferred>
           <DayScreen
-            key={route.id}
+            key={`${route.id}:${route.rev ?? 0}`}
             id={route.id}
             initialPart={route.part}
             onBack={home}
             onOpenRun={(seg, part) => setRoute({ name: 'run', id: route.id, seg, part })}
-            onDay={(id, dir) => setRoute({ name: 'day', id, part: -1, dir })}
+            onDay={(id, dir) => setRoute({ name: 'day', id, part: -1, dir, rev: Date.now() })}
           />
           </Deferred>
         )}
@@ -1803,7 +1805,7 @@ function DayScreen({
           {`GPS-onderbreking: ${gaps
             .slice(0, 3)
             .map((g) => `${clock(g.from)}–${clock(g.to)}`)
-            .join(', ')}${gaps.length > 3 ? ` (+${gaps.length - 3})` : ''}. Wat je toen deed, kon niet worden opgenomen; meestal stopt de telefoon de app (batterijbeheer).`}
+            .join(', ')}${gaps.length > 3 ? ` (+${gaps.length - 3})` : ''}. Toen is niets opgenomen: de opname was gestopt, of de telefoon zette de app stil (batterijbeheer).`}
         </T>
       )}
       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -2051,6 +2053,24 @@ function DayScreen({
           { label: 'Deel als afbeelding', onPress: () => setSharing(true), disabled: a.points.length < 2 },
           { label: 'Exporteer GPX', onPress: () => shareGpx(dayLabel(session), points).catch((e) => Alert.alert('Export mislukt', String(e))) },
           { label: 'Naam wijzigen', onPress: () => setEditing(true) },
+          ...(sameDayOthers(id).length > 0
+            ? [
+                {
+                  label: `Samenvoegen met ${sameDayOthers(id).length === 1 ? 'de andere opname' : `de ${sameDayOthers(id).length} andere opnames`} van deze dag`,
+                  onPress: () =>
+                    Alert.alert('Samenvoegen?', 'Alle opnames van deze dag worden één dag. Dit kan niet ongedaan worden.', [
+                      { text: 'Annuleren', style: 'cancel' },
+                      {
+                        text: 'Samenvoegen',
+                        onPress: () => {
+                          const keep = mergeSessions([id, ...sameDayOthers(id).map((x) => x.id)]);
+                          onDay(keep, 1);
+                        },
+                      },
+                    ]),
+                },
+              ]
+            : []),
           ...(session.end != null ? [{ label: 'Dag verwijderen', onPress: remove, danger: true }] : []),
         ]}
       />
