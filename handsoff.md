@@ -644,7 +644,9 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
      - Nodig: inschrijving bij de KvK (eenmanszaak is genoeg) en een D-U-N-S-nummer (gratis, 1–4 weken).
      - Daarnaast een website, een telefoonnummer en een contact-e-mailadres.
      - In de store staat de bedrijfsnaam, niet je privé-adres.
-     - Btw: Google draagt de btw op verkopen in de store af. Overweeg de kleineondernemersregeling (KOR).
+     - Je hebt al een eenmanszaak in de KOR. Voeg de app daar als activiteit aan toe bij de KvK; geen tweede bedrijf nodig.
+     - Btw: Google is voor de btw de verkoper en draagt de btw van het land van de koper af. Jij levert aan Google Ireland, met verlegde btw.
+     - Navragen bij de BelastingTelefoon of je boekhouder vóór livegang: telt deze omzet mee voor de KOR-drempel van €20.000, en moet je met de KOR toch een ICP-opgaaf doen?
    - **Doel:** €50 per maand netto, dus ongeveer €700 omzet per jaar. Dat zijn ca. 90 Pro-abonnees of 2.000–3.000 downloads.
    - **Verdienmodel:** gratis, plus Pro voor €7,99 per jaar of €19,99 eenmalig.
      - Gratis: opnemen, statistieken, kaart, pistenamen.
