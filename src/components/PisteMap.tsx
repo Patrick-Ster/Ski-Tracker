@@ -4,7 +4,9 @@ import { View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { OsmArea } from '../pistes';
 import { buildPisteMapHtml } from '../pisteMapHtml';
-import type { Route } from '../route';
+import type { Leg } from '../route';
+
+export type MapRoute = { legs: Leg[]; stops?: { lat: number; lon: number; label: string }[] };
 import { useTheme } from '../theme';
 
 export type MapPick = { t: 'p' | 'l' | 'h'; i: number } | { t: 'pt'; a: number; o: number };
@@ -19,15 +21,21 @@ export default function PisteMap({
   focus,
   onDest,
   onStart,
+  nav = false,
+  hiLeg,
+  fitTick,
 }: {
   area: OsmArea;
   height: number;
   pos: { lat: number; lon: number; acc: number } | null;
   start: [number, number] | null;
-  route: Route | null;
+  route: MapRoute | null;
+  nav?: boolean;
+  hiLeg?: number;
+  fitTick?: number;
   focus: { i: number; n: number } | null;
-  onDest: (p: MapPick) => void;
-  onStart: (ll: [number, number]) => void;
+  onDest?: (p: MapPick) => void;
+  onStart?: (ll: [number, number]) => void;
 }) {
   const t = useTheme();
   const html = useMemo(() => buildPisteMapHtml(area, t), [area, t]);
@@ -44,9 +52,23 @@ export default function PisteMap({
   }, [ready, start]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!ready) return;
-    const r = route ? { legs: route.legs.map((l) => ({ k: l.kind, d: l.diff, p: l.pts.map(([a, o]) => [+a.toFixed(5), +o.toFixed(5)]) })) } : null;
+    const r = route
+      ? {
+          legs: route.legs.map((l) => ({ k: l.kind, d: l.diff, p: l.pts.map(([a, o]) => [+a.toFixed(5), +o.toFixed(5)]) })),
+          s: (route.stops ?? []).map((x) => [x.lat, x.lon, x.label]),
+        }
+      : null;
     js(`setRoute(${JSON.stringify(r)})`);
   }, [ready, route]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (ready) js(`setNav(${nav ? 'true' : 'false'})`);
+  }, [ready, nav]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (ready && hiLeg != null) js(`hiLeg(${hiLeg})`);
+  }, [ready, hiLeg, route]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (ready && fitTick) js('fitRoute()');
+  }, [ready, fitTick]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (ready && focus) js(`focusLeg(${focus.i})`);
   }, [ready, focus]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -67,8 +89,8 @@ export default function PisteMap({
           try {
             const m = JSON.parse(e.nativeEvent.data) as { ready?: number; dest?: MapPick; start?: [number, number] };
             if (m.ready) setReady(true);
-            if (m.dest) onDest(m.dest);
-            if (m.start) onStart(m.start);
+            if (m.dest) onDest?.(m.dest);
+            if (m.start) onStart?.(m.start);
           } catch {
             // ignore
           }

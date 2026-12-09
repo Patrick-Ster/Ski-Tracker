@@ -83,8 +83,9 @@ import { DayPhoto, placePhotos } from './src/photos';
 import { buildStory, StoryItem } from './src/story';
 import { computeMedals, Medal, newMedals } from './src/medals';
 import { favouriteHut, pickCollage, seasonOver, seasonRange } from './src/recap';
-import { buildGraph, mergeAreas, nodesNear, planRoute, Route as SkiRoute, RouteLevel, Target } from './src/route';
+import { buildGraph, Graph, Leg, mergeAreas, nodesNear, RouteLevel } from './src/route';
 import PisteMap, { MapPick } from './src/components/PisteMap';
+import { follow as followRoute, NavInfo, NavState, newTourId, planTour, stopsLeft, Tour, TourLeg, TourPlan, TourStop, trackOf } from './src/tour';
 import { photosBetween } from './src/photoLibrary';
 import { allSummaries, DaySummary, getSummary, invalidateSummary, newRecordsFor, records, RecordItem, seasonOf, seasonTotals } from './src/season';
 import TrackMap from './src/components/TrackMap';
@@ -105,7 +106,8 @@ type Route =
   | { name: 'collect'; key: string }
   | { name: 'trip'; key: string }
   | { name: 'recap'; season: string }
-  | { name: 'pistemap' };
+  | { name: 'pistemap' }
+  | { name: 'nav' };
 
 const nl1 = (n: number) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const kmhNum = (ms: number) => nl1(ms * 3.6);
@@ -318,7 +320,9 @@ export default function App() {
           ? { name: 'day', id: route.id, part: route.part }
           : route.name === 'collect' || route.name === 'recap'
             ? { name: 'season' }
-            : { name: 'home' },
+            : route.name === 'nav'
+              ? { name: 'pistemap' }
+              : { name: 'home' },
       );
       return true;
     });
@@ -351,7 +355,12 @@ export default function App() {
         {route.name === 'live' && <LiveScreen onBack={home} onMap={() => setRoute({ name: 'pistemap' })} />}
         {route.name === 'pistemap' && (
           <Deferred>
-            <PisteMapScreen onBack={home} />
+            <PisteMapScreen onBack={home} onNav={() => setRoute({ name: 'nav' })} />
+          </Deferred>
+        )}
+        {route.name === 'nav' && (
+          <Deferred>
+            <NavScreen onBack={() => setRoute({ name: 'pistemap' })} />
           </Deferred>
         )}
         {route.name === 'day' && (
@@ -2232,8 +2241,61 @@ const LEVELS: [RouteLevel, string][] = [
 const LIFT_ICON: Record<string, string> = { chair_lift: '🚡', drag_lift: '⛷', 't-bar': '⛷', 'j-bar': '⛷', platter: '⛷', rope_tow: '⛷', magic_carpet: '⛷' };
 const minText = (s: number) => (s < 90 ? '1 min' : `${Math.round(s / 60)} min`);
 
+const loadTours = (): Tour[] => {
+  try {
+    return JSON.parse(getSetting('tours') ?? '[]') as Tour[];
+  } catch {
+    return [];
+  }
+};
+const saveTours = (x: Tour[]) => setSetting('tours', JSON.stringify(x));
+/** Where each stop is reached on the planned route (end of its last leg). */
+function stopPoints(legs: TourLeg[], stops: TourStop[]): { lat: number; lon: number; label: string }[] {
+  const out: { lat: number; lon: number; label: string }[] = [];
+  stops.forEach((s, i) => {
+    const mine = legs.filter((l) => l.stop === i);
+    const last = mine[mine.length - 1]?.pts.slice(-1)[0];
+    if (last) out.push({ lat: last[0], lon: last[1], label: s.label });
+    else if (s.target.kind === 'point') out.push({ lat: s.target.lat, lon: s.target.lon, label: s.label });
+  });
+  return out;
+}
+const legIcon = (l: Leg) => (l.kind === 'lift' ? LIFT_ICON[l.liftType ?? ''] ?? '🚠' : l.kind === 'climb' ? '⬆️' : '🚶');
+const legTitle = (l: Leg) =>
+  l.kind === 'lift'
+    ? `Neem ${l.name}`
+    : l.kind === 'piste'
+      ? `Skiën: ${l.name || 'verbindingspiste'}`
+      : l.kind === 'climb'
+        ? `Omhoog lopen${l.name ? ` langs ${l.name}` : ''}`
+        : 'Lopen / oversteken';
+const legSub = (l: Leg) => `${l.kind === 'piste' && l.diff && DIFF_WORD[l.diff] ? `${DIFF_WORD[l.diff]} · ` : ''}${distText(l.dist)} · ${minText(l.time)}`;
+
+function LegRow({ l, i, onPress }: { l: Leg; i: number; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: 1, borderColor: t.c.divider, opacity: pressed ? 0.6 : 1 })}
+    >
+      <View style={{ width: 24, alignItems: 'center' }}>{l.kind === 'piste' ? <DiffDot diff={l.diff} size={14} /> : <T size={16}>{legIcon(l)}</T>}</View>
+      <View style={{ flex: 1 }}>
+        <T kind="semibold" size={14} numberOfLines={2}>
+          {legTitle(l)}
+        </T>
+        <T size={12} color={t.c.muted}>
+          {legSub(l)}
+        </T>
+      </View>
+      <T size={12} color={t.c.muted}>
+        {i + 1}
+      </T>
+    </Pressable>
+  );
+}
+
 /** Piste map of a whole ski area with route planning from where you are. */
-function PisteMapScreen({ onBack }: { onBack: () => void }) {
+function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => void }) {
   const t = useTheme();
   const { height: winH } = useWindowDimensions();
   const regs = useMemo(() => regions(), []);
@@ -2241,7 +2303,21 @@ function PisteMapScreen({ onBack }: { onBack: () => void }) {
   const [regionKey, setRegionKey] = useState<string | null>(null);
   const [pos, setPos] = useState<{ lat: number; lon: number; acc: number } | null>(null);
   const [start, setStart] = useState<[number, number] | null>(null);
-  const [target, setTarget] = useState<{ t: Target; label: string } | null>(null);
+  const [stops, setStops] = useState<TourStop[]>([]);
+  const [multi, setMulti] = useState(false);
+  const [startLabel, setStartLabel] = useState('gekozen punt');
+  const [tourId, setTourId] = useState<string | null>(null);
+  const [tourName, setTourName] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [tours, setTours] = useState<Tour[]>(loadTours);
+  const hotel = useMemo(() => {
+    try {
+      const h = getSetting('hotel');
+      return h ? (JSON.parse(h) as { lat: number; lon: number }) : null;
+    } catch {
+      return null;
+    }
+  }, []);
   const [level, setLevel] = useState<RouteLevel>(() => (getSetting('routeLevel') as RouteLevel) || 'intermediate');
   const [query, setQuery] = useState('');
   const [focus, setFocus] = useState<{ i: number; n: number } | null>(null);
@@ -2299,21 +2375,74 @@ function PisteMapScreen({ onBack }: { onBack: () => void }) {
     setFrom((f) => (f && Math.hypot((f.lat - pos.lat) * 111320, (f.lon - pos.lon) * 75000) < 60 ? f : { lat: pos.lat, lon: pos.lon }));
   }, [pos, start]);
   const inArea = useMemo(() => !!(graph && from && nodesNear(graph, from, 3000).length), [graph, from]);
-  const route = useMemo<SkiRoute | null>(() => (graph && from && target && inArea ? planRoute(graph, from, target.t, level) : null), [graph, from, target, level, inArea]);
+  const plan = useMemo<TourPlan | null>(() => (graph && from && stops.length && inArea ? planTour(graph, from, stops, level) : null), [graph, from, stops, level, inArea]);
+  const mapRoute = useMemo(() => (plan ? { legs: plan.legs, stops: stopPoints(plan.legs, stops) } : null), [plan, stops]);
+  const addStop = (st: TourStop) => {
+    setFocus(null);
+    setStops((cur) => (multi ? [...cur, st] : [st]));
+  };
+  const current = (): Tour => ({
+    id: tourId ?? newTourId(),
+    name: tourName.trim() || stops.map((x) => x.label).join(' → '),
+    region: regionKey,
+    level,
+    start: start ? { lat: start[0], lon: start[1], label: startLabel } : null,
+    stops,
+    created: Date.now(),
+  });
+  const saveTour = () => {
+    const tour = current();
+    const next = [tour, ...loadTours().filter((x) => x.id !== tour.id)];
+    saveTours(next);
+    setTours(next);
+    setTourId(tour.id);
+    setTourName(tour.name);
+    setSaving(false);
+    haptic.success();
+  };
+  const openTour = (tour: Tour) => {
+    if (tour.region && tour.region !== regionKey && regs.some((r) => r.key === tour.region)) setRegionKey(tour.region);
+    setStops(tour.stops);
+    setMulti(tour.stops.length > 1);
+    setLevel(tour.level);
+    setStart(tour.start ? [tour.start.lat, tour.start.lon] : null);
+    setStartLabel(tour.start?.label ?? 'gekozen punt');
+    setTourId(tour.id);
+    setTourName(tour.name);
+    setFocus(null);
+  };
+  const navigate = (tour: Tour) => {
+    setSetting('tourActive', JSON.stringify(tour));
+    onNav();
+  };
+  const removeTour = (tour: Tour) =>
+    Alert.alert('Tocht verwijderen?', tour.name, [
+      { text: 'Annuleer', style: 'cancel' },
+      {
+        text: 'Verwijder',
+        style: 'destructive',
+        onPress: () => {
+          const next = loadTours().filter((x) => x.id !== tour.id);
+          saveTours(next);
+          setTours(next);
+          if (tourId === tour.id) setTourId(null);
+        },
+      },
+    ]);
 
   const pick = (p: MapPick) => {
     if (!area) return;
     setFocus(null);
     if (p.t === 'p') {
       const x = area.pistes[p.i];
-      if (x) setTarget({ t: { kind: 'piste', key: x.key }, label: x.name || 'piste zonder naam' });
+      if (x) addStop({ target: { kind: 'piste', key: x.key }, label: x.name || 'piste zonder naam' });
     } else if (p.t === 'l') {
       const x = area.lifts[p.i];
-      if (x) setTarget({ t: { kind: 'lift', key: x.key }, label: x.name });
+      if (x) addStop({ target: { kind: 'lift', key: x.key }, label: x.name });
     } else if (p.t === 'h') {
       const x = (area.huts ?? [])[p.i];
-      if (x) setTarget({ t: { kind: 'point', lat: x.lat, lon: x.lon, r: 150 }, label: x.name });
-    } else if (p.t === 'pt') setTarget({ t: { kind: 'point', lat: p.a, lon: p.o }, label: 'gekozen punt' });
+      if (x) addStop({ target: { kind: 'point', lat: x.lat, lon: x.lon, r: 150 }, label: x.name });
+    } else if (p.t === 'pt') addStop({ target: { kind: 'point', lat: p.a, lon: p.o }, label: 'punt op de kaart' });
   };
   const chooseLevel = (l: RouteLevel) => {
     setLevel(l);
@@ -2376,7 +2505,7 @@ function PisteMapScreen({ onBack }: { onBack: () => void }) {
       {regs.length > 1 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }} contentContainerStyle={{ gap: 6 }}>
           {regs.map((r) => (
-            <Chip key={r.key} on={r.key === regionKey} title={regionName(r, runs)} onPress={() => { setRegionKey(r.key); setTarget(null); setStart(null); }} />
+            <Chip key={r.key} on={r.key === regionKey} title={regionName(r, runs)} onPress={() => { setRegionKey(r.key); setStops([]); setStart(null); }} />
           ))}
         </ScrollView>
       )}
@@ -2387,10 +2516,13 @@ function PisteMapScreen({ onBack }: { onBack: () => void }) {
             height={mapH}
             pos={pos}
             start={start}
-            route={route}
+            route={mapRoute}
             focus={focus}
             onDest={pick}
-            onStart={(ll) => setStart(ll)}
+            onStart={(ll) => {
+              setStart(ll);
+              setStartLabel('gekozen punt');
+            }}
           />
         ) : (
           <View style={{ height: mapH, borderRadius: t.radius, backgroundColor: t.c.surface, alignItems: 'center', justifyContent: 'center' }}>
@@ -2437,102 +2569,178 @@ function PisteMapScreen({ onBack }: { onBack: () => void }) {
         </Card>
       )}
 
-      {/* route */}
+      {/* route / tour */}
       <View style={{ marginTop: 12 }}>
         <Card>
-          {!target && (
-            <T size={14} color={t.c.muted}>
-              Tik op een piste, lift of hut op de kaart (of ergens anders) en kies „Route”. Of zoek hierboven. De route gaat over pistes omlaag en met liften omhoog, niet moeilijker dan je kiest.
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <T kind="semibold" size={15}>
+                Tocht met meerdere stops
+              </T>
+              <T size={12} color={t.c.muted}>
+                {multi ? 'Elke keuze op de kaart of in het zoekveld wordt de volgende stop.' : 'Uit: een nieuwe keuze vervangt de bestemming.'}
+              </T>
+            </View>
+            <Switch value={multi} onValueChange={setMulti} trackColor={{ true: t.c.accent, false: t.c.divider }} />
+          </View>
+
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+            <Chip on={!start} title="Vanaf mijn positie" onPress={() => setStart(null)} />
+            {hotel && (
+              <Chip
+                on={!!start && startLabel === 'hotel'}
+                title="Vanaf hotel"
+                onPress={() => {
+                  setStart([hotel.lat, hotel.lon]);
+                  setStartLabel('hotel');
+                }}
+              />
+            )}
+            {start && startLabel === 'gekozen punt' && <Chip on title="Vanaf gekozen punt" onPress={() => {}} />}
+          </View>
+
+          {stops.length === 0 && (
+            <T size={14} color={t.c.muted} style={{ marginTop: 10 }}>
+              Tik op een piste, lift of hut op de kaart (of ergens anders) en kies „Route”, of zoek hierboven. Zet „Tocht met meerdere stops” aan om een hele dag vooraf uit te stippelen; met „Start hier” op de kaart of „Vanaf hotel” plan je vanaf een andere plek.
             </T>
           )}
-          {target && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={{ flex: 1 }}>
-                <T size={12} color={t.c.muted}>
-                  {`Van ${start ? 'gekozen startpunt' : 'jouw positie'} naar`}
-                </T>
-                <T kind="semibold" size={16} numberOfLines={1}>
-                  {target.label}
+          {stops.map((x, i) => (
+            <View key={`${x.label}-${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, marginTop: i ? 0 : 10 }}>
+              <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: i === stops.length - 1 ? '#0A0A0A' : t.c.accent, alignItems: 'center', justifyContent: 'center' }}>
+                <T kind="semibold" size={12} color="#FFFFFF">
+                  {i === stops.length - 1 ? '🏁' : String(i + 1)}
                 </T>
               </View>
-              <Btn title="Wis" kind="secondary" onPress={() => { setTarget(null); setFocus(null); }} height={38} />
+              <T kind="semibold" size={15} style={{ flex: 1 }} numberOfLines={1}>
+                {x.label}
+              </T>
+              <Pressable onPress={() => setStops((cur) => cur.filter((_, k) => k !== i))} hitSlop={10} accessibilityLabel={`Verwijder ${x.label}`}>
+                <T size={16} color={t.c.muted}>
+                  ✕
+                </T>
+              </Pressable>
             </View>
-          )}
-          {target && !from && (
+          ))}
+
+          {stops.length > 0 && !from && (
             <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
               Wachten op je positie… Of tik op de kaart en kies „Start hier”.
             </T>
           )}
-          {target && from && !inArea && (
+          {stops.length > 0 && from && !inArea && (
             <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
-              Je bent niet in dit skigebied. Tik op de kaart en kies „Start hier” om toch een route te plannen.
+              Je bent niet in dit skigebied. Kies „Vanaf hotel”, of tik op de kaart en kies „Start hier”.
             </T>
           )}
-          {target && from && inArea && !route && (
+          {plan && plan.failedAt != null && (
             <T size={13} color={t.c.rec} style={{ marginTop: 8 }}>
-              {`Geen route gevonden ${level === 'advanced' ? '' : `met pistes ${level === 'easy' ? 'tot blauw' : 'tot rood'}`}. ${level === 'advanced' ? 'Misschien ontbreken er pistes: download het hele gebied.' : 'Probeer een hogere moeilijkheid.'}`}
+              {`Geen route naar stop ${plan.failedAt + 1} (${stops[plan.failedAt]?.label})${level === 'advanced' ? '. Misschien ontbreken er pistes: download het hele gebied.' : ` met pistes ${level === 'easy' ? 'tot blauw' : 'tot rood'}. Probeer een hogere moeilijkheid.`}`}
             </T>
           )}
-          {route && route.legs.length === 0 && (
+          {plan && plan.failedAt == null && plan.legs.length === 0 && (
             <T size={14} style={{ marginTop: 8 }}>
               Je bent er al. 🎉
             </T>
           )}
-          {route && route.legs.length > 0 && (
+          {plan && plan.legs.length > 0 && (
             <>
-              <T kind="display" size={22} color={t.c.accent} style={{ marginTop: 8 }}>
-                {`≈ ${minText(route.time)}`}
+              <T kind="display" size={22} color={t.c.accent} style={{ marginTop: 10 }}>
+                {`≈ ${hm(plan.time)} u`}
               </T>
               <T size={12} color={t.c.muted}>
-                {`${distText(route.dist)} · ${route.lifts} ${route.lifts === 1 ? 'lift' : 'liften'} · inclusief ~2 min wachten per lift`}
+                {`${distText(plan.dist)} · ${plan.lifts} ${plan.lifts === 1 ? 'lift' : 'liften'} · inclusief ~2 min wachten per lift, zonder pauzes`}
               </T>
-              {route.climb > 0 && (
+              {plan.climb > 0 && (
                 <T size={12} color={t.c.rec} style={{ marginTop: 4 }}>
-                  {`Let op: ${distText(route.climb)} omhoog lopen. Er is geen andere weg gevonden, of een piste staat verkeerd om in OpenStreetMap.`}
+                  {`Let op: ${distText(plan.climb)} omhoog lopen. Er is geen andere weg gevonden, of een piste staat verkeerd om in OpenStreetMap.`}
                 </T>
               )}
-              {route.legs.map((l, i) => (
-                <Pressable
-                  key={i}
-                  onPress={() => setFocus({ i, n: Date.now() })}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: 1, borderColor: t.c.divider, marginTop: i ? 0 : 8, opacity: pressed ? 0.6 : 1 })}
-                >
-                  <View style={{ width: 24, alignItems: 'center' }}>
-                    {l.kind === 'piste' ? <DiffDot diff={l.diff} size={14} /> : <T size={16}>{l.kind === 'lift' ? LIFT_ICON[l.liftType ?? ''] ?? '🚠' : l.kind === 'climb' ? '⬆️' : '🚶'}</T>}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <T kind="semibold" size={14} numberOfLines={2}>
-                      {l.kind === 'lift'
-                        ? `Neem ${l.name}`
-                        : l.kind === 'piste'
-                          ? `Skiën: ${l.name || 'verbindingspiste'}`
-                          : l.kind === 'climb'
-                            ? `Omhoog lopen${l.name ? ` langs ${l.name}` : ''}`
-                            : 'Lopen / oversteken'}
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                <Btn title="▶ Navigeer" onPress={() => navigate(current())} flex />
+                <Btn title={tourId ? 'Bewaard ✓' : 'Bewaar'} kind="secondary" onPress={() => setSaving(true)} flex />
+              </View>
+              {plan.legs.map((l, i) => (
+                <View key={i}>
+                  {i > 0 && plan.legs[i - 1].stop !== l.stop && (
+                    <T kind="semibold" size={12} color={t.c.accent} style={{ paddingVertical: 6 }}>
+                      {`✓ Stop ${plan.legs[i - 1].stop + 1}: ${stops[plan.legs[i - 1].stop]?.label ?? ''}`}
                     </T>
-                    <T size={12} color={t.c.muted}>
-                      {`${l.kind === 'piste' && l.diff && DIFF_WORD[l.diff] ? `${DIFF_WORD[l.diff]} · ` : ''}${distText(l.dist)} · ${minText(l.time)}`}
-                    </T>
-                  </View>
-                  <T size={12} color={t.c.muted}>
-                    {i + 1}
-                  </T>
-                </Pressable>
+                  )}
+                  <LegRow l={l} i={i} onPress={() => setFocus({ i, n: Date.now() })} />
+                </View>
               ))}
               <T size={11} color={t.c.muted} style={{ marginTop: 6 }}>
                 Tik op een stap om in te zoomen. Tijden zijn een schatting. Controleer ter plekke de borden en of liften open zijn.
               </T>
             </>
           )}
-          {start && (
-            <Pressable onPress={() => setStart(null)} style={{ marginTop: 10 }}>
+          {stops.length > 0 && (
+            <Pressable
+              onPress={() => {
+                setStops([]);
+                setTourId(null);
+                setTourName('');
+                setFocus(null);
+              }}
+              style={{ marginTop: 12 }}
+            >
               <T size={13} color={t.c.accent} kind="semibold">
-                Start weer vanaf mijn positie
+                Wis route
               </T>
             </Pressable>
           )}
         </Card>
       </View>
+
+      {tours.length > 0 && (
+        <>
+          <SectionTitle>Mijn tochten</SectionTitle>
+          {tours.map((tour) => (
+            <View key={tour.id} style={{ marginBottom: 8 }}>
+              <Card>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Pressable onPress={() => openTour(tour)} style={{ flex: 1 }}>
+                    <T kind="semibold" size={15} numberOfLines={2}>
+                      {tour.name}
+                    </T>
+                    <T size={12} color={t.c.muted}>
+                      {`${tour.stops.length} ${tour.stops.length === 1 ? 'stop' : 'stops'} · ${LEVELS.find((x) => x[0] === tour.level)?.[1].toLowerCase()}${tour.start ? ` · vanaf ${tour.start.label}` : ''}${tour.region && tour.region !== regionKey ? ' · ander gebied' : ''}`}
+                    </T>
+                  </Pressable>
+                  <Btn title="▶" onPress={() => navigate(tour)} height={38} />
+                  <Pressable onPress={() => removeTour(tour)} hitSlop={10} accessibilityLabel={`Verwijder ${tour.name}`}>
+                    <T size={16} color={t.c.muted}>
+                      ✕
+                    </T>
+                  </Pressable>
+                </View>
+              </Card>
+            </View>
+          ))}
+        </>
+      )}
+
+      <Modal visible={saving} transparent animationType="fade" onRequestClose={() => setSaving(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: t.c.surface, borderRadius: t.radius + 4, padding: 18 }}>
+            <T kind="heading" size={18}>
+              Tocht bewaren
+            </T>
+            <TextInput
+              value={tourName}
+              onChangeText={setTourName}
+              placeholder={stops.map((x) => x.label).join(' → ')}
+              placeholderTextColor={t.c.muted}
+              autoFocus
+              style={{ marginTop: 12, height: 46, borderRadius: t.radius, borderWidth: 1, borderColor: t.c.divider, paddingHorizontal: 12, color: t.c.text, fontSize: 15 }}
+            />
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
+              <Btn title="Annuleer" kind="secondary" onPress={() => setSaving(false)} flex />
+              <Btn title="Bewaar" onPress={saveTour} flex />
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {region && !region.name && (
         <View style={{ marginTop: 12 }}>
@@ -2545,6 +2753,252 @@ function PisteMapScreen({ onBack }: { onBack: () => void }) {
         </View>
       )}
     </ScrollView>
+  );
+}
+
+/** Area and route graph of a ski region (for the piste map and navigation). */
+function regionGraph(r: Region): { area: OsmArea; graph: Graph } {
+  const ids = new Set(r.areaIds);
+  const area = mergeAreas(allAreas().filter((a) => ids.has(a.id)).map((a) => a.area));
+  return { area, graph: buildGraph(area) };
+}
+
+/** Following a planned tour: the step you are on in big letters, the next one, and the map following you. */
+function NavScreen({ onBack }: { onBack: () => void }) {
+  useKeepAwake();
+  const t = useTheme();
+  const tour = useMemo<Tour | null>(() => {
+    try {
+      return JSON.parse(getSetting('tourActive') ?? 'null') as Tour | null;
+    } catch {
+      return null;
+    }
+  }, []);
+  const rg = useMemo(() => {
+    if (!tour) return null;
+    const regs = regions();
+    const r = regs.find((x) => x.key === tour.region) ?? (tour.start ? regionAt(tour.start) : null) ?? regs[0];
+    return r ? regionGraph(r) : null;
+  }, [tour]);
+  const [pos, setPos] = useState<{ lat: number; lon: number; acc: number } | null>(null);
+  const [waited, setWaited] = useState(false);
+  const [plan, setPlan] = useState<{ p: TourPlan; stops: TourStop[]; offset: number } | null>(null);
+  const [info, setInfo] = useState<NavInfo | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [fitTick, setFitTick] = useState(0);
+  const [showSteps, setShowSteps] = useState(false);
+  const [mapH, setMapH] = useState(0);
+  const navRef = useRef<NavState>({ along: 0, offSince: null });
+  const lastLeg = useRef(0);
+  const lastStop = useRef(0);
+  const lastReplan = useRef(0);
+  const doneRef = useRef(false);
+  const track = useMemo(() => (plan ? trackOf(plan.p.legs) : null), [plan]);
+
+  useEffect(() => {
+    let sub: Location.LocationSubscription | null = null;
+    let gone = false;
+    const tm = setTimeout(() => setWaited(true), 4000);
+    (async () => {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) return;
+      sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, distanceInterval: 5, timeInterval: 2000 }, (l) =>
+        setPos({ lat: l.coords.latitude, lon: l.coords.longitude, acc: l.coords.accuracy ?? 50 }),
+      );
+      if (gone) sub.remove();
+    })().catch(() => {});
+    return () => {
+      gone = true;
+      clearTimeout(tm);
+      sub?.remove();
+    };
+  }, []);
+
+  const replan = useCallback(
+    (from: { lat: number; lon: number }, stops: TourStop[], offset: number) => {
+      if (!rg || !tour) return;
+      const p = planTour(rg.graph, from, stops, tour.level);
+      navRef.current = { along: 0, offSince: null };
+      lastLeg.current = 0;
+      lastStop.current = 0;
+      lastReplan.current = Date.now();
+      doneRef.current = false;
+      setInfo(null);
+      setPlan({ p, stops, offset });
+    },
+    [rg, tour],
+  );
+
+  // first plan: from where you are (if you are in the area), else from the tour's start
+  useEffect(() => {
+    if (plan || !rg || !tour) return;
+    const here = pos && nodesNear(rg.graph, pos, 3000).length ? pos : null;
+    if (here) return replan(here, tour.stops, 0);
+    if (waited || pos) {
+      const from = tour.start ?? pos;
+      if (from) replan(from, tour.stops, 0);
+    }
+  }, [plan, rg, tour, pos, waited, replan]);
+
+  // follow
+  useEffect(() => {
+    if (!pos || !plan || !track || !plan.p.legs.length) return;
+    const now = Date.now();
+    const x = followRoute(track, plan.p.legs, navRef.current, { ...pos, t: now });
+    navRef.current = x.state;
+    setInfo(x);
+    if (x.leg !== lastLeg.current) {
+      lastLeg.current = x.leg;
+      haptic.tap();
+    }
+    const stop = (plan.p.legs[x.leg] as TourLeg | undefined)?.stop ?? 0;
+    if (stop > lastStop.current) {
+      const name = plan.stops[lastStop.current]?.label;
+      lastStop.current = stop;
+      haptic.success();
+      setToast(`✓ ${name} bereikt`);
+      setTimeout(() => setToast(null), 6000);
+    }
+    if (x.done && !doneRef.current) {
+      doneRef.current = true;
+      haptic.success();
+    }
+    // off the route for a while: plan again from here to the stops still to go
+    if (x.off && x.offFor > 25 && now - lastReplan.current > 30000 && rg && nodesNear(rg.graph, pos, 3000).length) {
+      const cur = (plan.p.legs[x.leg] as TourLeg | undefined)?.stop ?? 0;
+      replan(pos, stopsLeft(plan.p.legs as TourLeg[], x.leg, plan.stops), plan.offset + cur);
+    }
+  }, [pos]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const mapRoute = useMemo(() => (plan ? { legs: plan.p.legs, stops: stopPoints(plan.p.legs as TourLeg[], plan.stops) } : null), [plan]);
+
+  if (!tour || !rg)
+    return (
+      <ScrollView contentContainerStyle={{ padding: 20 }}>
+        <ScreenHeader title="Navigatie" onBack={onBack} />
+        <T color={t.c.muted} style={{ marginTop: 16 }}>
+          Geen tocht of geen pistes van dit gebied. Plan een tocht op de pistekaart.
+        </T>
+      </ScrollView>
+    );
+
+  const legs = plan?.p.legs ?? [];
+  const li = info?.leg ?? 0;
+  const cur = legs[li];
+  const next = legs[li + 1];
+  const done = !!plan && (legs.length === 0 || !!info?.done);
+  const fg = t.c.onPrimary;
+  return (
+    <View style={{ flex: 1 }}>
+      {/* instruction */}
+      <View style={{ backgroundColor: done ? '#1E8E3E' : t.c.primary, padding: 16, paddingTop: 12 }}>
+        {!plan && (
+          <T kind="heading" size={20} color={fg}>
+            {pos || waited ? 'Route berekenen…' : 'Wachten op GPS…'}
+          </T>
+        )}
+        {plan && plan.p.failedAt != null && legs.length === 0 && (
+          <T kind="heading" size={18} color={fg}>
+            {`Geen route naar ${plan.stops[plan.p.failedAt]?.label}. Kies een hogere moeilijkheid op de pistekaart.`}
+          </T>
+        )}
+        {done && legs.length > 0 && (
+          <T kind="heading" size={24} color="#FFFFFF">
+            {`🏁 Je bent er! ${plan?.stops[plan.stops.length - 1]?.label ?? ''}`}
+          </T>
+        )}
+        {plan && !done && cur && (
+          <>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ width: 40, alignItems: 'center' }}>
+                {cur.kind === 'piste' ? <DiffDot diff={cur.diff} size={28} /> : <T size={30}>{legIcon(cur)}</T>}
+              </View>
+              <View style={{ flex: 1 }}>
+                <T kind="heading" size={22} color={fg} numberOfLines={2}>
+                  {legTitle(cur)}
+                </T>
+                <T kind="semibold" size={15} color={fg}>
+                  {`${cur.kind === 'piste' && cur.diff && DIFF_WORD[cur.diff] ? `${DIFF_WORD[cur.diff]} · ` : ''}nog ${distText(info?.legLeft ?? cur.dist)}`}
+                </T>
+              </View>
+            </View>
+            {next && (
+              <T size={14} color={fg} style={{ marginTop: 8, opacity: 0.9 }} numberOfLines={1}>
+                {`Daarna: ${legTitle(next)}`}
+              </T>
+            )}
+          </>
+        )}
+      </View>
+      {info?.off && !done && (
+        <View style={{ backgroundColor: t.c.rec, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <T kind="semibold" size={14} color="#FFFFFF" style={{ flex: 1 }}>
+            {`Je bent ~${distText(info.offBy)} van de route${info.offFor > 25 ? '' : '. Nieuwe route als je niet terugkomt.'}`}
+          </T>
+          <Btn
+            title="Nieuwe route"
+            kind="secondary"
+            height={34}
+            onPress={() => {
+              if (pos && plan) {
+                const c = (legs[li] as TourLeg | undefined)?.stop ?? 0;
+                replan(pos, stopsLeft(legs as TourLeg[], li, plan.stops), plan.offset + c);
+              }
+            }}
+          />
+        </View>
+      )}
+      {toast && (
+        <View style={{ backgroundColor: '#1E8E3E', paddingHorizontal: 16, paddingVertical: 8 }}>
+          <T kind="semibold" size={15} color="#FFFFFF">
+            {toast}
+          </T>
+        </View>
+      )}
+
+      {/* map */}
+      <View style={{ flex: 1, padding: 8 }} onLayout={(e) => setMapH(Math.round(e.nativeEvent.layout.height) - 16)}>
+        {mapH > 0 && <PisteMap area={rg.area} height={mapH} pos={pos} start={null} route={mapRoute} focus={null} nav hiLeg={done ? -1 : li} fitTick={fitTick} />}
+      </View>
+
+      {/* progress */}
+      <View style={{ paddingHorizontal: 16, paddingBottom: 14, paddingTop: 4 }}>
+        {plan && legs.length > 0 && (
+          <T size={13} color={t.c.muted} style={{ marginBottom: 8 }}>
+            {done
+              ? `${distText(plan.p.dist)} · ${plan.p.lifts} liften`
+              : `Stap ${li + 1} van ${legs.length} · nog ${distText(info?.left ?? plan.p.dist)} · aankomst ≈ ${clock(Date.now() + (info?.timeLeft ?? plan.p.time) * 1000)}`}
+          </T>
+        )}
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Btn title="Overzicht" kind="secondary" onPress={() => setFitTick((x) => x + 1)} flex />
+          <Btn title="Stappen" kind="secondary" onPress={() => setShowSteps(true)} flex />
+          <Btn title={done ? 'Klaar' : 'Stop'} kind={done ? 'primary' : 'danger'} onPress={onBack} flex />
+        </View>
+      </View>
+
+      <Modal visible={showSteps} transparent animationType="slide" onRequestClose={() => setShowSteps(false)}>
+        <Pressable onPress={() => setShowSteps(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
+          <Pressable onPress={() => {}} style={{ backgroundColor: t.c.bg, maxHeight: '75%', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 16 }}>
+            <T kind="heading" size={18}>
+              {tour.name}
+            </T>
+            <ScrollView style={{ marginTop: 8 }}>
+              {legs.map((l, i) => (
+                <View key={i} style={{ opacity: i < li ? 0.45 : 1, backgroundColor: i === li ? t.c.surface : 'transparent', borderRadius: 8 }}>
+                  {i > 0 && (legs[i - 1] as TourLeg).stop !== (l as TourLeg).stop && (
+                    <T kind="semibold" size={12} color={t.c.accent} style={{ paddingVertical: 6 }}>
+                      {`✓ Stop ${plan!.offset + (legs[i - 1] as TourLeg).stop + 1}: ${plan!.stops[(legs[i - 1] as TourLeg).stop]?.label ?? ''}`}
+                    </T>
+                  )}
+                  <LegRow l={l} i={i} onPress={() => setShowSteps(false)} />
+                </View>
+              ))}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
   );
 }
 

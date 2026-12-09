@@ -44,6 +44,7 @@ html,body,#m{margin:0;height:100%;background:${t.c.surface};font-family:sans-ser
 .flag div{width:26px;height:26px;border-radius:13px;border:2px solid #fff;color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 .pop b{font-size:14px}.pop button{display:block;width:100%;margin-top:6px;border:0;border-radius:8px;padding:9px 10px;font-size:13px;font-weight:700;background:${t.c.accent};color:${t.dark ? '#06222E' : '#FFFFFF'}}
 .pop button.sec{background:#E8ECEF;color:#111}
+.stop div{min-width:22px;height:22px;padding:0 3px;border-radius:11px;border:2px solid #fff;background:${t.c.accent};color:${t.dark ? '#06222E' : '#FFFFFF'};font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 </style></head>
 <body><div id="m"></div><div id="off">Kaart kon niet laden.</div>
 <div class="bar" id="bases"></div><div class="bar" id="me"><button id="meb">◎</button></div><div id="legend"></div>
@@ -97,26 +98,35 @@ function buttons(){var b=document.getElementById('bases');b.innerHTML='';
   e.onclick=function(){m.removeLayer(bases[base]);base=k;bases[base].addTo(m);store.set('pbase',k);buttons()};b.appendChild(e)})}
 buttons();
 // --- your position, start point and route (called from the app) ---
-var me=null,meAcc=null,follow=true,startMk=null,route=L.layerGroup().addTo(m),routeLegs=[];
+var me=null,meAcc=null,follow=true,startMk=null,route=L.layerGroup().addTo(m),routeLegs=[],nav=false,hi=null,routePts=[];
+function meTop(){if(me){meAcc.bringToFront();me.bringToFront()}}
+window.setNav=function(on){nav=!!on;follow=true;if(nav&&me)m.setView(me.getLatLng(),Math.max(m.getZoom(),16))};
 document.getElementById('meb').onclick=function(){follow=true;if(me)m.setView(me.getLatLng(),Math.max(m.getZoom(),15))};
 m.on('dragstart',function(){follow=false});
 window.setPos=function(a,o,acc){var ll=[a,o];
  if(!me){meAcc=L.circle(ll,{radius:acc||20,color:'#1A73E8',weight:1,fillOpacity:.12,interactive:false}).addTo(m);
-  me=L.circleMarker(ll,{radius:8,color:'#FFFFFF',weight:3,fillColor:'#1A73E8',fillOpacity:1,interactive:false}).addTo(m);
+  me=L.circleMarker(ll,{radius:10,color:'#FFFFFF',weight:3,fillColor:'#1A73E8',fillOpacity:1,interactive:false}).addTo(m);
   if(bounds&&bounds.pad(0.2).contains(ll)) m.setView(ll,15);}
- else{me.setLatLng(ll);meAcc.setLatLng(ll).setRadius(acc||20);if(follow&&!m.getBounds().pad(-0.2).contains(ll))m.panTo(ll)}
+ else{me.setLatLng(ll);meAcc.setLatLng(ll).setRadius(acc||20);if(follow&&nav)m.setView(ll,Math.max(m.getZoom(),15),{animate:true});else if(follow&&!m.getBounds().pad(-0.2).contains(ll))m.panTo(ll)}
+ if(nav&&follow&&me&&!window._navz){window._navz=1;m.setView(ll,16)}
  me.bringToFront();};
 window.setStart=function(ll){if(startMk){m.removeLayer(startMk);startMk=null}
  if(ll)startMk=L.marker(ll,{interactive:false,icon:L.divIcon({className:'flag',html:'<div style="background:#1E8E3E">▶</div>',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(m)};
-window.setRoute=function(r){route.clearLayers();routeLegs=[];if(!r||!r.legs.length)return;
- var pts=[];r.legs.forEach(function(l){pts=pts.concat(l.p)});
+window.setRoute=function(r){route.clearLayers();routeLegs=[];hi=null;routePts=[];if(!r||!r.legs.length)return;
+ var pts=[];r.legs.forEach(function(l){pts=pts.concat(l.p)});routePts=pts;
  L.polyline(pts,{color:'#FFFFFF',weight:11,opacity:.9,interactive:false}).addTo(route);
  r.legs.forEach(function(l){var c=l.k==='lift'?'#202124':l.k==='walk'?'#5F6368':l.k==='climb'?'#D93025':(d.diff[l.d]||d.diff.unknown);
   if(c==='#E6E6E6')c='#111111';
   routeLegs.push(L.polyline(l.p,{color:c,weight:6,opacity:1,dashArray:l.k==='lift'?'8 6':l.k==='walk'||l.k==='climb'?'2 7':null,interactive:false}).addTo(route))});
  var e=pts[pts.length-1];
  L.marker(e,{interactive:false,icon:L.divIcon({className:'flag',html:'<div style="background:#0A0A0A">🏁</div>',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(route);
- follow=false; m.fitBounds(L.latLngBounds(pts),{padding:[40,40],maxZoom:16});};
+ // numbered stops (not the last one: that is the flag)
+ (r.s||[]).forEach(function(x,i){if(i<r.s.length-1)L.marker([x[0],x[1]],{icon:L.divIcon({className:'stop',html:'<div>'+(i+1)+'</div>',iconSize:[22,22],iconAnchor:[11,11]})}).bindPopup(esc(x[2])).addTo(route)});
+ meTop();
+ if(!nav){follow=false; m.fitBounds(L.latLngBounds(pts),{padding:[40,40],maxZoom:16});}};
+window.fitRoute=function(){if(routePts.length){follow=false;m.fitBounds(L.latLngBounds(routePts),{padding:[40,40],maxZoom:16})}};
+window.hiLeg=function(i){if(hi){route.removeLayer(hi);hi=null}var l=routeLegs[i];if(!l)return;
+ hi=L.polyline(l.getLatLngs(),{color:'#FFD600',weight:14,opacity:.55,interactive:false}).addTo(route);l.bringToFront();meTop()};
 window.focusLeg=function(i){var l=routeLegs[i];if(l){follow=false;m.fitBounds(l.getBounds(),{padding:[60,60],maxZoom:17})}};
 if(bounds) m.fitBounds(bounds,{padding:[20,20]}); else m.setView([46.57,11.75],12);
 zoomed();

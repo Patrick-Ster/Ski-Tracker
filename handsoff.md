@@ -393,6 +393,25 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - De dagkaart werkt nog (animatie, vlaggen, gloed). Verder tsc, alle 9 testscripts en `expo export`.
   - Niet getest met echte Val Gardena-data: Overpass is vanuit de container niet bereikbaar. Op de telefoon nog niet gecontroleerd.
 
+## Update: tochten vooraf plannen en navigeren (build 22)
+- **Tocht plannen** (pistekaart → kaart "Tocht met meerdere stops"):
+  - Met de schakelaar aan wordt elke keuze een extra stop: tik op de kaart of zoek. Daarmee stippel je bijvoorbeeld hotel → Seceda → hut → Saslong → dorp uit. De stops staan in een lijst met ✕ en op de kaart als genummerde bolletjes, met een 🏁 bij de laatste.
+  - Startpunt: "Vanaf mijn positie", "Vanaf hotel" (als het hotel is ingesteld) of "Start hier" op de kaart. Zo kun je 's avonds vanuit het hotel plannen.
+  - De route wordt per stop doorgerekend (`planTour` in `src/tour.ts`). Bij een onbereikbare stop staat er welke het is. In de stappenlijst staat telkens "✓ Stop n: …".
+  - Met "Bewaar" geef je de tocht een naam. Hij komt in "Mijn tochten" (setting `tours`), met openen, ▶ navigeren en ✕ verwijderen.
+- **Navigeren** (nieuw scherm, ▶ Navigeer):
+  - Bovenaan staat de huidige stap groot: icoon of pistekleur, "Neem …" / "Skiën: …", nog X m. Daaronder "Daarna: …".
+  - De kaart volgt je op zoom 16 en de huidige stap is geel gemarkeerd. Met slepen stopt het volgen; ◎ zet het weer aan.
+  - Onderaan staat "Stap 3 van 9 · nog 4,2 km · aankomst ≈ 11:42", met de knoppen Overzicht, Stappen (lijst met de huidige stap gemarkeerd) en Stop.
+  - Bij een nieuwe stap trilt de telefoon kort; bij een bereikte stop krijg je een groene melding met trilling. Aan het eind staat "🏁 Je bent er!".
+  - Ben je verder dan 70 m van de route (150 m bij een lift), dan verschijnt een rode balk. Na 25 s wordt er automatisch een nieuwe route berekend vanaf je positie naar de stops die nog over zijn (hooguit eens per 30 s); dat kan ook direct met de knop "Nieuwe route".
+  - De voortgang (`follow`) kijkt alleen 150 m terug en 2,5 km vooruit, zodat een route die twee keer langs dezelfde plek komt niet verspringt.
+  - Het scherm blijft aan. Navigatie werkt los van een opname: start de opname zelf als je de dag wilt bijhouden.
+- Getest:
+  - `scripts/tour-test.ts` (ook in CI): een tocht met 3 stops, stops in volgorde, een onbereikbare stop, en volgen langs de hele route met GPS-ruis (nooit terug, niet vooruit springen bij het tweede bezoek aan het dorp, alle stappen bezocht, klaar aan het eind). Verder de start, de resterende tijd, afwijken na 35 s, terugkomen en de resterende stops.
+  - In Chromium: stopnummers, navigatiezoom op je positie, gele markering en Overzicht. De blauwe stip lag eerst onder de route en ligt nu erboven.
+  - Verder tsc, alle 10 testscripts en `expo export`. Op de telefoon nog niet gecontroleerd.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
@@ -403,17 +422,21 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-1. **Op de telefoon (build 21), pistekaart:**
+1. **Op de telefoon (build 22), tochten:**
+   - Plan 's avonds een tocht voor morgen: zet "Tocht met meerdere stops" aan, kies "Vanaf hotel", tik 3–4 stops en bewaar hem.
+   - Op de piste: Mijn tochten → ▶. Let op of de stappen op tijd wisselen, of "nog X m" klopt, en of een nieuwe route komt als je bewust afwijkt.
+   - Noteer stappen die niet kloppen met de borden. Waarschijnlijk staat de piste dan verkeerd in OSM, of ligt een liftstation verder dan 90 m van de piste.
+2. **Op de telefoon (build 21), pistekaart:**
    - Download eerst je skigebied (Instellingen → Pistes offline, of de knop op de pistekaart).
    - Open de pistekaart via het kaarticoon. Plan een paar bekende routes, bijvoorbeeld van Ortisei naar Seceda, naar de Saslong, of terug naar je hotel. Controleer of ze kloppen met de borden.
    - Een rode waarschuwing over omhoog lopen bij een route die eigenlijk gewoon kan, betekent dat de piste in OSM de verkeerde kant op getekend staat, of dat er een verbinding ontbreekt. Noteer welke.
-2. **Op de telefoon (build 20):**
+3. **Op de telefoon (build 20):**
    - Open een dag → tabblad Verhaal. Veeg daarna naar links en rechts tussen dagen en tussen afdalingen.
    - Deel een dag in de 3 stijlen (Kaart, Story, Met foto).
    - Zet Zon-modus aan op de piste en controleer of alles nog leesbaar is en past. Laat Automatisch donker aan en kijk na zonsondergang.
    - Stop een opname en kijk of er een medaille-pop-up komt (alleen bij iets nieuws). Seizoen → Medailles.
    - Seizoen → Seizoensoverzicht: geef toegang tot je foto's en deel de collage.
-3. **Ook nog op de telefoon (build 19):**
+4. **Ook nog op de telefoon (build 19):**
    - Start de app één keer met internet, zodat de hutten bij je opgeslagen gebieden komen. Kijk daarna bij een dag naar Overzicht → Pauzes en naar de kaart.
    - Kaart → "Foto's van deze dag op de kaart".
    - Stel je hotel in (Instellingen → Opnemen). Controleer na de skidag of de opname vanzelf stopte.
@@ -427,4 +450,4 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
    - Start een korte testopname, open "Groot scherm" (het scherm moet aan blijven), stop binnen 3 min en controleer dat de verwijdervraag komt.
    - Nog open van build 12: weerblok, afspelen, deelafbeelding, gewicht.
    - Importeer een Ski Tracks-GPX en vergelijk de cijfers met Ski Tracks. Dat is de afstemming die nog openstaat.
-4. **Geparkeerd:** Strava, Health Connect, ronde 5 (widget, Wear OS).
+5. **Geparkeerd:** Strava, Health Connect, ronde 5 (widget, Wear OS).

@@ -46,6 +46,8 @@ jobs:
         run: npx tsx scripts/design2-test.ts
       - name: Test piste map route planner
         run: npx tsx scripts/route-test.ts
+      - name: Test tours and route following
+        run: npx tsx scripts/tour-test.ts
 
       - name: Set version
         run: |
