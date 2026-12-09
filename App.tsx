@@ -954,7 +954,7 @@ function HomeScreen({
     : lastSeg && lastSeg.end >= nPoints - 10
       ? `${lastSeg.kind === 'run' ? 'Afdaling' : 'Lift'} ${segs.filter((s) => s.kind === lastSeg.kind).length}`
       : currentSpeed < 1.5
-        ? 'Pauze'
+        ? 'Stilstand'
         : 'Onderweg';
   const elapsed = live && shown ? (now - shown.start) / 1000 : st?.totalTime ?? 0;
   const title = live
