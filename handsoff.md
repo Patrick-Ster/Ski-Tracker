@@ -651,6 +651,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 
 ## Next step
 0. **Build 25 staat klaar** (https://github.com/Patrick-Ster/Ski-Tracker/releases/download/build-25/SkiTracker-25.apk). Bij de eerste start worden de opgeslagen pistegebieden eenmalig gewist, zodat je het automatisch downloaden test.
+0. **Build 27 (nieuw):** zet bij een lift "dicht" (pistekaart → Open / dicht vandaag) en kijk of "Naar mijn hotel" een andere route kiest. Download je gebied opnieuw voor de openingstijden. Na een tweede dag op een bekende piste: klopt het 🏆 met de tabel?
 0. **Build 26:** kijk of de secties op het startscherm en het dagscherm nu duidelijk van elkaar te onderscheiden zijn, in alle 3 de stijlen en in zon-modus.
 0. **Na installatie, nieuw:** zet "Naar hotel" aan met de telefoon op stil en voel of de trillingen op tijd komen. Kijk na het stoppen of het dagrapport komt, vul een notitie in, en probeer 👻 bij een piste die je vaker hebt gedaan.
 0. **Vandaag na de build:** open de dag → ⋯ → Samenvoegen, zodat de twee opnames van 9 dec één dag worden. Vergelijk daarna met Ski Tracks: 8 runs, 5,5 km skiën, 929 m omlaag, gem. 26,8 km/u.
