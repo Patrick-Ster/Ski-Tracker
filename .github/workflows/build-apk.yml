@@ -54,6 +54,8 @@ jobs:
         run: npx tsx scripts/autostart-test.ts
       - name: Test gondola down is not a run
         run: npx tsx scripts/ridedown-test.ts
+      - name: Test UV reminder
+        run: npx tsx scripts/uv-test.ts
       - name: Test terrain heights (DEM)
         run: npx tsx scripts/terrain-test.ts
 

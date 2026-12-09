@@ -558,6 +558,22 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - In `terrainAltitude` eindigt een liftrit op de officiële stationshoogte als die er is, anders op het terrein. Dat moet de ~15–20 m die we bij Panorama boven te laag zaten (1.994–1.999 tegen officieel 2.015) rechtzetten, als OSM daar `ele` heeft. Of dat zo is, kon ik niet controleren (Overpass is geblokkeerd vanuit de container).
 - Test (terrain-test): het bergstation ligt 12 m boven het terreinmodel en de rit eindigt binnen 4 m daarvan (het resterende verschil komt van het gladstrijken); parseEle en parseStations. Alle 14 testscripts en `expo export` slagen.
 
+## Update: seizoensoverzicht uitgebreid, "Naar mijn hotel", zonnebrandmelding (nog niet gebouwd)
+- **Seizoensoverzicht** (Seizoen → kaart "Seizoensoverzicht", `RecapScreen`):
+  - Nieuw blok "Je seizoen in cijfers": skidagen, afdalingen, verschillende pistes (met de verdeling per kleur), liftritten en verschillende liften, hoogtemeters omlaag/omhoog, km geskied/totaal, hoogste snelheid, langste afdaling en grootste drop (met datum), tijd op de piste en in de rij.
+  - De deelafbeelding heeft een tweede rij: afdalingen · pistes · liftritten · uren op de piste.
+  - Favoriete piste en top 3 bestonden al.
+  - `seasonCounts()` in `src/osm.ts` telt de verschillende pistes en liften uit `piste_done`/`run_piste`. Dagen tellen pas mee als hun pistes gekoppeld zijn (bij het openen van de dag of de backfill bij de app-start).
+- **"Naar mijn hotel"** (`hotelTour()` in App.tsx): een knop op het startscherm tijdens een opname, en "Naar hotel" op het grote scherm.
+  - Maakt een tocht naar het hotelpunt in het skigebied rond het hotel, op het niveau van de routeplanner, en opent de gesproken navigatie vanaf je huidige positie.
+  - Alleen zichtbaar als het hotel is ingesteld. Zonder gedownloade pistes daar komt er uitleg.
+- **Zonnebrandmelding** (`src/uv.ts`, `uvCheck` in `src/notify.ts`, aangeroepen vanuit de locatietaak):
+  - Eén keer per dag de UV-index van Open-Meteo.
+  - Vanaf UV 6 meteen een melding ("UV-index vandaag 7 (hoog) …, het sterkst rond 12:00") plus een herinnering om 12:30, als die nog > 20 min in de toekomst ligt.
+  - Lukt het ophalen niet, dan volgt een nieuwe poging bij de volgende punten.
+  - Schakelaar: Instellingen → Opnemen → Zonnebrandmelding (standaard aan).
+- Test `scripts/uv-test.ts` (in CI). Alle 15 testscripts, tsc en `expo export` slagen. Open-Meteo is vanuit de container niet bereikbaar, dus de echte UV-waarde is niet getest.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

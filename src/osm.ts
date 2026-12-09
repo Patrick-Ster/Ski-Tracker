@@ -382,6 +382,26 @@ export function topPistesBetween(start: number, end: number, limit = 3): PisteTo
   );
 }
 
+export type SeasonCounts = { pistes: number; lifts: number; byDiff: Record<string, number> };
+/** Different pistes and lifts done between two times (every piste a run went over counts). */
+export function seasonCounts(start: number, end: number): SeasonCounts {
+  const d = getDb();
+  const n = (kind: 'run' | 'lift') =>
+    d.getFirstSync<{ n: number }>(
+      `SELECT COUNT(DISTINCT p.piste_key) AS n FROM piste_done p JOIN sessions s ON s.id = p.session_id
+       WHERE p.kind = ? AND s.start >= ? AND s.start < ?`,
+      kind, start, end,
+    )?.n ?? 0;
+  const rows = d.getAllSync<{ diff: string | null; n: number }>(
+    `SELECT diff, COUNT(DISTINCT piste_key) AS n FROM run_piste r JOIN sessions s ON s.id = r.session_id
+     WHERE r.kind = 'run' AND s.start >= ? AND s.start < ? GROUP BY diff`,
+    start, end,
+  );
+  const byDiff: Record<string, number> = {};
+  for (const r of rows) byDiff[r.diff ?? 'unknown'] = r.n;
+  return { pistes: n('run'), lifts: n('lift'), byDiff };
+}
+
 // --- official station heights for the analysis -------------------------------------------------
 let stationIndex: { lat: number; lon: number; ele: number }[] | null = null;
 function stations(): { lat: number; lon: number; ele: number }[] {

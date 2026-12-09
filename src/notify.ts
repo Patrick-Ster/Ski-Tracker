@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Local notifications: "you forgot to stop" reminder and (optional, off by default) a short message after each run.
+import { uvPlan, uvToday } from './uv';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { analyse } from './analysis';
@@ -32,7 +33,7 @@ export async function show(title: string, body: string) {
   }).catch(() => {});
 }
 
-export type SettingKey = 'stopReminder' | 'notifyRuns' | 'gpsSaver' | 'autoStart' | 'sunMode' | 'autoDark' | 'morningReminder';
+export type SettingKey = 'stopReminder' | 'notifyRuns' | 'gpsSaver' | 'autoStart' | 'sunMode' | 'autoDark' | 'morningReminder' | 'uvReminder';
 export const settingOn = (key: SettingKey, def: boolean) => {
   const v = getSetting(key);
   return v == null ? def : v === '1';
@@ -104,4 +105,30 @@ export async function cancelMorning(): Promise<void> {
   setSetting('morningId', '');
   await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
   await Notifications.dismissNotificationAsync(id).catch(() => {});
+}
+
+/** Once per ski day (first fixes with internet): UV warning now and a sunscreen reminder at 12:30. */
+let uvBusy = false;
+export async function uvCheck(lat: number, lon: number): Promise<void> {
+  if (uvBusy || !settingOn('uvReminder', true)) return;
+  const today = new Date().toDateString();
+  if (getSetting('uvDay') === today) return;
+  uvBusy = true;
+  try {
+    const uv = await uvToday(lat, lon);
+    if (!uv) return;
+    setSetting('uvDay', today);
+    setSetting('uvToday', JSON.stringify({ day: today, ...uv }));
+    const plan = uvPlan(uv, new Date());
+    if (plan.now) await show(plan.now.title, plan.now.body);
+    if (plan.later)
+      await Notifications.scheduleNotificationAsync({
+        content: { title: 'Zonnebrand', body: plan.laterBody, ...(Platform.OS === 'android' ? { channelId: CHANNEL } : {}) },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: plan.later },
+      }).catch(() => null);
+  } catch {
+    // offline: next batch of points tries again
+  } finally {
+    uvBusy = false;
+  }
 }

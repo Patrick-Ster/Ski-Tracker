@@ -70,6 +70,7 @@ import {
   liftRides,
   pisteDays,
   topPistesBetween,
+  seasonCounts,
   refreshHuts,
   downloadAround,
   osmError,
@@ -357,9 +358,10 @@ export default function App() {
             onLive={() => setRoute({ name: 'live' })}
             onTrip={(key) => setRoute({ name: 'trip', key })}
             onMap={() => setRoute({ name: 'pistemap' })}
+            onNav={() => setRoute({ name: 'nav' })}
           />
         )}
-        {route.name === 'live' && <LiveScreen onBack={home} onMap={() => setRoute({ name: 'pistemap' })} />}
+        {route.name === 'live' && <LiveScreen onBack={home} onMap={() => setRoute({ name: 'pistemap' })} onNav={() => setRoute({ name: 'nav' })} />}
         {route.name === 'pistemap' && (
           <Deferred>
             <PisteMapScreen onBack={home} onNav={() => setRoute({ name: 'nav' })} />
@@ -805,6 +807,7 @@ function HomeScreen({
   onLive,
   onTrip,
   onMap,
+  onNav,
 }: {
   onOpen: (id: number) => void;
   onSettings: () => void;
@@ -812,6 +815,7 @@ function HomeScreen({
   onLive: () => void;
   onTrip: (key: string) => void;
   onMap: () => void;
+  onNav: () => void;
 }) {
   const t = useTheme();
   const [tracking, setTracking] = useState(false);
@@ -1118,6 +1122,11 @@ function HomeScreen({
       {live && (
         <View style={{ marginTop: 12 }}>
           <Btn title="Groot scherm (handschoenen)" kind="secondary" onPress={onLive} />
+          {!!getSetting('hotel') && (
+            <View style={{ marginTop: 8 }}>
+              <Btn title="Naar mijn hotel" kind="secondary" onPress={() => hotelTour() && onNav()} />
+            </View>
+          )}
         </View>
       )}
 
@@ -1228,7 +1237,7 @@ function HomeScreen({
 }
 
 // --- Live (big numbers, screen stays on) ------------------------------------------
-function LiveScreen({ onBack, onMap }: { onBack: () => void; onMap: () => void }) {
+function LiveScreen({ onBack, onMap, onNav }: { onBack: () => void; onMap: () => void; onNav: () => void }) {
   useKeepAwake();
   const t = useTheme();
   const [now, setNow] = useState(Date.now());
@@ -1302,6 +1311,7 @@ function LiveScreen({ onBack, onMap }: { onBack: () => void; onMap: () => void }
       <View style={{ marginTop: 12, flexDirection: 'row', gap: 8 }}>
         <Btn title="Terug" kind="secondary" onPress={onBack} flex />
         <Btn title="Pistekaart" kind="secondary" onPress={onMap} flex />
+        {!!getSetting('hotel') && <Btn title="Naar hotel" kind="secondary" onPress={() => hotelTour() && onNav()} flex />}
       </View>
       <T size={12} color={t.c.muted} style={{ textAlign: 'center', marginTop: 8 }}>
         Het scherm blijft aan zolang dit scherm open is.
@@ -3156,6 +3166,17 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
   const tot = useMemo(() => seasonTotals(days)[0], [days]);
   const best = useMemo(() => days.reduce<DaySummary | null>((m, d) => (!m || d.stats.descent > m.stats.descent ? d : m), null), [days]);
   const pistes = useMemo(() => topPistesBetween(from, to, 3), [from, to]);
+  const counts = useMemo(() => seasonCounts(from, to), [from, to]);
+  const peak = useMemo(() => {
+    const max = (f: (d: DaySummary) => number) => days.reduce<DaySummary | null>((m, d) => (!m || f(d) > f(m) ? d : m), null);
+    return {
+      speed: max((d) => d.stats.maxSpeed),
+      longest: max((d) => d.stats.longestRun),
+      drop: max((d) => d.stats.biggestDrop),
+      lifts: days.reduce((n, d) => n + d.stats.lifts, 0),
+      liftUp: days.reduce((n, d) => n + d.stats.ascentByLift, 0),
+    };
+  }, [days]);
   const medals = useMemo(() => {
     try {
       return medalsNow().filter((m) => m.earned && m.earned.t >= from && m.earned.t < to);
@@ -3259,6 +3280,23 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
               </View>
             ))}
           </View>
+          <View style={{ flexDirection: 'row', marginBottom: 10 }}>
+            {(
+              [
+                [String(tot.runs), 'afdalingen'],
+                [String(counts.pistes), 'pistes'],
+                [String(peak.lifts), 'liftritten'],
+                [hm(tot.runTime), 'u op de piste'],
+              ] as const
+            ).map(([v, l]) => (
+              <View key={l} style={{ flex: 1 }}>
+                <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '800' }} numberOfLines={1} adjustsFontSizeToFit>
+                  {v}
+                </Text>
+                <Text style={{ color: '#9FB3C2', fontSize: 10 }}>{l}</Text>
+              </View>
+            ))}
+          </View>
           {list.length > 0 && (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
               {list.slice(0, cols === 3 ? Math.min(12, Math.floor(list.length / 3) * 3) : cols === 2 ? Math.min(8, Math.floor(list.length / 2) * 2) : list.length).map((u, i) => (
@@ -3298,6 +3336,41 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
       <View style={{ marginTop: 12 }}>
         <Btn title={sharing ? 'Bezig…' : 'Deel seizoensoverzicht'} onPress={share} disabled={sharing} />
       </View>
+
+      <SectionTitle>Je seizoen in cijfers</SectionTitle>
+      <Card>
+        {(
+          [
+            ['Skidagen', String(tot.days), null],
+            ['Afdalingen', String(tot.runs), null],
+            ['Verschillende pistes', String(counts.pistes), ['novice', 'easy', 'intermediate', 'advanced', 'expert', 'freeride', 'extreme']
+              .filter((k) => counts.byDiff[k])
+              .map((k) => `${counts.byDiff[k]} ${DIFF_WORD[k as Difficulty] ?? k}`)
+              .join(' · ') || null],
+            ['Liftritten', `${peak.lifts}`, `${counts.lifts} verschillende liften`],
+            ['Hoogtemeters omlaag', `${int(tot.descent)} m`, `${int(peak.liftUp)} m omhoog met de lift`],
+            ['Afstand geskied', `${nl1(tot.skiDistance / 1000)} km`, `${nl1(tot.totalDistance / 1000)} km in totaal`],
+            ['Hoogste snelheid', `${kmhNum(tot.maxSpeed)} km/u`, peak.speed ? shortDate(peak.speed.start) : null],
+            ['Langste afdaling', peak.longest ? `${nl1(peak.longest.stats.longestRun / 1000)} km` : '–', peak.longest ? shortDate(peak.longest.start) : null],
+            ['Grootste drop', peak.drop ? `${int(peak.drop.stats.biggestDrop)} m` : '–', peak.drop ? shortDate(peak.drop.start) : null],
+            ['Op de piste', `${hm(tot.runTime)} u`, `${Math.round(tot.liftWait / 60)} min in de rij`],
+          ] as [string, string, string | null][]
+        ).map(([label, value, sub], i) => (
+          <View key={label} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 7, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+            <View style={{ flex: 1 }}>
+              <T size={14}>{label}</T>
+              {sub && (
+                <T size={12} color={t.c.muted}>
+                  {sub}
+                </T>
+              )}
+            </View>
+            <T kind="display" size={18}>
+              {value}
+            </T>
+          </View>
+        ))}
+      </Card>
 
       <SectionTitle>Hoogtepunten</SectionTitle>
       <Card>
@@ -3821,6 +3894,12 @@ function RecordingSection() {
         keyName="morningReminder"
         def
       />
+      <SettingSwitch
+        title="Zonnebrandmelding"
+        sub="Bij de eerste GPS-punten van de dag: de UV-index van vandaag. Vanaf UV 6 een melding om je in te smeren, en om 12:30 nog een keer."
+        keyName="uvReminder"
+        def
+      />
       {geoText ? (
         <T size={12} color={geo === 'no-permission' ? t.c.rec : t.c.muted} style={{ marginBottom: 6 }}>
           {geoText}
@@ -4200,6 +4279,35 @@ const regions = () => (regionCache ??= buildRegions(allAreas()).filter((r) => r.
 const resetRegions = () => {
   regionCache = null;
 };
+/** Sets up navigation from where you are to your hotel. Returns false when no hotel or no pistes there. */
+function hotelTour(): boolean {
+  let h: { lat: number; lon: number } | null = null;
+  try {
+    h = JSON.parse(getSetting('hotel') ?? 'null');
+  } catch {
+    h = null;
+  }
+  if (!h) {
+    Alert.alert('Geen hotel ingesteld', 'Stel je hotel in bij Instellingen → Opnemen → Hotel.');
+    return false;
+  }
+  const r = regionAt(h);
+  if (!r) {
+    Alert.alert('Geen pistes rond je hotel', 'Download eerst de pistes van dit skigebied (pistekaart of Instellingen → Pistes offline).');
+    return false;
+  }
+  const tour: Tour = {
+    id: newTourId(),
+    name: 'Naar mijn hotel',
+    region: r.key,
+    level: (getSetting('routeLevel') as RouteLevel | null) ?? 'intermediate',
+    start: null,
+    stops: [{ label: 'je hotel', target: { kind: 'point', lat: h.lat, lon: h.lon } }],
+    created: Date.now(),
+  };
+  setSetting('tourActive', JSON.stringify(tour));
+  return true;
+}
 /** The region you are in (centre within 15 km), or null. */
 function regionAt(pos: { lat: number; lon: number }): Region | null {
   let best: Region | null = null;

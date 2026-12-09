@@ -8,7 +8,7 @@ import { decideHotel, Hotel, HotelState } from './hotel';
 import { invalidateSummary } from './season';
 import { addPoints, endSession, getActiveSessionId, getPointsSince, getSession, getSetting, setSetting, startSession } from './db';
 import type { Point } from './analysis';
-import { cancelMorning, onNewPoints, requestNotificationPermission, scheduleMorning, settingOn, show } from './notify';
+import { cancelMorning, uvCheck, onNewPoints, requestNotificationPermission, scheduleMorning, settingOn, show } from './notify';
 import { decideMode, GPS_INTERVAL, GpsMode } from './gpsMode';
 import { DEFAULT_THEME, THEMES, ThemeId } from './theme';
 import { ensureTerrainAround } from './dem';
@@ -141,6 +141,8 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, 
   } catch {
     // never let a storage or notification error kill the location service
   }
+  // UV index once per day, with a sunscreen reminder
+  uvCheck(fresh[fresh.length - 1].lat, fresh[fresh.length - 1].lon).catch(() => undefined);
   // pistes and lifts around you, for names and the piste map (once per area; retries after a failure)
   ensureAreaAround(fresh[fresh.length - 1].lat, fresh[fresh.length - 1].lon).catch(() => undefined);
   // terrain tiles for exact heights: once per ~5 km moved (cheap when already on the phone)
