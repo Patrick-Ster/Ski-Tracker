@@ -362,6 +362,37 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - Kaartanimatie in Chromium: na 150 ms zijn 1.396 punten getekend, aan het eind 3.555, met 1 gloedlijn, de vlaggen en de fotopin.
   - Verder tsc, alle 8 testscripts en `expo export`. Op een telefoon nog niet gecontroleerd.
 
+## Update: pistekaart met routeplanner (build 21)
+- **Pistekaart** (nieuw scherm; kaarticoon rechtsboven op het startscherm, en de knop "Pistekaart" in het grote live-scherm):
+  - Toont alle pistes, liften en hutten van het skigebied uit de opgeslagen OSM-data (werkt offline), in pistekleur.
+  - Vanaf zoom 15 komen er pistenamen, liftnamen en pijlen in de skirichting bij.
+  - Je positie is een blauwe stip die live meebeweegt; ◎ centreert de kaart weer op jou.
+  - Het skigebied is het gebied waar je nu bent, anders dat van je laatste skidag. Bij meerdere gebieden kies je met chips.
+  - Basiskaart: standaard Terrein, en Luchtfoto in Zuid-Tirol. De keuze wordt apart onthouden van de dagkaart.
+- **Route plannen** (`src/route.ts`, puur):
+  - Doel kiezen:
+    - Tik op een piste ("Route naar begin van deze piste"), op een lift of op een hut.
+    - Of tik ergens op de kaart ("Route hierheen" / "Start hier").
+    - Of zoek op naam.
+  - Moeilijkheid: chips "Tot blauw", "Tot rood" en "Ook zwart" (onthouden als `routeLevel`). Pistes zonder moeilijkheidsgraad tellen als blauw. Freeride telt nooit mee.
+  - Graaf:
+    - Pistes alleen omlaag. OSM tekent pistes in de skirichting; een piste die duidelijk bij een liftdal begint en bij een liftboven eindigt, wordt omgedraaid.
+    - Liften alleen van dal naar top.
+    - Overstappen kan lopend binnen 35 m, of binnen 90 m van een liftstation.
+    - Lange stukken worden opgedeeld in knopen om de 40 m.
+  - Omhoog lopen over een piste kan (0,3 m/s), maar alleen als er niets anders is. De route waarschuwt dan in rood.
+  - Tijdschatting: skiën 5–7 m/s afhankelijk van de moeilijkheid, liften per type (gondel 5 m/s, stoeltjeslift 2,5 m/s) plus 2 min wachten, lopen 1 m/s.
+  - Stappenlijst: "Neem <lift>", "Skiën: <piste>" (kleur, afstand, minuten), lopen en omhoog lopen. Tik op een stap om in te zoomen.
+  - De route wordt opnieuw berekend als je 60 m verder bent.
+  - Gebieden die alleen uit je eigen skidagen komen zijn misschien onvolledig. Daarvoor staat er een knop "Download het hele gebied (10 km)".
+- `mergeAreas` voegt overlappende opgeslagen gebieden samen zonder dubbele lijnen.
+- `BASES_JS` en `DIFF_COLOR` worden nu gedeeld door de dagkaart en de pistekaart (`src/mapHtml.ts`). De pistekaartpagina staat in `src/pisteMapHtml.ts` en het component in `src/components/PisteMap.tsx`. Positie en route worden met injectJavaScript in de pagina gezet, zodat die niet herlaadt.
+- Getest:
+  - `scripts/route-test.ts` (ook in CI), op een verzonnen gebied met 2 liften en 6 pistes. Getest worden: dorp → zwarte piste via gondel, verbinding en stoeltjeslift; naar een hut; "tot blauw" mijdt rood; rood is sneller als het mag; een omgekeerd getekende piste wordt rechtgezet; zonder lift wordt er geklommen en gewaarschuwd; een onbekend doel; "je bent er al"; samenvoegen zonder dubbelen; een groot gebied (5.740 knopen: graaf 46 ms, route 1 ms).
+  - In Chromium: namen, pijlen, popups, "Route hierheen" en "Start hier" sturen het juiste bericht naar de app, en de route wordt getekend.
+  - De dagkaart werkt nog (animatie, vlaggen, gloed). Verder tsc, alle 9 testscripts en `expo export`.
+  - Niet getest met echte Val Gardena-data: Overpass is vanuit de container niet bereikbaar. Op de telefoon nog niet gecontroleerd.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
@@ -372,13 +403,17 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-1. **Op de telefoon (build 20):**
+1. **Op de telefoon (build 21), pistekaart:**
+   - Download eerst je skigebied (Instellingen → Pistes offline, of de knop op de pistekaart).
+   - Open de pistekaart via het kaarticoon. Plan een paar bekende routes, bijvoorbeeld van Ortisei naar Seceda, naar de Saslong, of terug naar je hotel. Controleer of ze kloppen met de borden.
+   - Een rode waarschuwing over omhoog lopen bij een route die eigenlijk gewoon kan, betekent dat de piste in OSM de verkeerde kant op getekend staat, of dat er een verbinding ontbreekt. Noteer welke.
+2. **Op de telefoon (build 20):**
    - Open een dag → tabblad Verhaal. Veeg daarna naar links en rechts tussen dagen en tussen afdalingen.
    - Deel een dag in de 3 stijlen (Kaart, Story, Met foto).
    - Zet Zon-modus aan op de piste en controleer of alles nog leesbaar is en past. Laat Automatisch donker aan en kijk na zonsondergang.
    - Stop een opname en kijk of er een medaille-pop-up komt (alleen bij iets nieuws). Seizoen → Medailles.
    - Seizoen → Seizoensoverzicht: geef toegang tot je foto's en deel de collage.
-2. **Ook nog op de telefoon (build 19):**
+3. **Ook nog op de telefoon (build 19):**
    - Start de app één keer met internet, zodat de hutten bij je opgeslagen gebieden komen. Kijk daarna bij een dag naar Overzicht → Pauzes en naar de kaart.
    - Kaart → "Foto's van deze dag op de kaart".
    - Stel je hotel in (Instellingen → Opnemen). Controleer na de skidag of de opname vanzelf stopte.
@@ -392,4 +427,4 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
    - Start een korte testopname, open "Groot scherm" (het scherm moet aan blijven), stop binnen 3 min en controleer dat de verwijdervraag komt.
    - Nog open van build 12: weerblok, afspelen, deelafbeelding, gewicht.
    - Importeer een Ski Tracks-GPX en vergelijk de cijfers met Ski Tracks. Dat is de afstemming die nog openstaat.
-3. **Geparkeerd:** Strava, Health Connect, ronde 5 (widget, Wear OS).
+4. **Geparkeerd:** Strava, Health Connect, ronde 5 (widget, Wear OS).

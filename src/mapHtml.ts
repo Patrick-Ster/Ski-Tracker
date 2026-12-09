@@ -5,7 +5,7 @@ import type { Theme } from './theme';
 import type { OsmArea, OsmHut, OsmLift, OsmPiste } from './pistes';
 import { LEAFLET_CSS, LEAFLET_JS } from './leafletAsset';
 
-const DIFF_COLOR = (t: Theme): Record<string, string> => ({
+export const DIFF_COLOR = (t: Theme): Record<string, string> => ({
   novice: t.c.pisteGreen,
   easy: t.c.pisteBlue,
   intermediate: t.c.pisteRed,
@@ -44,6 +44,26 @@ function collectVec(c: CollectData) {
     huts: (c.huts ?? []).map((h) => [h.lat, h.lon, h.name, h.kind]),
   };
 }
+
+/** Base layers (shared with the piste map). Needs Leaflet loaded. */
+export const BASES_JS = String.raw`// Esri grey canvas (no API key; CARTO basemaps now require one): base + labels, native tiles up to z16.
+// Grey canvas with Esri relief shading blended in, so mountains show (multiply on light, screen on dark).
+var ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
+function canvas(k){var u=ESRI+'Canvas/World_'+k+'_Gray_';var o={maxZoom:19,maxNativeZoom:16,attribution:'© Esri, HERE, Garmin, USGS, © OpenStreetMap-bijdragers'};
+ var hs=L.tileLayer(ESRI+'Elevation/World_Hillshade'+(k==='Dark'?'_Dark':'')+'/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:1,className:k==='Dark'?'hs-dark':'hs-light'},o));
+ return L.layerGroup([L.tileLayer(u+'Base/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:0},o)),hs,L.tileLayer(u+'Reference/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:2},o))])}
+// South Tyrol (Provincia Autonoma di Bolzano): 2023 aerial photos, ~20 cm, CC BY 4.0, WMS in Web Mercator.
+var ST=[46.20,10.36,47.11,12.50];
+function inST(a){return !!a&&a[0]>ST[0]&&a[0]<ST[2]&&a[1]>ST[1]&&a[1]<ST[3]}
+function stOrtho(){return L.tileLayer.wms('https://geoservices.buergernetz.bz.it/mapproxy/p_bz-Orthoimagery/wms',{layers:'Aerial-2023-RGB',format:'image/jpeg',version:'1.3.0',maxZoom:20,tileSize:512,zoomOffset:-1,attribution:'Luchtfoto © Autonome Provinz Bozen – Südtirol (CC BY 4.0)'})}
+var bases={
+ 'Topo':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,subdomains:'abc',attribution:'© OpenStreetMap-bijdragers, © OpenTopoMap (CC-BY-SA)'}),
+ 'Terrein':L.tileLayer(ESRI+'World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'© Esri, HERE, Garmin, USGS, © OpenStreetMap-bijdragers'}),
+ 'Satelliet':L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Beelden © Esri, Maxar, Earthstar Geographics'}),
+ 'Licht':canvas('Light'),
+ 'Donker':canvas('Dark')
+};
+`;
 
 export function buildMapHtml(
   analysis: Analysis,
@@ -128,23 +148,7 @@ var store={get:function(k,v){try{return localStorage.getItem(k)||v}catch(e){retu
 if(window.L){document.getElementById('off').remove();
 var m=L.map('m',{zoomControl:false,preferCanvas:true,attributionControl:true});
 m.attributionControl.setPrefix(false);
-// Esri grey canvas (no API key; CARTO basemaps now require one): base + labels, native tiles up to z16.
-// Grey canvas with Esri relief shading blended in, so mountains show (multiply on light, screen on dark).
-var ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
-function canvas(k){var u=ESRI+'Canvas/World_'+k+'_Gray_';var o={maxZoom:19,maxNativeZoom:16,attribution:'© Esri, HERE, Garmin, USGS, © OpenStreetMap-bijdragers'};
- var hs=L.tileLayer(ESRI+'Elevation/World_Hillshade'+(k==='Dark'?'_Dark':'')+'/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:1,className:k==='Dark'?'hs-dark':'hs-light'},o));
- return L.layerGroup([L.tileLayer(u+'Base/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:0},o)),hs,L.tileLayer(u+'Reference/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:2},o))])}
-// South Tyrol (Provincia Autonoma di Bolzano): 2023 aerial photos, ~20 cm, CC BY 4.0, WMS in Web Mercator.
-var ST=[46.20,10.36,47.11,12.50];
-function inST(){var tr=d.track;if(!tr.length)return false;var a=tr[Math.floor(tr.length/2)];return a[0]>ST[0]&&a[0]<ST[2]&&a[1]>ST[1]&&a[1]<ST[3]}
-function stOrtho(){return L.tileLayer.wms('https://geoservices.buergernetz.bz.it/mapproxy/p_bz-Orthoimagery/wms',{layers:'Aerial-2023-RGB',format:'image/jpeg',version:'1.3.0',maxZoom:20,tileSize:512,zoomOffset:-1,attribution:'Luchtfoto © Autonome Provinz Bozen – Südtirol (CC BY 4.0)'})}
-var bases={
- 'Topo':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,subdomains:'abc',attribution:'© OpenStreetMap-bijdragers, © OpenTopoMap (CC-BY-SA)'}),
- 'Terrein':L.tileLayer(ESRI+'World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'© Esri, HERE, Garmin, USGS, © OpenStreetMap-bijdragers'}),
- 'Satelliet':L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Beelden © Esri, Maxar, Earthstar Geographics'}),
- 'Licht':canvas('Light'),
- 'Donker':canvas('Dark')
-};
+${BASES_JS}
 // Pistes: own vector layer from cached OpenStreetMap data (works offline), else OpenSnowMap tiles.
 var pistes;
 if(d.vec&&(d.vec.pistes.length||d.vec.lifts.length)){
@@ -162,7 +166,7 @@ if(d.vec&&(d.vec.pistes.length||d.vec.lifts.length)){
 }else{
  pistes=L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{maxZoom:18,zIndex:10,attribution:'© OpenSnowMap.org'});
 }
-if(inST()) bases['Luchtfoto']=stOrtho();
+if(inST(d.track[Math.floor(d.track.length/2)])) bases['Luchtfoto']=stOrtho();
 var base=store.get('base',d.defaultBase); if(!bases[base]) base=d.defaultBase;
 var showPistes=d.collect||store.get('pistes','1')==='1';
 var mode=store.get('mode','soort');

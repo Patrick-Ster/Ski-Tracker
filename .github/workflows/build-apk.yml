@@ -44,6 +44,8 @@ jobs:
         run: npx tsx scripts/round7-test.ts
       - name: Test day story, medals, sun mode and season recap
         run: npx tsx scripts/design2-test.ts
+      - name: Test piste map route planner
+        run: npx tsx scripts/route-test.ts
 
       - name: Set version
         run: |

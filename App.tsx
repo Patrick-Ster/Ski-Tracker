@@ -20,6 +20,7 @@ import {
   Text,
   TextInput,
   TextStyle,
+  useWindowDimensions,
   View,
   ViewStyle,
 } from 'react-native';
@@ -77,11 +78,13 @@ import {
   storedAreas,
   topPistes,
 } from './src/osm';
-import { Difficulty, findBreaks, matchDay, OsmArea, pisteLabel, PisteShare, skiBbox } from './src/pistes';
+import { Difficulty, DIFF_WORD, findBreaks, matchDay, OsmArea, pisteLabel, PisteShare, skiBbox } from './src/pistes';
 import { DayPhoto, placePhotos } from './src/photos';
 import { buildStory, StoryItem } from './src/story';
 import { computeMedals, Medal, newMedals } from './src/medals';
 import { favouriteHut, pickCollage, seasonOver, seasonRange } from './src/recap';
+import { buildGraph, mergeAreas, nodesNear, planRoute, Route as SkiRoute, RouteLevel, Target } from './src/route';
+import PisteMap, { MapPick } from './src/components/PisteMap';
 import { photosBetween } from './src/photoLibrary';
 import { allSummaries, DaySummary, getSummary, invalidateSummary, newRecordsFor, records, RecordItem, seasonOf, seasonTotals } from './src/season';
 import TrackMap from './src/components/TrackMap';
@@ -101,7 +104,8 @@ type Route =
   | { name: 'live' }
   | { name: 'collect'; key: string }
   | { name: 'trip'; key: string }
-  | { name: 'recap'; season: string };
+  | { name: 'recap'; season: string }
+  | { name: 'pistemap' };
 
 const nl1 = (n: number) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const kmhNum = (ms: number) => nl1(ms * 3.6);
@@ -341,9 +345,15 @@ export default function App() {
             onSeason={() => setRoute({ name: 'season' })}
             onLive={() => setRoute({ name: 'live' })}
             onTrip={(key) => setRoute({ name: 'trip', key })}
+            onMap={() => setRoute({ name: 'pistemap' })}
           />
         )}
-        {route.name === 'live' && <LiveScreen onBack={home} />}
+        {route.name === 'live' && <LiveScreen onBack={home} onMap={() => setRoute({ name: 'pistemap' })} />}
+        {route.name === 'pistemap' && (
+          <Deferred>
+            <PisteMapScreen onBack={home} />
+          </Deferred>
+        )}
         {route.name === 'day' && (
           <Deferred>
           <DayScreen
@@ -732,6 +742,13 @@ function ActionMenu({ visible, onClose, items }: { visible: boolean; onClose: ()
   );
 }
 
+const MapIcon = ({ color }: { color: string }) => (
+  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z" />
+    <Path d="M8 2v16M16 6v16" />
+  </Svg>
+);
+
 const GearIcon = ({ color }: { color: string }) => (
   <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
     <Path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />
@@ -771,12 +788,14 @@ function HomeScreen({
   onSeason,
   onLive,
   onTrip,
+  onMap,
 }: {
   onOpen: (id: number) => void;
   onSettings: () => void;
   onSeason: () => void;
   onLive: () => void;
   onTrip: (key: string) => void;
+  onMap: () => void;
 }) {
   const t = useTheme();
   const [tracking, setTracking] = useState(false);
@@ -940,12 +959,17 @@ function HomeScreen({
         <T kind="heading" size={22} color={t.id === 'topokaart' ? t.c.accent : t.c.text} style={{ letterSpacing: t.upper ? -0.5 : 0.5 }}>
           {t.id === 'gletsjer' ? 'SkiTracker' : 'SKITRACKER'}
         </T>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <IconButton onPress={onMap} label="Pistekaart">
+          <MapIcon color={t.c.text} />
+        </IconButton>
         <IconButton onPress={onSettings} label={unsavedBackup >= 2 ? 'Instellingen, back-up aanbevolen' : 'Instellingen'}>
           <GearIcon color={t.c.text} />
           {unsavedBackup >= 2 && (
             <View style={{ position: 'absolute', top: 8, right: 8, width: 10, height: 10, borderRadius: 5, backgroundColor: t.c.rec, borderWidth: 2, borderColor: t.c.bg }} />
           )}
         </IconButton>
+        </View>
       </View>
 
       {/* day strip: today and earlier days, then season & records */}
@@ -1172,7 +1196,7 @@ function HomeScreen({
 }
 
 // --- Live (big numbers, screen stays on) ------------------------------------------
-function LiveScreen({ onBack }: { onBack: () => void }) {
+function LiveScreen({ onBack, onMap }: { onBack: () => void; onMap: () => void }) {
   useKeepAwake();
   const t = useTheme();
   const [now, setNow] = useState(Date.now());
@@ -1243,8 +1267,9 @@ function LiveScreen({ onBack }: { onBack: () => void }) {
         <Big v={st ? String(st.runs) : '–'} u="" c="Afdalingen" />
         <Big v={st ? nl1(st.skiDistance / 1000) : '–'} u="km" c="Skiën" />
       </View>
-      <View style={{ marginTop: 12 }}>
-        <Btn title="Terug" kind="secondary" onPress={onBack} />
+      <View style={{ marginTop: 12, flexDirection: 'row', gap: 8 }}>
+        <Btn title="Terug" kind="secondary" onPress={onBack} flex />
+        <Btn title="Pistekaart" kind="secondary" onPress={onMap} flex />
       </View>
       <T size={12} color={t.c.muted} style={{ textAlign: 'center', marginTop: 8 }}>
         Het scherm blijft aan zolang dit scherm open is.
@@ -2174,6 +2199,354 @@ function PisteHistory({ name, history, current }: { name: string; history: Piste
 const fmtRecord = (r: RecordItem) =>
   r.unit === 'km/u' || r.unit === 'km' ? `${nl1(r.value)} ${r.unit}` : `${int(r.value)}${r.unit ? ` ${r.unit}` : ''}`;
 const shortDate = (t: number) => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+
+function Chip({ on, title, onPress }: { on: boolean; title: string; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityState={{ selected: on }}
+      style={({ pressed }) => ({
+        paddingHorizontal: 14,
+        height: 38,
+        borderRadius: 19,
+        justifyContent: 'center',
+        backgroundColor: on ? t.c.primary : t.c.surface,
+        borderWidth: on ? 0 : 1,
+        borderColor: t.c.divider,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <T kind="semibold" size={13} color={on ? t.c.onPrimary : t.c.text} numberOfLines={1}>
+        {title}
+      </T>
+    </Pressable>
+  );
+}
+
+const LEVELS: [RouteLevel, string][] = [
+  ['easy', 'Tot blauw'],
+  ['intermediate', 'Tot rood'],
+  ['advanced', 'Ook zwart'],
+];
+const LIFT_ICON: Record<string, string> = { chair_lift: '🚡', drag_lift: '⛷', 't-bar': '⛷', 'j-bar': '⛷', platter: '⛷', rope_tow: '⛷', magic_carpet: '⛷' };
+const minText = (s: number) => (s < 90 ? '1 min' : `${Math.round(s / 60)} min`);
+
+/** Piste map of a whole ski area with route planning from where you are. */
+function PisteMapScreen({ onBack }: { onBack: () => void }) {
+  const t = useTheme();
+  const { height: winH } = useWindowDimensions();
+  const regs = useMemo(() => regions(), []);
+  const runs = useMemo(() => doneCounts('run'), []);
+  const [regionKey, setRegionKey] = useState<string | null>(null);
+  const [pos, setPos] = useState<{ lat: number; lon: number; acc: number } | null>(null);
+  const [start, setStart] = useState<[number, number] | null>(null);
+  const [target, setTarget] = useState<{ t: Target; label: string } | null>(null);
+  const [level, setLevel] = useState<RouteLevel>(() => (getSetting('routeLevel') as RouteLevel) || 'intermediate');
+  const [query, setQuery] = useState('');
+  const [focus, setFocus] = useState<{ i: number; n: number } | null>(null);
+  const [from, setFrom] = useState<{ lat: number; lon: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // where you are: last known first, then live updates while this screen is open
+  useEffect(() => {
+    let sub: Location.LocationSubscription | null = null;
+    let gone = false;
+    (async () => {
+      const perm = await Location.getForegroundPermissionsAsync();
+      if (!perm.granted) return;
+      const last = await Location.getLastKnownPositionAsync().catch(() => null);
+      if (last && !gone) setPos({ lat: last.coords.latitude, lon: last.coords.longitude, acc: last.coords.accuracy ?? 50 });
+      sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, distanceInterval: 10, timeInterval: 3000 }, (l) =>
+        setPos({ lat: l.coords.latitude, lon: l.coords.longitude, acc: l.coords.accuracy ?? 50 }),
+      );
+      if (gone) sub.remove();
+    })().catch(() => {});
+    return () => {
+      gone = true;
+      sub?.remove();
+    };
+  }, []);
+
+  // which ski area: the one you are in, else the one of your last day, else the first
+  useEffect(() => {
+    if (regionKey || !regs.length) return;
+    if (pos) {
+      const r = regionAt(pos);
+      if (r) return setRegionKey(r.key);
+    }
+    const tm = setTimeout(() => {
+      if (regionKey) return;
+      const lastDay = listSessions().find((x) => x.points > 10);
+      const p = lastDay ? getPoints(lastDay.id)[0] : undefined;
+      setRegionKey((p && regionAt(p)?.key) || regs[0].key);
+    }, pos ? 0 : 1500);
+    return () => clearTimeout(tm);
+  }, [pos, regionKey, regs]);
+
+  const region = regs.find((r) => r.key === regionKey) ?? null;
+  const area = useMemo(() => {
+    if (!region) return null;
+    const ids = new Set(region.areaIds);
+    return mergeAreas(allAreas().filter((a) => ids.has(a.id)).map((a) => a.area));
+  }, [region]);
+  const graph = useMemo(() => (area ? buildGraph(area) : null), [area]);
+
+  // plan from: the chosen start, else your position (re-planned when you moved 60+ m)
+  useEffect(() => {
+    if (start) return setFrom({ lat: start[0], lon: start[1] });
+    if (!pos) return setFrom(null);
+    setFrom((f) => (f && Math.hypot((f.lat - pos.lat) * 111320, (f.lon - pos.lon) * 75000) < 60 ? f : { lat: pos.lat, lon: pos.lon }));
+  }, [pos, start]);
+  const inArea = useMemo(() => !!(graph && from && nodesNear(graph, from, 3000).length), [graph, from]);
+  const route = useMemo<SkiRoute | null>(() => (graph && from && target && inArea ? planRoute(graph, from, target.t, level) : null), [graph, from, target, level, inArea]);
+
+  const pick = (p: MapPick) => {
+    if (!area) return;
+    setFocus(null);
+    if (p.t === 'p') {
+      const x = area.pistes[p.i];
+      if (x) setTarget({ t: { kind: 'piste', key: x.key }, label: x.name || 'piste zonder naam' });
+    } else if (p.t === 'l') {
+      const x = area.lifts[p.i];
+      if (x) setTarget({ t: { kind: 'lift', key: x.key }, label: x.name });
+    } else if (p.t === 'h') {
+      const x = (area.huts ?? [])[p.i];
+      if (x) setTarget({ t: { kind: 'point', lat: x.lat, lon: x.lon, r: 150 }, label: x.name });
+    } else if (p.t === 'pt') setTarget({ t: { kind: 'point', lat: p.a, lon: p.o }, label: 'gekozen punt' });
+  };
+  const chooseLevel = (l: RouteLevel) => {
+    setLevel(l);
+    setSetting('routeLevel', l);
+  };
+
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!area || q.length < 2) return [];
+    const out: { label: string; sub: string; diff: Difficulty | null; go: MapPick }[] = [];
+    const seen = new Set<string>();
+    area.pistes.forEach((p, i) => {
+      if (p.name && p.name.toLowerCase().includes(q) && !seen.has(p.key)) {
+        seen.add(p.key);
+        out.push({ label: p.name, sub: `piste ${DIFF_WORD[p.diff] ?? ''}`, diff: p.diff, go: { t: 'p', i } });
+      }
+    });
+    area.lifts.forEach((l, i) => l.name.toLowerCase().includes(q) && out.push({ label: l.name, sub: 'lift', diff: null, go: { t: 'l', i } }));
+    (area.huts ?? []).forEach((h, i) => h.name.toLowerCase().includes(q) && out.push({ label: h.name, sub: h.kind === 'hut' ? 'berghut' : 'restaurant', diff: null, go: { t: 'h', i } }));
+    return out.slice(0, 8);
+  }, [area, query]);
+
+  const downloadHere = async () => {
+    const at = pos ?? (region ? { lat: region.lat, lon: region.lon } : null);
+    if (!at) return Alert.alert('Geen positie', 'Zet je locatie aan, of download een gebied via Instellingen → Pistes offline.');
+    setBusy(true);
+    try {
+      const a = await downloadAround(at.lat, at.lon, 10, region?.name ?? null);
+      resetRegions();
+      haptic.success();
+      Alert.alert('Klaar', `${a.pistes} pistes en ${a.lifts} liften opgeslagen. Open de pistekaart opnieuw.`);
+      onBack();
+    } catch (e) {
+      Alert.alert('Downloaden mislukt', e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!regs.length)
+    return (
+      <ScrollView contentContainerStyle={{ padding: 20 }}>
+        <ScreenHeader title="Pistekaart" onBack={onBack} />
+        <T kind="heading" size={18} style={{ marginTop: 20 }}>
+          Nog geen pistes opgeslagen
+        </T>
+        <T size={14} color={t.c.muted} style={{ marginTop: 6 }}>
+          De pistekaart gebruikt de pistes en liften uit OpenStreetMap. Download ze één keer met internet; daarna werkt de kaart ook offline.
+        </T>
+        <View style={{ marginTop: 12 }}>
+          <Btn title={busy ? 'Bezig met downloaden…' : 'Download pistes rond mijn positie'} onPress={downloadHere} disabled={busy} />
+        </View>
+      </ScrollView>
+    );
+
+  const mapH = Math.round(winH * 0.56);
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+      <ScreenHeader title="Pistekaart" onBack={onBack} />
+      {regs.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }} contentContainerStyle={{ gap: 6 }}>
+          {regs.map((r) => (
+            <Chip key={r.key} on={r.key === regionKey} title={regionName(r, runs)} onPress={() => { setRegionKey(r.key); setTarget(null); setStart(null); }} />
+          ))}
+        </ScrollView>
+      )}
+      <View style={{ marginTop: 10 }}>
+        {area ? (
+          <PisteMap
+            area={area}
+            height={mapH}
+            pos={pos}
+            start={start}
+            route={route}
+            focus={focus}
+            onDest={pick}
+            onStart={(ll) => setStart(ll)}
+          />
+        ) : (
+          <View style={{ height: mapH, borderRadius: t.radius, backgroundColor: t.c.surface, alignItems: 'center', justifyContent: 'center' }}>
+            <ActivityIndicator color={t.c.accent} />
+          </View>
+        )}
+      </View>
+
+      {/* how hard may it be */}
+      <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
+        {LEVELS.map(([k, txt]) => (
+          <Chip key={k} on={level === k} title={txt} onPress={() => chooseLevel(k)} />
+        ))}
+      </View>
+
+      {/* where to */}
+      <TextInput
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Zoek een piste, lift of hut…"
+        placeholderTextColor={t.c.muted}
+        style={{ marginTop: 10, height: 46, borderRadius: t.radius, borderWidth: 1, borderColor: t.c.divider, paddingHorizontal: 12, color: t.c.text, backgroundColor: t.c.surface, fontSize: 15 }}
+      />
+      {results.length > 0 && (
+        <Card>
+          {results.map((x, i) => (
+            <Pressable
+              key={`${x.label}-${i}`}
+              onPress={() => {
+                pick(x.go);
+                setQuery('');
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}
+            >
+              {x.diff ? <DiffDot diff={x.diff} /> : <T size={14}>{x.sub === 'lift' ? '🚡' : '🍽️'}</T>}
+              <T kind="semibold" size={14} style={{ flex: 1 }} numberOfLines={1}>
+                {x.label}
+              </T>
+              <T size={12} color={t.c.muted}>
+                {x.sub}
+              </T>
+            </Pressable>
+          ))}
+        </Card>
+      )}
+
+      {/* route */}
+      <View style={{ marginTop: 12 }}>
+        <Card>
+          {!target && (
+            <T size={14} color={t.c.muted}>
+              Tik op een piste, lift of hut op de kaart (of ergens anders) en kies „Route”. Of zoek hierboven. De route gaat over pistes omlaag en met liften omhoog, niet moeilijker dan je kiest.
+            </T>
+          )}
+          {target && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <T size={12} color={t.c.muted}>
+                  {`Van ${start ? 'gekozen startpunt' : 'jouw positie'} naar`}
+                </T>
+                <T kind="semibold" size={16} numberOfLines={1}>
+                  {target.label}
+                </T>
+              </View>
+              <Btn title="Wis" kind="secondary" onPress={() => { setTarget(null); setFocus(null); }} height={38} />
+            </View>
+          )}
+          {target && !from && (
+            <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
+              Wachten op je positie… Of tik op de kaart en kies „Start hier”.
+            </T>
+          )}
+          {target && from && !inArea && (
+            <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
+              Je bent niet in dit skigebied. Tik op de kaart en kies „Start hier” om toch een route te plannen.
+            </T>
+          )}
+          {target && from && inArea && !route && (
+            <T size={13} color={t.c.rec} style={{ marginTop: 8 }}>
+              {`Geen route gevonden ${level === 'advanced' ? '' : `met pistes ${level === 'easy' ? 'tot blauw' : 'tot rood'}`}. ${level === 'advanced' ? 'Misschien ontbreken er pistes: download het hele gebied.' : 'Probeer een hogere moeilijkheid.'}`}
+            </T>
+          )}
+          {route && route.legs.length === 0 && (
+            <T size={14} style={{ marginTop: 8 }}>
+              Je bent er al. 🎉
+            </T>
+          )}
+          {route && route.legs.length > 0 && (
+            <>
+              <T kind="display" size={22} color={t.c.accent} style={{ marginTop: 8 }}>
+                {`≈ ${minText(route.time)}`}
+              </T>
+              <T size={12} color={t.c.muted}>
+                {`${distText(route.dist)} · ${route.lifts} ${route.lifts === 1 ? 'lift' : 'liften'} · inclusief ~2 min wachten per lift`}
+              </T>
+              {route.climb > 0 && (
+                <T size={12} color={t.c.rec} style={{ marginTop: 4 }}>
+                  {`Let op: ${distText(route.climb)} omhoog lopen. Er is geen andere weg gevonden, of een piste staat verkeerd om in OpenStreetMap.`}
+                </T>
+              )}
+              {route.legs.map((l, i) => (
+                <Pressable
+                  key={i}
+                  onPress={() => setFocus({ i, n: Date.now() })}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: 1, borderColor: t.c.divider, marginTop: i ? 0 : 8, opacity: pressed ? 0.6 : 1 })}
+                >
+                  <View style={{ width: 24, alignItems: 'center' }}>
+                    {l.kind === 'piste' ? <DiffDot diff={l.diff} size={14} /> : <T size={16}>{l.kind === 'lift' ? LIFT_ICON[l.liftType ?? ''] ?? '🚠' : l.kind === 'climb' ? '⬆️' : '🚶'}</T>}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <T kind="semibold" size={14} numberOfLines={2}>
+                      {l.kind === 'lift'
+                        ? `Neem ${l.name}`
+                        : l.kind === 'piste'
+                          ? `Skiën: ${l.name || 'verbindingspiste'}`
+                          : l.kind === 'climb'
+                            ? `Omhoog lopen${l.name ? ` langs ${l.name}` : ''}`
+                            : 'Lopen / oversteken'}
+                    </T>
+                    <T size={12} color={t.c.muted}>
+                      {`${l.kind === 'piste' && l.diff && DIFF_WORD[l.diff] ? `${DIFF_WORD[l.diff]} · ` : ''}${distText(l.dist)} · ${minText(l.time)}`}
+                    </T>
+                  </View>
+                  <T size={12} color={t.c.muted}>
+                    {i + 1}
+                  </T>
+                </Pressable>
+              ))}
+              <T size={11} color={t.c.muted} style={{ marginTop: 6 }}>
+                Tik op een stap om in te zoomen. Tijden zijn een schatting. Controleer ter plekke de borden en of liften open zijn.
+              </T>
+            </>
+          )}
+          {start && (
+            <Pressable onPress={() => setStart(null)} style={{ marginTop: 10 }}>
+              <T size={13} color={t.c.accent} kind="semibold">
+                Start weer vanaf mijn positie
+              </T>
+            </Pressable>
+          )}
+        </Card>
+      </View>
+
+      {region && !region.name && (
+        <View style={{ marginTop: 12 }}>
+          <T size={12} color={t.c.muted}>
+            Dit gebied komt alleen uit je eigen skidagen en is misschien niet compleet. Download het hele gebied voor complete routes.
+          </T>
+          <View style={{ marginTop: 8 }}>
+            <Btn title={busy ? 'Bezig met downloaden…' : 'Download het hele gebied (10 km)'} kind="secondary" onPress={downloadHere} disabled={busy} />
+          </View>
+        </View>
+      )}
+    </ScrollView>
+  );
+}
 
 /** Season recap: totals, best day, favourites, medals and a photo collage to share. */
 function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () => void; onOpen: (id: number) => void }) {
