@@ -52,7 +52,8 @@ import {
   setSetting,
 } from './src/db';
 import { gpsModeNow, hasBarometer, isTracking, requestPermissions, resumeIfNeeded, startTracking, stopTracking } from './src/tracking';
-import { knownRegions, syncGeofences } from './src/autostart';
+import { knownRegions, stationList, syncGeofences } from './src/autostart';
+import * as Notifications from 'expo-notifications';
 import { GPS_MODE_WORD } from './src/gpsMode';
 import { shareGpx } from './src/gpx';
 import { exportBackup, importTrackFile, lastBackupTime, restoreBackup } from './src/backup';
@@ -855,6 +856,21 @@ function HomeScreen({
     };
   }, [activeId, shownId, refresh]);
 
+  // tapped the morning notification ("Tik hier om de opname te starten")
+  const startRef = useRef<() => Promise<void>>(async () => {});
+  useEffect(() => {
+    const handle = (r: Notifications.NotificationResponse | null) => {
+      if (!r || r.notification.request.content.data?.action !== 'start') return;
+      const id = r.notification.request.identifier + ':' + r.actionIdentifier;
+      if (getSetting('handledResponse') === id) return; // the last response is returned on every launch
+      setSetting('handledResponse', id);
+      if (getActiveSessionId() == null) startRef.current();
+    };
+    Notifications.getLastNotificationResponseAsync().then(handle).catch(() => {});
+    const sub = Notifications.addNotificationResponseReceivedListener(handle);
+    return () => sub.remove();
+  }, []);
+
   const start = async () => {
     setBusy(true);
     try {
@@ -878,6 +894,7 @@ function HomeScreen({
     }
   };
 
+  startRef.current = start;
   const stop = async () => {
     const id = activeId;
     await stopTracking();
@@ -3708,6 +3725,13 @@ function WeightSetting() {
 function RecordingSection() {
   const t = useTheme();
   const [areas] = useState(() => knownRegions().length);
+  const [stations] = useState(() => {
+    try {
+      return stationList().length;
+    } catch {
+      return 0;
+    }
+  });
   const [geo, setGeo] = useState<string>('');
   const [baro, setBaro] = useState<boolean | null>(null);
   useEffect(() => {
@@ -3720,16 +3744,22 @@ function RecordingSection() {
       : geo === 'no-areas' || areas === 0
         ? 'Werkt vanaf je tweede dag in een gebied: na je eerste dag (met internet) kent de app het skigebied.'
         : geo === 'on'
-          ? `Actief voor ${areas} ${areas === 1 ? 'skigebied' : 'skigebieden'}.`
+          ? `Actief voor ${areas} ${areas === 1 ? 'skigebied' : 'skigebieden'} en ${stations} liftstations (start zodra je bij een dalstation komt of met de lift vertrekt).`
           : '';
   return (
     <Card>
       <SettingSwitch
         title="Automatisch starten"
-        sub="Start de opname zelf als je tussen 7:00 en 16:00 aankomt in een skigebied waar je eerder skiede (één keer per dag). Je krijgt een melding."
+        sub="Start de opname zelf tussen 7:00 en 16:00 als je bij een dalstation van een lift komt, of aankomt in een skigebied waar je eerder skiede (één keer per dag). Je krijgt een melding."
         keyName="autoStart"
         def
         onChange={() => syncGeofences().then(setGeo).catch(() => setGeo('error'))}
+      />
+      <SettingSwitch
+        title="Ochtendmelding"
+        sub="Na een skidag om 08:30 de volgende ochtend: „Gaan we skiën?” Eén tik start de opname. Vervalt zodra de opname al loopt."
+        keyName="morningReminder"
+        def
       />
       {geoText ? (
         <T size={12} color={geo === 'no-permission' ? t.c.rec : t.c.muted} style={{ marginBottom: 6 }}>

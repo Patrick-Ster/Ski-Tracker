@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { analyse } from './analysis';
 import { getPointsSince, getSession, getSetting, setSetting } from './db';
 import type { Point } from './analysis';
+import { nextMorning } from './stations';
 
 const CHANNEL = 'skitracker-info';
 
@@ -31,7 +32,7 @@ export async function show(title: string, body: string) {
   }).catch(() => {});
 }
 
-export type SettingKey = 'stopReminder' | 'notifyRuns' | 'gpsSaver' | 'autoStart' | 'sunMode' | 'autoDark';
+export type SettingKey = 'stopReminder' | 'notifyRuns' | 'gpsSaver' | 'autoStart' | 'sunMode' | 'autoDark' | 'morningReminder';
 export const settingOn = (key: SettingKey, def: boolean) => {
   const v = getSetting(key);
   return v == null ? def : v === '1';
@@ -79,4 +80,28 @@ export async function onNewPoints(sessionId: number, pts: Point[]): Promise<void
   setSetting(key('runNotified'), String(run.startTime));
   const kmh = (run.maxSpeed * 3.6).toLocaleString('nl-NL', { maximumFractionDigits: 1 });
   await show(`Afdaling ${count}`, `Top ${kmh} km/u · ${Math.round(run.vertical)} m omlaag · ${Math.round(run.duration / 60)} min`);
+}
+
+// --- morning reminder: after a ski day, 08:30 next morning "tap to start" (backup for auto-start) ---
+export async function scheduleMorning(): Promise<void> {
+  await cancelMorning();
+  if (!settingOn('morningReminder', true)) return;
+  const id = await Notifications.scheduleNotificationAsync({
+    content: {
+      title: 'Goedemorgen! Gaan we skiën?',
+      body: 'Tik hier om de opname te starten.',
+      data: { action: 'start' },
+      ...(Platform.OS === 'android' ? { channelId: CHANNEL } : {}),
+    },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: nextMorning(new Date()) },
+  }).catch(() => null);
+  if (id) setSetting('morningId', id);
+}
+
+export async function cancelMorning(): Promise<void> {
+  const id = getSetting('morningId');
+  if (!id) return;
+  setSetting('morningId', '');
+  await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+  await Notifications.dismissNotificationAsync(id).catch(() => {});
 }

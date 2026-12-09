@@ -50,6 +50,8 @@ jobs:
         run: npx tsx scripts/tour-test.ts
       - name: Test turn-by-turn guidance
         run: npx tsx scripts/guidance-test.ts
+      - name: Test auto-start stations and morning reminder
+        run: npx tsx scripts/autostart-test.ts
 
       - name: Set version
         run: |

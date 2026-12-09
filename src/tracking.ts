@@ -8,7 +8,7 @@ import { decideHotel, Hotel, HotelState } from './hotel';
 import { invalidateSummary } from './season';
 import { addPoints, endSession, getActiveSessionId, getPointsSince, getSession, getSetting, setSetting, startSession } from './db';
 import type { Point } from './analysis';
-import { onNewPoints, requestNotificationPermission, settingOn, show } from './notify';
+import { cancelMorning, onNewPoints, requestNotificationPermission, scheduleMorning, settingOn, show } from './notify';
 import { decideMode, GPS_INTERVAL, GpsMode } from './gpsMode';
 import { DEFAULT_THEME, THEMES, ThemeId } from './theme';
 
@@ -168,6 +168,7 @@ export async function isTracking(): Promise<boolean> {
 
 export async function startTracking(): Promise<void> {
   if (getActiveSessionId() == null) startSession();
+  cancelMorning().catch(() => {});
   setSetting('gpsCheckPending', '');
   await startUpdates('active');
 }
@@ -184,7 +185,11 @@ export async function stopTracking(): Promise<void> {
   if (await isTracking()) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
   stopBarometer();
   setSetting('gpsMode', 'active');
+  const id = getActiveSessionId();
   endSession();
+  // a real ski day (1+ hour, enough points): remind tomorrow morning, in case auto-start misses
+  const sess = id != null ? getSession(id) : null;
+  if (sess && sess.end != null && sess.end - sess.start > 3600000 && sess.points > 200) scheduleMorning().catch(() => {});
 }
 
 export function gpsModeNow(): GpsMode {

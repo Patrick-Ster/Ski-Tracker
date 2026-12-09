@@ -8,11 +8,12 @@ import { haversine } from './analysis';
 import { getActiveSessionId, getDb, getSetting, listSessions, setSetting } from './db';
 import { settingOn, show } from './notify';
 import { startTracking } from './tracking';
+import { allAreas } from './osm';
+import { pickStations, shouldStart, Station } from './stations';
 
 export const GEOFENCE_TASK = 'ski-geofence-task';
 const PAD = 0.02; // must match the padding in osm.ts
-const FIRST_HOUR = 7;
-const LAST_HOUR = 15; // no auto-start from 16:00
+// auto-start only 7:00–15:59 (see shouldStart)
 
 type Region = Location.LocationRegion & { identifier: string };
 
@@ -20,7 +21,7 @@ type Region = Location.LocationRegion & { identifier: string };
 export function knownRegions(): Region[] {
   const rows = getDb().getAllSync<{ id: number; s: number; w: number; n: number; e: number }>(
     // only areas of real ski days: a downloaded 10 km box would also cover the hotel
-    'SELECT id, s, w, n, e FROM osm_areas WHERE name IS NULL ORDER BY fetched DESC LIMIT 90',
+    'SELECT id, s, w, n, e FROM osm_areas WHERE name IS NULL ORDER BY fetched DESC LIMIT 20',
   );
   return rows.map((r) => {
     const s = r.s + PAD, w = r.w + PAD, n = r.n - PAD, e = r.e - PAD;
@@ -30,17 +31,61 @@ export function knownRegions(): Region[] {
   });
 }
 
+/** Small circles around lift valley stations (see src/stations.ts for why). */
+export function stationList(): Station[] {
+  const lifts = new Map<string, { key: string; bottom: [number, number] }>();
+  for (const a of allAreas())
+    for (const l of a.area.lifts) {
+      const line = l.lines[0];
+      if (line?.length && !lifts.has(l.key)) lifts.set(l.key, { key: l.key, bottom: line[0] });
+    }
+  const db = getDb();
+  const first = new Map(
+    db
+      .getAllSync<{ k: string; n: number }>(
+        `SELECT piste_key AS k, COUNT(*) AS n FROM run_piste r WHERE kind = 'lift'
+         AND start_t = (SELECT MIN(start_t) FROM run_piste x WHERE x.session_id = r.session_id AND x.kind = 'lift') GROUP BY piste_key`,
+      )
+      .map((r) => [r.k, r.n]),
+  );
+  const used = new Map(
+    db.getAllSync<{ k: string; n: number }>("SELECT piste_key AS k, COUNT(*) AS n FROM run_piste WHERE kind = 'lift' GROUP BY piste_key").map((r) => [r.k, r.n]),
+  );
+  let anchor: [number, number] | null = null;
+  try {
+    const h = getSetting('hotel');
+    if (h) {
+      const x = JSON.parse(h) as { lat: number; lon: number };
+      anchor = [x.lat, x.lon];
+    }
+  } catch {
+    // no hotel
+  }
+  if (!anchor) {
+    const last = listSessions().find((x) => x.points > 10);
+    const p = last ? db.getFirstSync<{ lat: number; lon: number }>('SELECT lat, lon FROM points WHERE session_id = ? ORDER BY t LIMIT 1', last.id) : null;
+    if (p) anchor = [p.lat, p.lon];
+  }
+  return pickStations([...lifts.values()], first, used, anchor, 60);
+}
+const stationRegions = (): Region[] =>
+  stationList().map((s) => ({ identifier: s.id, latitude: s.lat, longitude: s.lon, radius: 150, notifyOnEnter: true, notifyOnExit: true }));
+
 const today = () => new Date().toDateString();
 
 TaskManager.defineTask<{ eventType: Location.GeofencingEventType; region: Location.LocationRegion }>(GEOFENCE_TASK, async ({ data, error }) => {
-  if (error || !data || data.eventType !== Location.GeofencingEventType.Enter) return;
+  if (error || !data) return;
   try {
-    if (!settingOn('autoStart', true)) return;
-    if (getActiveSessionId() != null) return;
-    const hour = new Date().getHours();
-    if (hour < FIRST_HOUR || hour > LAST_HOUR) return;
-    if (getSetting('autoStartDay') === today()) return;
-    if (listSessions().some((s) => new Date(s.start).toDateString() === today())) return; // already skied (and stopped) today
+    const ok = shouldStart({
+      id: data.region?.identifier ?? '',
+      event: data.eventType === Location.GeofencingEventType.Enter ? 'enter' : 'exit',
+      hour: new Date().getHours(),
+      autoStart: settingOn('autoStart', true),
+      recording: getActiveSessionId() != null,
+      startedToday: getSetting('autoStartDay') === today(),
+      skiedToday: listSessions().some((s) => new Date(s.start).toDateString() === today()), // already skied (and stopped) today
+    });
+    if (!ok) return;
     setSetting('autoStartDay', today());
     try {
       await startTracking();
@@ -56,7 +101,7 @@ TaskManager.defineTask<{ eventType: Location.GeofencingEventType; region: Locati
 /** Registers the geofences when auto-start is on (and needs "always" location permission). */
 export async function syncGeofences(): Promise<'on' | 'off' | 'no-areas' | 'no-permission'> {
   const started = await Location.hasStartedGeofencingAsync(GEOFENCE_TASK).catch(() => false);
-  const regions = knownRegions();
+  const regions = [...knownRegions(), ...stationRegions()]; // Android allows 100 per app
   const want = settingOn('autoStart', true) && regions.length > 0;
   if (!want) {
     if (started) await Location.stopGeofencingAsync(GEOFENCE_TASK).catch(() => {});

@@ -444,6 +444,29 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - Verder tsc, alle 11 testscripts en `expo export`. Het manifest van expo-speech bevat de TTS-query die Android 11+ nodig heeft.
   - Op de telefoon nog niet gecontroleerd, en ook niet hoe de stem klinkt.
 
+## Update: auto-start werkte niet in de gondel (build 24)
+- **Probleem (melding van de gebruiker, 9 dec):** de opname startte niet vanzelf in de gondel omhoog.
+- **Oorzaak (waarschijnlijk):** auto-start gebruikte alleen grote geofences rond eerdere skidagen (straal = halve diagonaal van de dag + 500 m, minimaal 1,5 km). Het hotel in het dal ligt daarbinnen, en Android meldt alleen het moment van binnenkomen. Wie in het gebied overnacht, komt 's ochtends dus nergens "binnen". Mogelijke andere oorzaken die ik van hieruit niet kan zien: geen "Altijd toestaan" bij locatie, of OxygenOS die de geofence-meldingen tegenhoudt.
+- **Oplossing:**
+  - **Liftstations** (`src/stations.ts`, `stationList` in `src/autostart.ts`): er komen geofences van 150 m rond dalstations. Een melding komt zowel bij binnenkomen (je loopt naar de lift) als bij verlaten (de gondel gaat omhoog). De volgorde van kiezen:
+    1. Liften die je eerder als eerste lift van de dag nam (uit `run_piste`).
+    2. Andere liften die je nam.
+    3. Dalstations het dichtst bij je hotel, of bij het begin van je laatste dag, binnen 15 km.
+    - Maximaal 60 stations; stations binnen 150 m van elkaar tellen als één.
+  - De grote gebieden blijven, maar maximaal 20, zodat het geheel binnen de Android-limiet van 100 geofences blijft.
+  - Startregels (`shouldStart`): 7:00–15:59, één keer per dag, niet als er al een opname loopt of als je vandaag al skiede. Bij een station telt binnenkomen én verlaten, bij een gebied alleen binnenkomen.
+  - **Ochtendmelding als vangnet** (`scheduleMorning`/`cancelMorning` in `src/notify.ts`):
+    - Na een echte skidag (≥1 uur en >200 punten, gemeten in `stopTracking`, dus ook bij de hotel-auto-stop) wordt voor de volgende ochtend 08:30 een melding ingepland: "Goedemorgen! Gaan we skiën? Tik hier om de opname te starten."
+    - Een tik opent de app en start de opname (HomeScreen; het laatst verwerkte antwoord wordt onthouden, zodat de opname niet bij elke start opnieuw begint).
+    - Elke start, ook een automatische, annuleert de melding.
+    - Aan/uit via Instellingen → Opnemen → Ochtendmelding.
+  - In de instellingen staat nu "Actief voor N skigebieden en M liftstations".
+- Getest:
+  - `scripts/autostart-test.ts` (ook in CI): volgorde van de stations (eerste lift, gebruikte liften, dichtstbij het hotel), het dubbele station overgeslagen, een station te ver weg overgeslagen, alle startregels, en de ochtendtijd (ook na middernacht en rond oud en nieuw).
+  - Verder tsc, alle 12 testscripts en `expo export`.
+  - Niet te testen in de container: of Android de geofences van de stations op tijd afgeeft. Android geofencing is "best effort" en kan enkele minuten vertraging hebben.
+- **Open vraag:** op de screenshot staan twee keer "Gisteren 0 m · 0×". Waren dat echte skidagen (dan is er een bug in de dagsamenvatting), of korte test-/lege opnames?
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
@@ -454,24 +477,28 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-1. **Op de telefoon (build 23), gesproken navigatie:**
+1. **Op de telefoon (build 24), auto-start:**
+   - Open de app één keer, zodat de nieuwe geofences worden geregistreerd. Controleer bij Instellingen → Opnemen of er staat "Actief voor … liftstations". Staat er "Nodig: locatietoestemming Altijd toestaan", zet die dan aan.
+   - OxygenOS: Instellingen → Batterij → SkiTracker → "Niet optimaliseren" / "Achtergrondactiviteit toestaan".
+   - Morgen: doe niets en kijk of de opname vanzelf start bij de lift, of tik op de ochtendmelding van 08:30.
+2. **Op de telefoon (build 23), gesproken navigatie:**
    - Controleer of de Nederlandse stem werkt. Zo niet: Android-instellingen → Systeem → Talen → Tekst-naar-spraak → Google → installeer Nederlands. Doe dat met wifi, dan werkt de stem ook offline.
    - Rij een tocht met een oortje in of met de telefoon in je borstzak (het scherm blijft aan). Let op of de aankondigingen op tijd komen, en of links/rechts klopt bij liftuitstappen en splitsingen.
-2. **Op de telefoon (build 22), tochten:**
+3. **Op de telefoon (build 22), tochten:**
    - Plan 's avonds een tocht voor morgen: zet "Tocht met meerdere stops" aan, kies "Vanaf hotel", tik 3–4 stops en bewaar hem.
    - Op de piste: Mijn tochten → ▶. Let op of de stappen op tijd wisselen, of "nog X m" klopt, en of een nieuwe route komt als je bewust afwijkt.
    - Noteer stappen die niet kloppen met de borden. Waarschijnlijk staat de piste dan verkeerd in OSM, of ligt een liftstation verder dan 90 m van de piste.
-3. **Op de telefoon (build 21), pistekaart:**
+4. **Op de telefoon (build 21), pistekaart:**
    - Download eerst je skigebied (Instellingen → Pistes offline, of de knop op de pistekaart).
    - Open de pistekaart via het kaarticoon. Plan een paar bekende routes, bijvoorbeeld van Ortisei naar Seceda, naar de Saslong, of terug naar je hotel. Controleer of ze kloppen met de borden.
    - Een rode waarschuwing over omhoog lopen bij een route die eigenlijk gewoon kan, betekent dat de piste in OSM de verkeerde kant op getekend staat, of dat er een verbinding ontbreekt. Noteer welke.
-4. **Op de telefoon (build 20):**
+5. **Op de telefoon (build 20):**
    - Open een dag → tabblad Verhaal. Veeg daarna naar links en rechts tussen dagen en tussen afdalingen.
    - Deel een dag in de 3 stijlen (Kaart, Story, Met foto).
    - Zet Zon-modus aan op de piste en controleer of alles nog leesbaar is en past. Laat Automatisch donker aan en kijk na zonsondergang.
    - Stop een opname en kijk of er een medaille-pop-up komt (alleen bij iets nieuws). Seizoen → Medailles.
    - Seizoen → Seizoensoverzicht: geef toegang tot je foto's en deel de collage.
-5. **Ook nog op de telefoon (build 19):**
+6. **Ook nog op de telefoon (build 19):**
    - Start de app één keer met internet, zodat de hutten bij je opgeslagen gebieden komen. Kijk daarna bij een dag naar Overzicht → Pauzes en naar de kaart.
    - Kaart → "Foto's van deze dag op de kaart".
    - Stel je hotel in (Instellingen → Opnemen). Controleer na de skidag of de opname vanzelf stopte.
@@ -485,4 +512,4 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
    - Start een korte testopname, open "Groot scherm" (het scherm moet aan blijven), stop binnen 3 min en controleer dat de verwijdervraag komt.
    - Nog open van build 12: weerblok, afspelen, deelafbeelding, gewicht.
    - Importeer een Ski Tracks-GPX en vergelijk de cijfers met Ski Tracks. Dat is de afstemming die nog openstaat.
-6. **Geparkeerd:** Strava, Health Connect, ronde 5 (widget, Wear OS).
+7. **Geparkeerd:** Strava, Health Connect, ronde 5 (widget, Wear OS).
