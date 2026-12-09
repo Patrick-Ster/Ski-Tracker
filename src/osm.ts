@@ -5,7 +5,7 @@
 // Data © OpenStreetMap contributors, ODbL 1.0.
 import { analyse, Analysis } from './analysis';
 import { getDb, getPoints, getSetting, listSessions, setSetting } from './db';
-import { matchDay, OsmArea, overpassQuery, parseOverpass, SegMatch, skiBbox } from './pistes';
+import { hutsQuery, matchDay, OsmArea, overpassQuery, parseHuts, parseOverpass, SegMatch, skiBbox } from './pistes';
 import type { AreaIn } from './collect';
 
 /** Bump when matching changes, so stored matches are redone. */
@@ -33,8 +33,7 @@ export function cachedArea(b: [number, number, number, number]): OsmArea | null 
   return a;
 }
 
-async function fetchArea(b: [number, number, number, number]): Promise<OsmArea> {
-  const q = overpassQuery(b);
+async function overpass(q: string): Promise<{ elements?: unknown[] }> {
   let last: unknown = null;
   for (const url of ENDPOINTS) {
     try {
@@ -48,12 +47,16 @@ async function fetchArea(b: [number, number, number, number]): Promise<OsmArea> 
       });
       clearTimeout(timer);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return parseOverpass(await res.json());
+      return await res.json();
     } catch (e) {
       last = e;
     }
   }
   throw last ?? new Error('Overpass niet bereikbaar');
+}
+
+async function fetchArea(b: [number, number, number, number]): Promise<OsmArea> {
+  return parseOverpass((await overpass(overpassQuery(b))) as Parameters<typeof parseOverpass>[0]);
 }
 
 export type AreaResult = { area: OsmArea | null; status: 'ok' | 'cached' | 'none' | 'offline' | 'too-big' };
@@ -243,4 +246,35 @@ export function doneCounts(kind: 'run' | 'lift'): Map<string, number> {
     kind,
   );
   return new Map(rows.map((r) => [r.piste_key, r.n]));
+}
+
+/** Adds huts/restaurants to areas stored before round 7 (once, when online). Returns how many were updated. */
+export async function refreshHuts(): Promise<number> {
+  const rows = getDb().getAllSync<{ id: number; s: number; w: number; n: number; e: number; json: string }>('SELECT id, s, w, n, e, json FROM osm_areas');
+  let n = 0;
+  for (const r of rows) {
+    const area = JSON.parse(r.json) as OsmArea;
+    if (area.huts) continue;
+    let json: { elements?: unknown[] };
+    try {
+      json = await overpass(hutsQuery([r.s, r.w, r.n, r.e]));
+    } catch {
+      break; // offline: try again next start
+    }
+    area.huts = parseHuts(json as Parameters<typeof parseHuts>[0], area);
+    getDb().runSync('UPDATE osm_areas SET json = ? WHERE id = ?', JSON.stringify(area), r.id);
+    memo.set(r.id, area);
+    n++;
+  }
+  return n;
+}
+
+export type LiftRide = { key: string; name: string; t: number; wait: number };
+/** Every lift ride with a known queue time, for the wait-per-hour overview. */
+export function liftRides(): LiftRide[] {
+  return getDb()
+    .getAllSync<{ piste_key: string; name: string; start_t: number; wait: number }>(
+      "SELECT piste_key, name, start_t, wait FROM run_piste WHERE kind = 'lift' AND wait IS NOT NULL",
+    )
+    .map((r) => ({ key: r.piste_key, name: r.name, t: r.start_t, wait: r.wait }));
 }

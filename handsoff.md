@@ -303,6 +303,33 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - De verzamelkaart is in Chromium bekeken (geen fouten).
   - Visueel nog niet gecontroleerd op een telefoon.
 
+## Update: ronde 7 – berghutten en lunch, dichtbij nog te doen, wachttijd per lift, weer morgen, foto's (build 19)
+- **Berghutten en lunch** (`parseHuts` en `findBreaks` in `src/pistes.ts`):
+  - De Overpass-query haalt nu ook `tourism=alpine_hut|wilderness_hut` en `amenity=restaurant|fast_food|cafe|bar|pub` op (nodes én gebouwen).
+  - Restaurants, cafés en bars tellen alleen binnen 150 m van een piste of lift, zodat de restaurants in het dorp wegvallen; berghutten tellen altijd.
+  - Gebieden die al opgeslagen waren krijgen de hutten bij de eerstvolgende start met internet (`refreshHuts`, alleen de huttenquery).
+  - Op de kaart staan oranje bolletjes voor restaurants en bruine voor berghutten, met een popup.
+  - Pauzes van 15 min of langer tussen twee afdalingen of liften worden gekoppeld aan de hut binnen 150 m van je mediane positie. De langste pauze van 25 min of langer die 11:00–15:00 overlapt is de lunch.
+  - Het kaartje "Pauzes" staat in Dag → Overzicht.
+- **Dichtbij, nog niet gereden** (`nearbyTodo` in `src/collect.ts`):
+  - Kijkt naar pistes zonder naam-match in je gereden lijst, gesorteerd op afstand, met een lift waarvan het topstation binnen 250 m van de piste ligt. OSM tekent liften van dal naar top.
+  - Tijdens een opname staan de 3 dichtstbijzijnde op het startscherm; die worden opnieuw berekend als je ongeveer 200 m verder bent. In het verzamelscherm staan er 5 (op basis van je laatst bekende positie).
+  - De regio's staan in een cache in het geheugen (`regions()`), die wordt geleegd na een download, een verwijdering en de opstarttaken.
+- **Wachttijd per lift** (`liftWaits`): per lift met 2 of meer ritten de gemiddelde wachttijd en balkjes per instapuur (8–16 uur); rood is meer dan 5 min. Staat in Seizoen → Wachttijd per lift. De bron is `run_piste.wait`.
+- **Weer morgen** (`summarizeTomorrow` en `tomorrowWeather` in `src/weather.ts`):
+  - Een Open-Meteo-verwachting voor morgen 9:00–16:00 lokale tijd, op het hoogste punt van je laatste dag en in het dal.
+  - Toont temperatuur, lucht, wind en stoten, verse sneeuw (48 uur vóór 9:00), sneeuw overdag, zicht, bewolking en nulgradengrens. Een uur gecachet; offline wordt de laatste voorspelling voor dezelfde datum getoond.
+  - Staat op het startscherm als de getoonde dag minder dan 3 dagen oud is en er geen opname loopt.
+- **Foto's op de kaart** (`src/photos.ts` puur, `src/photoLibrary.ts` met expo-media-library/legacy):
+  - Foto's van 10 min vóór tot 10 min na de dag, geplaatst op het spoor via de tijd (dichtstbijzijnde punt binnen 3 min). Locatiegegevens in de foto zijn dus niet nodig.
+  - Op de kaart staan 📷-pins; een tik stuurt een postMessage naar de app, die de foto groot opent met de tijd en de afdaling. Onder de kaart staat een rij miniaturen.
+  - De eerste keer met een knop (toestemming alleen voor foto's: `granularPermissions: ["photo"]`); daarna laden ze automatisch.
+  - Nieuwe permissies in het manifest: READ_MEDIA_IMAGES en READ_MEDIA_VISUAL_USER_SELECTED (gecontroleerd met een lokale prebuild).
+- Getest:
+  - Nieuw script `scripts/round7-test.ts`, ook in CI. Het test hutten (dorpsrestaurant en naamloos café vallen weg), pauzes en lunch met hut, dichtbij met lift, wachttijden per uur, de weersamenvatting voor morgen en foto's op tijd.
+  - Fotopins en de postMessage zijn in Chromium getest.
+  - Verder tsc, alle testscripts en `expo export`. Op een telefoon nog niet gecontroleerd.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
@@ -313,7 +340,9 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-1. **Op de telefoon (build 18):**
+1. **Op de telefoon (build 19):**
+   - Start de app één keer met internet, zodat de hutten bij je opgeslagen gebieden komen. Kijk daarna bij een dag naar Overzicht → Pauzes en naar de kaart.
+   - Kaart → "Foto's van deze dag op de kaart".
    - Stel je hotel in (Instellingen → Opnemen). Controleer na de skidag of de opname vanzelf stopte.
    - Seizoen → Pistes verzamelen: controleer het percentage. Een gedownload gebied geeft het volledige totaal.
    - Na 2 of meer dagen: open de chip Vakantie en probeer de deelafbeelding.

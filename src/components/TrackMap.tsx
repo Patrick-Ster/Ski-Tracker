@@ -17,15 +17,19 @@ export default function TrackMap({
   height = 300,
   replay = false,
   collect,
+  photos,
+  onPhoto,
 }: {
   analysis: Analysis;
   area?: OsmArea | null;
   height?: number;
   replay?: boolean;
   collect?: CollectData;
+  photos?: [number, number][];
+  onPhoto?: (index: number) => void;
 }) {
   const t = useTheme();
-  const html = useMemo(() => buildMapHtml(analysis, t, area, { replay, collect }), [analysis, t, area, replay, collect]);
+  const html = useMemo(() => buildMapHtml(analysis, t, area, { replay, collect, photos }), [analysis, t, area, replay, collect, photos]);
 
   return (
     <View
@@ -46,6 +50,14 @@ export default function TrackMap({
         cacheEnabled
         cacheMode="LOAD_CACHE_ELSE_NETWORK"
         nestedScrollEnabled
+        onMessage={(e) => {
+          try {
+            const m = JSON.parse(e.nativeEvent.data) as { photo?: number };
+            if (m.photo != null) onPhoto?.(m.photo);
+          } catch {
+            // ignore
+          }
+        }}
       />
     </View>
   );

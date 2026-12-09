@@ -2,7 +2,7 @@
 // Builds the Leaflet map page. Pure function (no React Native), so it can be tested in a browser.
 import type { Analysis } from './analysis';
 import type { Theme } from './theme';
-import type { OsmArea, OsmLift, OsmPiste } from './pistes';
+import type { OsmArea, OsmHut, OsmLift, OsmPiste } from './pistes';
 import { LEAFLET_CSS, LEAFLET_JS } from './leafletAsset';
 
 const DIFF_COLOR = (t: Theme): Record<string, string> => ({
@@ -29,17 +29,19 @@ function vectorData(area: OsmArea | null | undefined, analysis: Analysis) {
   return {
     pistes: area.pistes.filter((p) => near(p.bbox)).map((p) => ({ n: p.name, d: p.diff, l: p.lines.map(r5), a: p.areas.map(r5) })),
     lifts: area.lifts.filter((l) => near(l.bbox)).map((l) => ({ n: l.name, l: l.lines.map(r5) })),
+    huts: (area.huts ?? []).filter((h) => near([h.lat, h.lon, h.lat, h.lon])).map((h) => [h.lat, h.lon, h.name, h.kind]),
   };
 }
 
 /** For 'pistes verzamelen': every piste/lift of a region, with done or not. */
-export type CollectData = { pistes: OsmPiste[]; lifts: OsmLift[]; done: Set<string>; liftsDone: Set<string> };
+export type CollectData = { pistes: OsmPiste[]; lifts: OsmLift[]; huts?: OsmHut[]; done: Set<string>; liftsDone: Set<string> };
 
 function collectVec(c: CollectData) {
   const r5 = (l: [number, number][]) => l.map(([a, o]) => [Math.round(a * 1e5) / 1e5, Math.round(o * 1e5) / 1e5]);
   return {
     pistes: c.pistes.map((p) => ({ n: p.name, d: p.diff, l: p.lines.map(r5), a: p.areas.map(r5), x: c.done.has(p.key) ? 1 : 0 })),
     lifts: c.lifts.map((l) => ({ n: l.name, l: l.lines.map(r5), x: c.liftsDone.has(l.key) ? 1 : 0 })),
+    huts: (c.huts ?? []).map((h) => [h.lat, h.lon, h.name, h.kind]),
   };
 }
 
@@ -47,7 +49,7 @@ export function buildMapHtml(
   analysis: Analysis,
   t: Theme,
   area?: OsmArea | null,
-  opts: { replay?: boolean; collect?: CollectData } = {},
+  opts: { replay?: boolean; collect?: CollectData; photos?: [number, number][] } = {},
 ): string {
     const { points, segments, speed } = analysis;
     const step = Math.max(1, Math.floor(points.length / 3000)); // keep the page light
@@ -77,6 +79,7 @@ export function buildMapHtml(
       defaultBase: t.darkMap ? 'Donker' : 'Topo',
       vec: opts.collect ? collectVec(opts.collect) : vectorData(area, analysis),
       collect: !!opts.collect,
+      photos: opts.photos ?? [],
       replay: !!opts.replay,
       t0,
       diff: DIFF_COLOR(t),
@@ -98,6 +101,7 @@ html,body,#m{margin:0;height:100%;background:${t.c.surface};font-family:sans-ser
 .hs-light{mix-blend-mode:multiply;opacity:.45}
 .hs-dark{mix-blend-mode:screen;opacity:.35}
 #modes{bottom:30px;left:8px}
+.cam div{width:30px;height:30px;border-radius:15px;background:#fff;border:2px solid ${t.c.accent};display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .leaflet-control-attribution{font-size:9px;line-height:1.3;max-width:100%}
 #legend{position:absolute;z-index:1000;bottom:30px;right:8px;background:${t.c.surface};border:1px solid ${t.c.divider};border-radius:8px;padding:5px 7px;font-size:11px;color:${t.c.text};line-height:1.5}
 #legend .big{font-size:15px;font-weight:700}
@@ -139,6 +143,8 @@ if(d.vec&&(d.vec.pistes.length||d.vec.lifts.length)){
   p.l.forEach(function(g){L.polyline(g,{color:c,weight:d.collect?(p.x?6:2.5):4,opacity:d.collect?(p.x?.95:.45):.55,dashArray:d.collect&&!p.x?'3 6':(p.d==='freeride'||p.d==='extreme')?'4 6':null}).bindPopup(nm).addTo(pistes)});
  });
  d.vec.lifts.forEach(function(l){l.l.forEach(function(g){L.polyline(g,{color:d.liftLine,weight:d.collect&&l.x?3:2,opacity:d.collect&&!l.x?.4:.8,dashArray:'2 5'}).bindPopup(l.n+(d.collect?(l.x?' ✓':' · nog niet genomen'):'')).addTo(pistes)})});
+ // huts and mountain restaurants
+ (d.vec.huts||[]).forEach(function(h){L.circleMarker([h[0],h[1]],{radius:6,color:'#FFFFFF',weight:2,fillColor:h[3]==='hut'?'#8B5A2B':'#E08A00',fillOpacity:1}).bindPopup((h[3]==='hut'?'Berghut':h[3]==='cafe'?'Café':h[3]==='bar'?'Bar':'Restaurant')+': '+h[2]).addTo(pistes)});
  m.attributionControl.addAttribution('Pistes © OpenStreetMap-bijdragers (ODbL)');
 }else{
  pistes=L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{maxZoom:18,zIndex:10,attribution:'© OpenSnowMap.org'});
@@ -149,6 +155,10 @@ var showPistes=d.collect||store.get('pistes','1')==='1';
 var mode=store.get('mode','soort');
 bases[base].addTo(m); if(showPistes) pistes.addTo(m);
 var trackLayer=L.layerGroup().addTo(m);
+// photos of the day: a camera pin; tapping asks the app to show the photo
+var photoLayer=L.layerGroup().addTo(m);
+var camIcon=L.divIcon({className:'cam',html:'<div>📷</div>',iconSize:[30,30],iconAnchor:[15,15]});
+d.photos.forEach(function(p,i){L.marker([p[0],p[1]],{icon:camIcon,zIndexOffset:500}).on('click',function(){if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify({photo:i}))}).addTo(photoLayer)});
 
 function speedColorSafe(v){var c=d.speedColors;return v<15?c[0]:v<30?c[1]:v<45?c[2]:v<60?c[3]:c[4]}
 function draw(){

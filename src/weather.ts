@@ -128,3 +128,63 @@ export async function dayWeather(
     return old ? (JSON.parse(old) as DayWeather) : null;
   }
 }
+
+// --- tomorrow at the top -----------------------------------------------------------------
+export type Tomorrow = { v: 1; fetched: number; date: string; w: DayWeather; cloud: number | null; visibilityKm: number | null };
+
+/** Forecast request: yesterday until the day after tomorrow, top and bottom of the area. */
+export function forecastUrl(lat: number, lon: number, topAlt: number, bottomAlt: number): string {
+  const ll = (x: number) => x.toFixed(4);
+  return (
+    `https://api.open-meteo.com/v1/forecast?latitude=${ll(lat)},${ll(lat)}&longitude=${ll(lon)},${ll(lon)}` +
+    `&elevation=${Math.round(topAlt)},${Math.round(bottomAlt)}&hourly=${HOURLY},cloud_cover,visibility&timezone=auto` +
+    `&past_days=2&forecast_days=3&wind_speed_unit=kmh`
+  );
+}
+
+/** Tomorrow 9:00–16:00 local time at the place of the forecast. Pure, testable. */
+export function summarizeTomorrow(top: OpenMeteoPoint, bottom: OpenMeteoPoint, topAlt: number, bottomAlt: number, now = Date.now()): Tomorrow | null {
+  const off = top.utc_offset_seconds;
+  const date = isoDay(now + 86400000, off);
+  const start = Date.parse(`${date}T09:00:00Z`) - off * 1000;
+  const end = Date.parse(`${date}T16:00:00Z`) - off * 1000;
+  const w = summarize(top, bottom, start, end, topAlt, bottomAlt, false);
+  if (!w) return null;
+  const h = top.hourly as Hourly & { cloud_cover?: (number | null)[]; visibility?: (number | null)[] };
+  const idx = h.time.map((_, i) => i).filter((i) => {
+    const t = Date.parse(`${h.time[i]}:00Z`) - off * 1000;
+    return t >= start && t <= end;
+  });
+  const avg = (xs: (number | null)[] | undefined) => {
+    const v = idx.map((i) => xs?.[i]).filter((x): x is number => x != null && Number.isFinite(x));
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  };
+  const vis = avg(h.visibility);
+  return { v: 1, fetched: now, date, w, cloud: avg(h.cloud_cover), visibilityKm: vis != null ? vis / 1000 : null };
+}
+
+/** Tomorrow's weather for the ski area of a recent day; cached for an hour. */
+export async function tomorrowWeather(
+  p: { lat: number; lon: number },
+  topAlt: number,
+  bottomAlt: number,
+  cache: { get: (k: string) => string | null; set: (k: string, v: string) => void },
+): Promise<Tomorrow | null> {
+  const key = `tomorrow:${p.lat.toFixed(2)},${p.lon.toFixed(2)}`;
+  const old = cache.get(key);
+  const prev = old ? (JSON.parse(old) as Tomorrow) : null;
+  const tomorrowDate = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  if (prev && prev.v === 1 && Date.now() - prev.fetched < 3600000) return prev;
+  try {
+    const res = await fetch(forecastUrl(p.lat, p.lon, topAlt, bottomAlt));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = (await res.json()) as OpenMeteoPoint[];
+    if (!Array.isArray(json) || json.length < 2) throw new Error('unexpected answer');
+    const t = summarizeTomorrow(json[0], json[1], topAlt, bottomAlt);
+    if (t) cache.set(key, JSON.stringify(t));
+    return t;
+  } catch {
+    // offline: an older forecast for the same date is still useful
+    return prev && prev.date >= tomorrowDate.slice(0, 10) ? prev : null;
+  }
+}

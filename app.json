@@ -50,6 +50,16 @@
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#D7262E"
         }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "SkiTracker toont de foto's van je skidag op de kaart.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": [
+            "photo"
+          ]
+        }
       ]
     ],
     "splash": {

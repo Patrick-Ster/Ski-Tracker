@@ -10,7 +10,9 @@ type BBox = [number, number, number, number]; // south, west, north, east
 
 export type OsmPiste = { key: string; name: string; diff: Difficulty; lines: LatLon[][]; areas: LatLon[][]; bbox: BBox };
 export type OsmLift = { key: string; name: string; type: string; lines: LatLon[][]; bbox: BBox };
-export type OsmArea = { pistes: OsmPiste[]; lifts: OsmLift[] };
+export type OsmHut = { name: string; kind: 'hut' | 'restaurant' | 'cafe' | 'bar'; lat: number; lon: number };
+/** huts: restaurants/huts on the mountain; missing in areas stored before round 7 (filled in later). */
+export type OsmArea = { pistes: OsmPiste[]; lifts: OsmLift[]; huts?: OsmHut[] };
 
 export type PisteShare = { key: string; name: string; diff: Difficulty | null; share: number };
 /** Match for one run or lift. primary = the piste/lift that covers most of it. */
@@ -68,6 +70,8 @@ function displayName(tags: Record<string, string>): string {
 type OverpassEl = {
   type: 'way' | 'relation' | 'node';
   id: number;
+  lat?: number;
+  lon?: number;
   tags?: Record<string, string>;
   geometry?: { lat: number; lon: number }[];
   members?: { type: string; ref: number; role: string; geometry?: { lat: number; lon: number }[] }[];
@@ -116,7 +120,63 @@ export function parseOverpass(json: { elements?: OverpassEl[] }): OsmArea {
   }
   const out = [...pistes.values()];
   for (const p of out) p.bbox = bboxOf([...p.lines, ...p.areas]);
-  return { pistes: out, lifts };
+  const area: OsmArea = { pistes: out, lifts };
+  area.huts = parseHuts(json, area);
+  return area;
+}
+
+const HUT_KIND: Record<string, OsmHut['kind']> = { alpine_hut: 'hut', wilderness_hut: 'hut', restaurant: 'restaurant', fast_food: 'restaurant', cafe: 'cafe', bar: 'bar', pub: 'bar' };
+
+/**
+ * Mountain huts and restaurants from an Overpass answer. Alpine huts always count; restaurants,
+ * cafés and bars only within 150 m of a piste or lift, so the village restaurants stay out.
+ */
+export function parseHuts(json: { elements?: OverpassEl[] }, area: OsmArea): OsmHut[] {
+  const lines: LatLon[][] = [...area.pistes.flatMap((p) => [...p.lines, ...p.areas]), ...area.lifts.flatMap((l) => l.lines)];
+  const near = (lat: number, lon: number) => {
+    const kx = Math.cos((lat * Math.PI) / 180);
+    const lim = 150 / 111320;
+    for (const l of lines)
+      for (let i = 0; i < l.length; i++) {
+        const a = l[i];
+        const b = l[Math.min(i + 1, l.length - 1)];
+        // distance to segment a-b in a local plane (degrees, x scaled)
+        const ax = (a[1] - lon) * kx, ay = a[0] - lat, bx = (b[1] - lon) * kx, by = b[0] - lat;
+        const dx = bx - ax, dy = by - ay;
+        const len = dx * dx + dy * dy;
+        const t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0;
+        const x = ax + t * dx, y = ay + t * dy;
+        if (x * x + y * y <= lim * lim) return true;
+      }
+    return false;
+  };
+  const seen = new Set<string>();
+  const huts: OsmHut[] = [];
+  for (const el of json.elements ?? []) {
+    const tags = el.tags;
+    if (!tags) continue;
+    const kind = HUT_KIND[tags.tourism] ?? HUT_KIND[tags.amenity];
+    const name = tags['name:nl'] || tags.name;
+    if (!kind || !name) continue;
+    let lat = el.lat, lon = el.lon;
+    if ((lat == null || lon == null) && el.geometry?.length) {
+      lat = el.geometry.reduce((a, g) => a + g.lat, 0) / el.geometry.length;
+      lon = el.geometry.reduce((a, g) => a + g.lon, 0) / el.geometry.length;
+    }
+    if (lat == null || lon == null) continue;
+    if (kind !== 'hut' && !near(lat, lon)) continue;
+    const k = `${name}|${lat.toFixed(3)}|${lon.toFixed(3)}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    huts.push({ name, kind, lat: r6(lat), lon: r6(lon) });
+  }
+  return huts;
+}
+
+/** Only the huts part of the query (to add huts to areas stored before round 7). */
+export function hutsQuery(b: BBox): string {
+  const bb = b.map((x) => x.toFixed(5)).join(',');
+  return `[out:json][timeout:60];(nwr["tourism"~"^(alpine_hut|wilderness_hut)$"](${bb});nwr["amenity"~"^(restaurant|fast_food|cafe|bar|pub)$"](${bb}););out geom;`;
 }
 
 // --- geometry in a local metric plane --------------------------------------------
@@ -300,5 +360,40 @@ export function pisteLabel(p: { name: string; diff: Difficulty | null }): string
 /** Overpass QL for all downhill pistes and lifts in a bbox. */
 export function overpassQuery(b: BBox): string {
   const bb = b.map((x) => x.toFixed(5)).join(',');
-  return `[out:json][timeout:90];(way["piste:type"="downhill"](${bb});relation["piste:type"="downhill"](${bb});way["aerialway"](${bb}););out geom;`;
+  return `[out:json][timeout:90];(way["piste:type"="downhill"](${bb});relation["piste:type"="downhill"](${bb});way["aerialway"](${bb});nwr["tourism"~"^(alpine_hut|wilderness_hut)$"](${bb});nwr["amenity"~"^(restaurant|fast_food|cafe|bar|pub)$"](${bb}););out geom;`;
+}
+
+// --- breaks and lunch ---------------------------------------------------------------
+export type Break = { start: number; end: number; lat: number; lon: number; hut: OsmHut | null; lunch: boolean };
+
+/**
+ * Breaks of 15+ minutes between two runs/lifts, with the hut you were at (within 150 m of where you
+ * stood). The longest break of 25+ minutes that overlaps 11:00–15:00 is the lunch.
+ */
+export function findBreaks(a: { points: { t: number; lat: number; lon: number }[]; segments: { start: number; end: number; startTime: number; endTime: number }[] }, huts: OsmHut[], minMinutes = 15): Break[] {
+  const out: Break[] = [];
+  const segs = a.segments;
+  for (let i = 1; i < segs.length; i++) {
+    const s0 = segs[i - 1], s1 = segs[i];
+    if (s1.startTime - s0.endTime < minMinutes * 60000) continue;
+    const pts = a.points.slice(s0.end + 1, s1.start);
+    if (!pts.length) pts.push(a.points[s0.end]);
+    const med = (xs: number[]) => [...xs].sort((x, y) => x - y)[Math.floor(xs.length / 2)];
+    const lat = med(pts.map((p) => p.lat)), lon = med(pts.map((p) => p.lon));
+    let hut: OsmHut | null = null;
+    let best = 150;
+    for (const h of huts) {
+      const d = Math.hypot((h.lat - lat) * 111320, (h.lon - lon) * 111320 * Math.cos((lat * Math.PI) / 180));
+      if (d < best) {
+        best = d;
+        hut = h;
+      }
+    }
+    out.push({ start: s0.endTime, end: s1.startTime, lat, lon, hut, lunch: false });
+  }
+  const hour = (t: number) => new Date(t).getHours() + new Date(t).getMinutes() / 60;
+  const cands = out.filter((b) => b.end - b.start >= 25 * 60000 && hour(b.start) < 15 && hour(b.end) > 11);
+  const lunch = cands.sort((x, y) => y.end - y.start - (x.end - x.start))[0];
+  if (lunch) lunch.lunch = true;
+  return out;
 }

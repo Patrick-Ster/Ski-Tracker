@@ -3,7 +3,8 @@
 // Stored OSM areas close together form one region; pistes are counted by key (name + difficulty),
 // so the same piste in overlapping areas counts once. Pistes without a name are left out of the
 // percentage (they are mostly short connections). Pure, tested in scripts/round6-test.ts.
-import type { Difficulty, OsmArea, OsmLift, OsmPiste } from './pistes';
+import type { Difficulty, OsmArea, OsmHut, OsmLift, OsmPiste } from './pistes';
+import type { LiftRide } from './osm';
 
 export type AreaIn = { id: number; name: string | null; lat: number; lon: number; area: OsmArea };
 export type Region = {
@@ -13,6 +14,7 @@ export type Region = {
   lon: number;
   pistes: OsmPiste[]; // named, one per key
   lifts: OsmLift[];
+  huts: OsmHut[];
   areaIds: number[];
 };
 export type DiffCount = { diff: Difficulty; total: number; done: number };
@@ -37,7 +39,9 @@ export function buildRegions(areas: AreaIn[], joinKm = 25): Region[] {
   return groups.map((g) => {
     const pistes = new Map<string, OsmPiste>();
     const lifts = new Map<string, OsmLift>();
+    const huts = new Map<string, OsmHut>();
     for (const a of g) {
+      for (const h of a.area.huts ?? []) huts.set(`${h.name}|${h.lat.toFixed(3)}|${h.lon.toFixed(3)}`, h);
       for (const p of a.area.pistes) if (p.name && !pistes.has(p.key)) pistes.set(p.key, p);
       for (const l of a.area.lifts) if (!lifts.has(l.key)) lifts.set(l.key, l);
     }
@@ -50,6 +54,7 @@ export function buildRegions(areas: AreaIn[], joinKm = 25): Region[] {
       lon,
       pistes: [...pistes.values()],
       lifts: [...lifts.values()],
+      huts: [...huts.values()],
       areaIds: g.map((a) => a.id),
     };
   });
@@ -86,4 +91,60 @@ export function regionName(r: Region, runs: Map<string, number>): string {
   let best: OsmPiste | null = null;
   for (const p of r.pistes) if (runs.has(p.key) && (!best || runs.get(p.key)! > runs.get(best.key)!)) best = p;
   return best ? `Gebied bij ${best.name}` : `Gebied rond ${r.lat.toFixed(2)}, ${r.lon.toFixed(2)}`;
+}
+
+// --- nearby: pistes you have not done yet, closest first ---------------------------------
+export type NearbyTodo = { piste: OsmPiste; dist: number; lift: { name: string; dist: number } | null };
+
+const metres = (a: [number, number], b: { lat: number; lon: number }) =>
+  Math.hypot((a[0] - b.lat) * 111320, (a[1] - b.lon) * 111320 * Math.cos((b.lat * Math.PI) / 180));
+
+/**
+ * The closest pistes not done yet, with a lift that brings you to them: a lift whose top
+ * (last point; OSM draws lifts bottom → top) lies within 250 m of the piste.
+ */
+export function nearbyTodo(r: Region, runs: Map<string, number>, pos: { lat: number; lon: number }, n = 5): NearbyTodo[] {
+  const todo = r.pistes.filter((p) => !runs.has(p.key));
+  const res = todo.map((p) => {
+    const pts = p.lines.flat().concat(p.areas.flat());
+    const dist = Math.min(...pts.map((q) => metres(q, pos)));
+    let lift: NearbyTodo['lift'] = null;
+    for (const l of r.lifts) {
+      const line = l.lines[0];
+      if (!line?.length) continue;
+      const top = line[line.length - 1];
+      const topNear = pts.some((q) => metres(q, { lat: top[0], lon: top[1] }) <= 250);
+      if (!topNear) continue;
+      const d = metres(line[0], pos);
+      if (!lift || d < lift.dist) lift = { name: l.name, dist: d };
+    }
+    return { piste: p, dist, lift };
+  });
+  return res.sort((a, b) => a.dist - b.dist).slice(0, n);
+}
+
+// --- queue time per lift and hour ------------------------------------------------------
+export type LiftWait = { key: string; name: string; n: number; avg: number; byHour: { hour: number; avg: number; n: number }[] };
+
+/** Average queue per lift (rides ≥ minRides) and per hour of the day (local time). Most used lifts first. */
+export function liftWaits(rides: LiftRide[], minRides = 2): LiftWait[] {
+  const by = new Map<string, LiftRide[]>();
+  for (const r of rides) by.set(r.key, [...(by.get(r.key) ?? []), r]);
+  const out: LiftWait[] = [];
+  for (const [key, list] of by) {
+    if (list.length < minRides) continue;
+    const hours = new Map<number, number[]>();
+    for (const r of list) {
+      const h = new Date(r.t).getHours();
+      hours.set(h, [...(hours.get(h) ?? []), r.wait]);
+    }
+    out.push({
+      key,
+      name: list[0].name,
+      n: list.length,
+      avg: list.reduce((a, r) => a + r.wait, 0) / list.length,
+      byHour: [...hours.entries()].sort((a, b) => a[0] - b[0]).map(([hour, w]) => ({ hour, n: w.length, avg: w.reduce((a, b) => a + b, 0) / w.length })),
+    });
+  }
+  return out.sort((a, b) => b.n - a.n);
 }

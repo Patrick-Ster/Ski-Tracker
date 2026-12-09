@@ -40,6 +40,8 @@ jobs:
         run: npx tsx scripts/round4-test.ts
       - name: Test holidays, piste collection and hotel auto-stop
         run: npx tsx scripts/round6-test.ts
+      - name: Test huts, lunch, nearby pistes, lift queues, forecast and photos
+        run: npx tsx scripts/round7-test.ts
 
       - name: Set version
         run: |

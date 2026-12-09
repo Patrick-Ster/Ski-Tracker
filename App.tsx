@@ -3,6 +3,7 @@ import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 're
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Animated,
   AppState,
   BackHandler,
@@ -31,9 +32,9 @@ import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
 import * as Network from 'expo-network';
 import ShareCard from './src/components/ShareCard';
-import { dayWeather, DayWeather } from './src/weather';
+import { dayWeather, DayWeather, Tomorrow, tomorrowWeather } from './src/weather';
 import { groupTrips, mergeAnalyses, Trip, tripRange } from './src/trips';
-import { buildRegions, DiffCount, Region, regionName, regionStats, RegionStats } from './src/collect';
+import { buildRegions, DiffCount, liftWaits, nearbyTodo, NearbyTodo, Region, regionName, regionStats, RegionStats } from './src/collect';
 import { bulletinsFor } from './src/avalanche';
 import {
   deleteSession,
@@ -59,6 +60,8 @@ import {
   cachedArea,
   deleteArea,
   doneCounts,
+  liftRides,
+  refreshHuts,
   downloadAround,
   findPlace,
   pisteHistory,
@@ -69,7 +72,9 @@ import {
   storedAreas,
   topPistes,
 } from './src/osm';
-import { Difficulty, matchDay, OsmArea, pisteLabel, PisteShare, skiBbox } from './src/pistes';
+import { Difficulty, findBreaks, matchDay, OsmArea, pisteLabel, PisteShare, skiBbox } from './src/pistes';
+import { DayPhoto, placePhotos } from './src/photos';
+import { photosBetween } from './src/photoLibrary';
 import { allSummaries, getSummary, invalidateSummary, newRecordsFor, records, RecordItem, seasonOf, seasonTotals } from './src/season';
 import TrackMap from './src/components/TrackMap';
 import AltitudeProfile from './src/components/AltitudeProfile';
@@ -193,7 +198,12 @@ export default function App() {
       () =>
         backfillPistes()
           .catch(() => 0)
-          .then(() => syncGeofences())
+          .then(() => refreshHuts())
+          .catch(() => 0)
+          .then(() => {
+            resetRegions();
+            return syncGeofences();
+          })
           .catch(() => {}),
       4000,
     );
@@ -947,6 +957,9 @@ function HomeScreen({
         </Card>
       )}
 
+      {live && last && <HomeNearby lat={last.lat} lon={last.lon} />}
+      {!live && data && shown && Date.now() - shown.start < 3 * 86400000 && <TomorrowCard day={data} />}
+
       {(data || recording) && <>
       {/* groups */}
       <SectionTitle>Snelheid</SectionTitle>
@@ -1396,6 +1409,8 @@ function DayScreen({
   const [sharing, setSharing] = useState(false);
   const [menu, setMenu] = useState(false);
   const [tab, setTab] = useState<'overzicht' | 'afdalingen' | 'kaart' | 'weer'>('overzicht');
+  const breaks = useMemo(() => findBreaks(a, area?.huts ?? []), [a, area]);
+  const photos = useDayPhotos(full, tab === 'kaart');
   const perPiste = useMemo(() => {
     const g = new Map<string, { p: PisteShare; n: number; top: number; avg: number; vert: number; waits: number[] }>();
     if (!matches) return { runs: [], lifts: [] };
@@ -1527,6 +1542,8 @@ function DayScreen({
           </View>
         ))}
       </View>
+
+      {breaks.length > 0 && <BreaksCard breaks={breaks} />}
 
       <SectionTitle>Hoogteprofiel</SectionTitle>
       <Card style={{ paddingHorizontal: 8 }}>
@@ -1697,10 +1714,11 @@ function DayScreen({
       )}
       {tab === 'kaart' && (
         <View style={{ marginTop: 12 }}>
-      <TrackMap analysis={a} area={area} height={460} replay />
+      <TrackMap analysis={a} area={area} height={460} replay photos={photos.pins} onPhoto={(i) => photos.open(i)} />
       <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
-        Kies boven een kaartweergave, onder Soort of Snelheid, of speel je dag af.
+        Kies boven een kaartweergave, onder Soort of Snelheid, of speel je dag af. Oranje/bruine bolletjes zijn restaurants en berghutten.
       </T>
+      <PhotoStrip state={photos} numbers={numbers} segments={full.segments} />
       {!area && pisteStatus !== 'none' && (
         <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
           {pisteStatus === 'loading'
@@ -1953,7 +1971,8 @@ function SeasonScreen({
   const t = useTheme();
   const days = useMemo(() => allSummaries(), []);
   const trips = useMemo(() => currentTrips(), []);
-  const regions = useMemo(() => collectionRegions(), []);
+  const regionsList = useMemo(() => collectionRegions(), []);
+  const waits = useMemo(() => liftWaits(liftRides()).slice(0, 12), []);
   const totals = useMemo(() => seasonTotals(days), [days]);
   const recs = useMemo(() => records(days), [days]);
   const current = totals.find((x) => x.season === seasonOf(Date.now())) ?? totals[0];
@@ -2021,8 +2040,8 @@ function SeasonScreen({
         </Pressable>
       ))}
 
-      {regions.length > 0 && <SectionTitle>Pistes verzamelen</SectionTitle>}
-      {regions.map((r) => (
+      {regionsList.length > 0 && <SectionTitle>Pistes verzamelen</SectionTitle>}
+      {regionsList.map((r) => (
         <Pressable key={r.region.key} onPress={() => onCollect(r.region.key)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, marginBottom: 8 })}>
           <Card>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -2043,6 +2062,43 @@ function SeasonScreen({
           </Card>
         </Pressable>
       ))}
+
+      {waits.length > 0 && (
+        <>
+          <SectionTitle>Wachttijd per lift</SectionTitle>
+          <Card>
+            {waits.map((w, i) => {
+              const max = Math.max(...w.byHour.map((h) => h.avg), 60);
+              return (
+                <View key={w.key} style={{ paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+                    <T kind="semibold" size={14} style={{ flex: 1 }} numberOfLines={1}>
+                      {w.name}
+                    </T>
+                    <T size={12} color={t.c.muted}>{`${w.n}× · gem. ${nl1(w.avg / 60)} min`}</T>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 34, marginTop: 4 }}>
+                    {[8, 9, 10, 11, 12, 13, 14, 15, 16].map((h) => {
+                      const x = w.byHour.find((b) => b.hour === h);
+                      return (
+                        <View key={h} style={{ flex: 1, alignItems: 'center' }}>
+                          <View style={{ width: '80%', height: x ? Math.max(3, (x.avg / max) * 22) : 2, borderRadius: 2, backgroundColor: x ? (x.avg > 300 ? t.c.rec : t.c.accent) : t.c.divider }} />
+                          <T size={9} color={t.c.muted}>
+                            {h}
+                          </T>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+              );
+            })}
+          </Card>
+          <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
+            Gemiddelde wachttijd per uur waarin je instapte; rood is meer dan 5 min.
+          </T>
+        </>
+      )}
 
       {recs.length > 0 && <SectionTitle>Persoonlijke records</SectionTitle>}
       <View style={t.id === 'pistebord' ? { borderTopWidth: 3, borderColor: t.c.text } : { gap: 8 }}>
@@ -2343,16 +2399,236 @@ function RecordingSection() {
   );
 }
 
+// --- Breaks / lunch on the day screen --------------------------------------------------
+function BreaksCard({ breaks }: { breaks: ReturnType<typeof findBreaks> }) {
+  const t = useTheme();
+  return (
+    <>
+      <SectionTitle>Pauzes</SectionTitle>
+      <Card>
+        {breaks.map((b, i) => (
+          <View key={b.start} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+            <T size={18}>{b.lunch ? '🍽️' : b.hut ? '☕' : '⏸️'}</T>
+            <View style={{ flex: 1 }}>
+              <T kind="semibold" size={14} numberOfLines={1}>
+                {`${b.lunch ? 'Lunch' : 'Pauze'}${b.hut ? ` · ${b.hut.name}` : ''}`}
+              </T>
+              <T size={12} color={t.c.muted}>{`${clock(b.start)}–${clock(b.end)} · ${Math.round((b.end - b.start) / 60000)} min`}</T>
+            </View>
+          </View>
+        ))}
+      </Card>
+    </>
+  );
+}
+
+// --- Photos of the day ---------------------------------------------------------------
+type PhotoState = {
+  status: 'off' | 'loading' | 'ok' | 'denied' | 'none';
+  list: DayPhoto[];
+  pins: [number, number][] | undefined;
+  load: () => void;
+  open: (i: number) => void;
+  shown: number | null;
+  close: () => void;
+};
+
+/** Loads the gallery photos of this day when the map tab opens (only after the first "yes"). */
+function useDayPhotos(full: Analysis, active: boolean): PhotoState {
+  const [status, setStatus] = useState<PhotoState['status']>('off');
+  const [list, setList] = useState<DayPhoto[]>([]);
+  const [shown, setShown] = useState<number | null>(null);
+  const run = useCallback(
+    async (ask: boolean) => {
+      const pts = full.points;
+      if (pts.length < 2) return setStatus('none');
+      setStatus('loading');
+      try {
+        const res = await photosBetween(pts[0].t - 600000, pts[pts.length - 1].t + 600000, ask);
+        if (res === 'denied') return setStatus(ask ? 'denied' : 'off');
+        setSetting('photosOn', '1');
+        const placed = placePhotos(res, pts);
+        setList(placed);
+        setStatus(placed.length ? 'ok' : 'none');
+      } catch {
+        setStatus('off');
+      }
+    },
+    [full],
+  );
+  useEffect(() => {
+    if (active && status === 'off' && getSetting('photosOn') === '1') run(false);
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pins = useMemo(() => (list.length ? list.map((p) => [p.lat, p.lon] as [number, number]) : undefined), [list]);
+  return { status, list, pins, load: () => run(true), open: setShown, shown, close: () => setShown(null) };
+}
+
+function PhotoStrip({ state, numbers, segments }: { state: PhotoState; numbers: Map<number, number>; segments: Analysis['segments'] }) {
+  const t = useTheme();
+  const { status, list, shown } = state;
+  const where = (p: DayPhoto) => {
+    const sg = segments.find((s) => p.pointIndex >= s.start && p.pointIndex <= s.end);
+    return sg ? `${sg.kind === 'run' ? 'Afdaling' : 'Lift'} ${numbers.get(sg.startTime) ?? ''}` : 'Pauze';
+  };
+  const cur = shown != null ? list[shown] : null;
+  return (
+    <View style={{ marginTop: 12 }}>
+      {status === 'off' || status === 'denied' ? (
+        <Btn title="Foto's van deze dag op de kaart" kind="secondary" height={44} onPress={state.load} />
+      ) : status === 'loading' ? (
+        <T size={13} color={t.c.muted}>Foto's zoeken…</T>
+      ) : status === 'none' ? (
+        <T size={13} color={t.c.muted}>Geen foto's gevonden van tijdens deze dag.</T>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {list.map((p, i) => (
+            <Pressable key={p.id} onPress={() => state.open(i)}>
+              <Image source={{ uri: p.uri }} style={{ width: 76, height: 76, borderRadius: 8, backgroundColor: t.c.surface }} />
+              <T size={11} color={t.c.muted} style={{ textAlign: 'center' }}>
+                {clock(p.t)}
+              </T>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+      {status === 'denied' && (
+        <T size={12} color={t.c.rec} style={{ marginTop: 6 }}>
+          Geen toegang tot je foto's. Geef SkiTracker toegang in Android-instellingen → Apps → SkiTracker → Toestemmingen.
+        </T>
+      )}
+      <Modal visible={cur != null} transparent animationType="fade" onRequestClose={state.close}>
+        <Pressable onPress={state.close} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center' }}>
+          {cur && (
+            <>
+              <Image source={{ uri: cur.uri }} style={{ width: '100%', aspectRatio: cur.width && cur.height ? cur.width / cur.height : 0.75, maxHeight: '80%' }} resizeMode="contain" />
+              <T size={14} color="#FFFFFF" style={{ textAlign: 'center', marginTop: 12 }}>
+                {`${clock(cur.t)} · ${where(cur)}`}
+              </T>
+              <T size={12} color="#BBBBBB" style={{ textAlign: 'center', marginTop: 4 }}>
+                Tik om te sluiten
+              </T>
+            </>
+          )}
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
+
 // --- Holidays and "pistes verzamelen" ---------------------------------------------
 const currentTrips = (): Trip[] => groupTrips(allSummaries());
+
+// Regions are rebuilt from the stored areas; cached because the home screen asks every few seconds.
+let regionCache: Region[] | null = null;
+const regions = () => (regionCache ??= buildRegions(allAreas()).filter((r) => r.pistes.length > 0));
+const resetRegions = () => {
+  regionCache = null;
+};
+/** The region you are in (centre within 15 km), or null. */
+function regionAt(pos: { lat: number; lon: number }): Region | null {
+  let best: Region | null = null;
+  let bd = 15000;
+  for (const r of regions()) {
+    const d = Math.hypot((r.lat - pos.lat) * 111320, (r.lon - pos.lon) * 111320 * Math.cos((pos.lat * Math.PI) / 180));
+    if (d < bd) {
+      bd = d;
+      best = r;
+    }
+  }
+  return best;
+}
+const distText = (m: number) => (m < 950 ? `${Math.round(m / 50) * 50} m` : `${nl1(m / 1000)} km`);
+
+/** While skiing: the closest pistes you haven't done (recomputed when you moved ~200 m). */
+function HomeNearby({ lat, lon }: { lat: number; lon: number }) {
+  const key = `${(lat * 500) | 0},${(lon * 500) | 0}`;
+  const items = useMemo(() => {
+    const r = regionAt({ lat, lon });
+    return r ? nearbyTodo(r, doneCounts('run'), { lat, lon }, 3) : [];
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!items.length) return null;
+  return (
+    <>
+      <SectionTitle>Dichtbij, nog niet gereden</SectionTitle>
+      <NearbyList items={items} />
+    </>
+  );
+}
+
+function NearbyList({ items }: { items: NearbyTodo[] }) {
+  const t = useTheme();
+  return (
+    <Card>
+      {items.map((x, i) => (
+        <View key={x.piste.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+          <DiffDot diff={x.piste.diff} />
+          <View style={{ flex: 1 }}>
+            <T kind="semibold" size={14} numberOfLines={1}>
+              {x.piste.name}
+            </T>
+            <T size={12} color={t.c.muted} numberOfLines={1}>
+              {x.lift ? `via ${x.lift.name} (${distText(x.lift.dist)})` : 'geen lift erheen gevonden'}
+            </T>
+          </View>
+          <T kind="semibold" size={13} color={t.c.muted}>
+            {distText(x.dist)}
+          </T>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+function TomorrowCard({ day }: { day: Analysis }) {
+  const t = useTheme();
+  const [w, setW] = useState<Tomorrow | null>(null);
+  const top = useMemo(() => {
+    let best: (typeof day.points)[number] | null = null;
+    for (const p of day.points) if (p.alt != null && (!best || p.alt > (best.alt ?? -1e9))) best = p;
+    return best;
+  }, [day]);
+  const st = day.stats;
+  useEffect(() => {
+    if (!top || st.maxAlt == null || st.minAlt == null) return;
+    tomorrowWeather(top, st.maxAlt, st.minAlt, { get: getSetting, set: setSetting }).then(setW).catch(() => {});
+  }, [top, st.maxAlt, st.minAlt]);
+  if (!w) return null;
+  const x = w.w;
+  const date = new Date(`${w.date}T12:00:00`).toLocaleDateString('nl-NL', { weekday: 'long' });
+  return (
+    <>
+      <SectionTitle>{`Morgen (${date})`}</SectionTitle>
+      <Card style={{ gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+          <T kind="display" size={30}>{`${Math.round(x.tempTop.avg)}°`}</T>
+          <T kind="semibold" size={15} style={{ flex: 1 }}>
+            {x.sky}
+          </T>
+          <T size={13} color={t.c.muted}>{`op ${int(x.topAlt)} m`}</T>
+        </View>
+        <T size={13} color={t.c.muted}>
+          {[
+            `${Math.round(x.tempTop.min)}° tot ${Math.round(x.tempTop.max)}° boven, ${Math.round(x.tempBottom.avg)}° in het dal`,
+            `wind ${Math.round(x.windTop)} km/u (stoten ${Math.round(x.gustTop)})`,
+            x.freshSnow48h >= 1 ? `${Math.round(x.freshSnow48h)} cm verse sneeuw` : null,
+            x.snowDuring >= 1 ? `${Math.round(x.snowDuring)} cm sneeuw overdag` : null,
+            w.visibilityKm != null ? `zicht ${w.visibilityKm < 1 ? 'slecht (<1 km)' : `${Math.round(w.visibilityKm)} km`}` : null,
+            x.freezingLevel != null ? `nulgradengrens ${int(Math.round(x.freezingLevel / 100) * 100)} m` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </T>
+        <T size={11} color={t.c.muted}>9:00–16:00 · Open-Meteo</T>
+      </Card>
+    </>
+  );
+}
 const tripTitle = (tr: Trip) => getSetting(`name:${tr.key}`) || `Vakantie ${tripRange(tr.start, tr.end)}`;
 
 function collectionRegions(): { region: Region; name: string; stats: RegionStats }[] {
   const runs = doneCounts('run');
   const lifts = doneCounts('lift');
-  return buildRegions(allAreas())
-    .filter((r) => r.pistes.length > 0)
-    .map((region) => ({ region, name: regionName(region, runs), stats: regionStats(region, runs, lifts) }));
+  return regions().map((region) => ({ region, name: regionName(region, runs), stats: regionStats(region, runs, lifts) }));
 }
 
 function ProgressBar({ value, color }: { value: number; color?: string }) {
@@ -2379,7 +2655,7 @@ function CollectScreen({ regionKey, onBack }: { regionKey: string; onBack: () =>
   const data = useMemo(() => {
     const runs = doneCounts('run');
     const lifts = doneCounts('lift');
-    const region = buildRegions(allAreas()).find((r) => r.key === regionKey) ?? null;
+    const region = regions().find((r) => r.key === regionKey) ?? null;
     if (!region) return null;
     return { region, runs, lifts, name: regionName(region, runs), stats: regionStats(region, runs, lifts) };
   }, [regionKey]);
@@ -2389,6 +2665,7 @@ function CollectScreen({ regionKey, onBack }: { regionKey: string; onBack: () =>
         ? {
             pistes: data.region.pistes,
             lifts: data.region.lifts,
+            huts: data.region.huts,
             done: new Set(data.region.pistes.filter((p) => data.runs.has(p.key)).map((p) => p.key)),
             liftsDone: new Set(data.region.lifts.filter((l) => data.lifts.has(l.key)).map((l) => l.key)),
           }
@@ -2397,6 +2674,17 @@ function CollectScreen({ regionKey, onBack }: { regionKey: string; onBack: () =>
   );
   const empty = useMemo(() => mergeAnalyses([]), []);
   const [show, setShow] = useState<'todo' | 'done'>('todo');
+  const [pos, setPos] = useState<{ lat: number; lon: number } | null>(null);
+  useEffect(() => {
+    Location.getLastKnownPositionAsync({ maxAge: 15 * 60000 })
+      .then((p) => p && setPos({ lat: p.coords.latitude, lon: p.coords.longitude }))
+      .catch(() => {});
+  }, []);
+  const nearby = useMemo(() => {
+    if (!data || !pos) return [];
+    const inside = Math.hypot((data.region.lat - pos.lat) * 111320, (data.region.lon - pos.lon) * 111320 * Math.cos((pos.lat * Math.PI) / 180)) < 20000;
+    return inside ? nearbyTodo(data.region, data.runs, pos, 5) : [];
+  }, [data, pos]);
   if (!data || !collect) return <ScreenHeader title="Pistes verzamelen" onBack={onBack} />;
   const { region, runs, stats } = data;
   const byDiff = (d: DiffCount) => region.pistes.filter((p) => p.diff === d.diff && (show === 'done' ? runs.has(p.key) : !runs.has(p.key)));
@@ -2425,6 +2713,12 @@ function CollectScreen({ regionKey, onBack }: { regionKey: string; onBack: () =>
           </View>
         ))}
       </Card>
+      {nearby.length > 0 && (
+        <>
+          <SectionTitle>Dichtbij, nog niet gereden</SectionTitle>
+          <NearbyList items={nearby} />
+        </>
+      )}
       <SectionTitle>Kaart</SectionTitle>
       <TrackMap analysis={empty} collect={collect} height={420} />
       <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
@@ -2710,6 +3004,7 @@ function OfflineSection() {
       const a = await downloadAround(at.lat, at.lon, KM, at.name);
       haptic.success();
       setAreas(storedAreas());
+      resetRegions();
       syncGeofences().catch(() => {});
       Alert.alert('Klaar voor offline', `${a.pistes} pistes en ${a.lifts} liften${at.name ? ` rond ${at.name}` : ''} opgeslagen (${nl1(a.bytes / 1e6)} MB).`);
     } catch (e) {
@@ -2743,6 +3038,7 @@ function OfflineSection() {
         style: 'destructive',
         onPress: () => {
           deleteArea(a.id);
+          resetRegions();
           setAreas(storedAreas());
           syncGeofences().catch(() => {});
         },
