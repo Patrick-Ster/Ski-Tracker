@@ -639,4 +639,30 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
    - Nog open van build 12: weerblok, afspelen, deelafbeelding, gewicht.
    - Importeer een Ski Tracks-GPX en vergelijk de cijfers met Ski Tracks. Dat is de afstemming die nog openstaat.
 7. **Geparkeerd:** Strava, Health Connect, ronde 5 (widget, Wear OS).
-8. **Later, publicatie in de Play Store:** eigen naam en applicatie-ID, AAB-build, privacypagina, uitleg vóór achtergrondlocatie, eigen tegelprovider (sleutel via secret), pistedata per gebied zelf hosten, licentiescherm, gesloten test met 12 testers gedurende 14 dagen.
+8. **Later, publicatie in de Play Store (na de vakantie, live vóór oktober 2027):**
+   - **Account:** Play Console-organisatieaccount ($25). Daarmee hoeft er geen gesloten test met 12 testers te komen.
+     - Nodig: inschrijving bij de KvK (eenmanszaak is genoeg) en een D-U-N-S-nummer (gratis, 1–4 weken).
+     - Daarnaast een website, een telefoonnummer en een contact-e-mailadres.
+     - In de store staat de bedrijfsnaam, niet je privé-adres.
+     - Btw: Google draagt de btw op verkopen in de store af. Overweeg de kleineondernemersregeling (KOR).
+   - **Doel:** €50 per maand netto, dus ongeveer €700 omzet per jaar. Dat zijn ca. 90 Pro-abonnees of 2.000–3.000 downloads.
+   - **Verdienmodel:** gratis, plus Pro voor €7,99 per jaar of €19,99 eenmalig.
+     - Gratis: opnemen, statistieken, kaart, pistenamen.
+     - Pro: hotelnavigatie en tochten, ghost-vergelijking, uitdagingen, seizoensoverzicht, deelafbeeldingen zonder watermerk.
+   - **Bouwen:**
+     - eigen naam en applicatie-ID;
+     - AAB-build met een oplopende versionCode;
+     - Play Billing via RevenueCat;
+     - het Pro-slot op de functies;
+     - Engels en Duits naast Nederlands;
+     - een uitlegscherm vóór de vraag om locatie op de achtergrond;
+     - een privacypagina;
+     - een eigen tegelprovider (sleutel via een secret);
+     - pistedata per gebied zelf hosten;
+     - een licentiescherm.
+   - **Groei:**
+     - naam en link op de deelafbeeldingen;
+     - om een review vragen na een goede dag (in-app review);
+     - storeteksten in 3 talen met zoekwoorden als "pistekaart navigatie" en namen van skigebieden;
+     - korte video's van de hotelnavigatie en de ghost-race voor r/skiing, TikTok en wintersportfora.
+   - **Verwachting:** zonder promotie 300–1.500 downloads in jaar 1; met ongeveer een uur per week promotie zo'n 3.000.
