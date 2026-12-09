@@ -666,6 +666,17 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Files involved:** `App.tsx` (`Btn`, `OfflineSection`).
 - **Next step:** in de volgende build alle knoppen nalopen, ook in zonmodus: Instellingen, Pistekaart, Dagmenu.
 
+## Update: deelafbeelding met pistes, en past op het scherm (nog niet gebouwd)
+- **The goal:** de deelafbeelding zei weinig (route, 3 cijfers, geen pistes) en de popup viel half buiten beeld: de knoppen reikten voorbij de rechterrand en de onderkant van de kaart werd afgesneden.
+- **What changed:**
+  - **Pistes op de kaart:** onder de cijfers staan de pistes van die dag, gesorteerd op aantal keren (5 op de kaart, 7 op de story, "+ N andere" als er meer zijn). Per piste een kleurpunt (groen/blauw/rood/zwart), de naam, het aantal keer en de topsnelheid op die piste. In de Met foto-variant staan de namen van de eerste 4 pistes onder de titel.
+  - **Afmetingen:** de kaart is hoger (360×540 in plaats van 360×450); de story heeft een grotere route (220).
+  - **Lettergrootte:** alle tekst in de afbeelding negeert de lettergrootte van de telefoon (`allowFontScaling={false}`). Eerder schoof de inhoud bij een grotere systeemtekst buiten de vaste kaart, en de story werd onderaan afgesneden.
+  - **Popup:** de kaart wordt op het scherm geschaald zodat hij tussen de keuzeknoppen en de knoppen past, en de knoppenrij is niet breder dan het scherm.
+- **Files involved:** `src/components/ShareCard.tsx`, `App.tsx` (`ShareModal`, nieuwe `sharePistes`).
+- **What failed + why:** de eerste versie van de nieuwe tekstwrapper riep zichzelf aan (een zoek-en-vervang raakte ook de wrapper). tsc zag het niet; gevonden bij het nalezen. De indeling is gecontroleerd met een nagebouwde HTML-versie op dezelfde maten (past: kaart 531 van 540, story 626 van 640), niet op een telefoon.
+- **Next step:** in de volgende build een dag delen in alle drie de varianten en in zonmodus. Pistes verschijnen alleen als de pistes van de dag zijn gekoppeld.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

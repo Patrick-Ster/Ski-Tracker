@@ -35,7 +35,7 @@ import * as Sharing from 'expo-sharing';
 import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
 import * as Network from 'expo-network';
-import ShareCard, { CARD_W, cardHeight, ShareVariant } from './src/components/ShareCard';
+import ShareCard, { CARD_W, cardHeight, ShareVariant, SharePiste } from './src/components/ShareCard';
 import { dayWeather, DayWeather, Tomorrow, tomorrowWeather } from './src/weather';
 import { groupTrips, mergeAnalyses, Trip, tripRange } from './src/trips';
 import { buildRegions, DiffCount, liftWaits, nearbyTodo, NearbyTodo, Region, regionName, regionStats, RegionStats } from './src/collect';
@@ -85,7 +85,7 @@ import {
   storedAreas,
   topPistes,
 } from './src/osm';
-import { Difficulty, DIFF_WORD, findBreaks, matchDay, OsmArea, pisteLabel, PisteShare, skiBbox } from './src/pistes';
+import { Difficulty, DIFF_WORD, findBreaks, matchDay, OsmArea, pisteLabel, PisteShare, SegMatch, skiBbox } from './src/pistes';
 import { DayPhoto, placePhotos } from './src/photos';
 import { buildStory, StoryItem } from './src/story';
 import { computeMedals, Medal, newMedals } from './src/medals';
@@ -1647,8 +1647,26 @@ function AvalancheLinks({ lat, lon }: { lat: number; lon: number }) {
   );
 }
 
-function ShareModal({ visible, onClose, analysis, title, subtitle }: { visible: boolean; onClose: () => void; analysis: Analysis; title: string; subtitle: string }) {
+/** The pistes of a day for the share picture: how often each was skied and the top speed on it. */
+function sharePistes(a: Analysis, matches: { get(k: number): SegMatch | undefined } | null | undefined): SharePiste[] {
+  const m = new Map<string, SharePiste>();
+  for (const sg of a.segments) {
+    if (sg.kind !== 'run') continue;
+    const p = matches?.get(sg.startTime)?.primary;
+    if (!p || !p.name) continue;
+    const kmh = sg.maxSpeed * 3.6;
+    const cur = m.get(p.key);
+    if (cur) {
+      cur.n++;
+      cur.top = Math.max(cur.top, kmh);
+    } else m.set(p.key, { name: p.name, diff: p.diff, n: 1, top: kmh });
+  }
+  return [...m.values()].sort((x, y) => y.n - x.n || y.top - x.top);
+}
+
+function ShareModal({ visible, onClose, analysis, title, subtitle, pistes }: { visible: boolean; onClose: () => void; analysis: Analysis; title: string; subtitle: string; pistes?: SharePiste[] }) {
   const t = useTheme();
+  const { width: winW, height: winH } = useWindowDimensions();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ref = useRef<any>(null);
   const [busy, setBusy] = useState(false);
@@ -1685,25 +1703,31 @@ function ShareModal({ visible, onClose, analysis, title, subtitle }: { visible: 
       <Text style={{ color: variant === k ? '#000' : '#FFF', fontWeight: '600' }}>{txt}</Text>
     </Pressable>
   );
-  const scale = variant === 'story' ? 0.82 : 1;
+  // the card keeps its own size (it is captured at 1080 px wide); on screen it is scaled to fit between chips and buttons
+  const cardH = cardHeight(variant);
+  const scale = Math.max(0.5, Math.min(1, (winW - 32) / CARD_W, (winH - 250) / cardH));
+  const rowW = Math.min(CARD_W, winW - 32);
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.88)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingTop: 24, paddingBottom: 16 }}>
         <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
           {chip('kaart', 'Kaart', () => setVariant('kaart'))}
           {chip('story', 'Story 9:16', () => setVariant('story'))}
           {chip('foto', 'Met foto', pickPhoto)}
         </View>
-        <View style={{ transform: [{ scale }], height: cardHeight(variant) * scale, justifyContent: 'center' }}>
-          <ShareCard
-            ref={ref}
-            analysis={analysis}
-            title={title}
-            subtitle={subtitle}
-            kcal={kcal(analysis.stats, weightKg())}
-            variant={variant}
-            photoUri={list.length ? list[pi % list.length] : null}
-          />
+        <View style={{ width: CARD_W * scale, height: cardH * scale }}>
+          <View style={{ position: 'absolute', width: CARD_W, height: cardH, left: (CARD_W * scale - CARD_W) / 2, top: (cardH * scale - cardH) / 2, transform: [{ scale }] }}>
+            <ShareCard
+              ref={ref}
+              analysis={analysis}
+              title={title}
+              subtitle={subtitle}
+              kcal={kcal(analysis.stats, weightKg())}
+              variant={variant}
+              photoUri={list.length ? list[pi % list.length] : null}
+              pistes={pistes}
+            />
+          </View>
         </View>
         {variant === 'foto' && (
           <Text style={{ color: '#DDD', marginTop: 8, fontSize: 12, textAlign: 'center' }}>
@@ -1716,7 +1740,7 @@ function ShareModal({ visible, onClose, analysis, title, subtitle }: { visible: 
                   : `Foto ${(pi % list.length) + 1} van ${list.length}`}
           </Text>
         )}
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 12, width: 360 }}>
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 12, width: rowW }}>
           <Btn title="Sluiten" kind="secondary" flex onPress={onClose} />
           {variant === 'foto' && list.length > 1 && <Btn title="Andere foto" kind="secondary" flex onPress={() => setPi((x) => x + 1)} />}
           <Btn title={busy ? 'Bezig…' : 'Delen'} flex onPress={share} disabled={busy || (variant === 'foto' && !list.length)} />
@@ -2154,6 +2178,7 @@ function DayScreen({
         visible={sharing}
         onClose={() => setSharing(false)}
         analysis={a}
+        pistes={sharePistes(a, matches)}
         title={dayLabel(session) + (part >= 0 && parts[part] ? ` · ${parts[part].name}` : '')}
         subtitle={`${new Date(session.start).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })}${weather.w ? ` · ${weather.w.sky}, ${Math.round(weather.w.tempTop.avg)} °C boven` : ''}`}
       />
