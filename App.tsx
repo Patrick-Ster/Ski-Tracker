@@ -94,6 +94,7 @@ import { Challenge, challengesFor, newlyComplete } from './src/challenges';
 import { DayNote, getNote, saveNote, SNOW, summarizeNotes } from './src/notes';
 import { buildGhostHtml, ghostRun } from './src/ghostHtml';
 import { WebView } from 'react-native-webview';
+import { closedForRoute, hoursLabel, manualClosed, openAt, toggleManualClosed } from './src/closures';
 import { buildGraph, Graph, Leg, mergeAreas, nodesNear, RouteLevel } from './src/route';
 import PisteMap, { MapPick } from './src/components/PisteMap';
 import * as Speech from 'expo-speech';
@@ -2548,6 +2549,80 @@ function LegRow({ l, i, onPress }: { l: Leg; i: number; onPress: () => void }) {
 }
 
 /** Piste map of a whole ski area with route planning from where you are. */
+/** Mark lifts and pistes as closed for today; routes (and the hotel navigation) then go around them. */
+function ClosuresModal({ visible, area, onClose, onChange }: { visible: boolean; area: OsmArea; onClose: () => void; onChange: () => void }) {
+  const t = useTheme();
+  const [q, setQ] = useState('');
+  const [rev, setRev] = useState(0);
+  const closed = useMemo(() => manualClosed(), [rev, visible]);
+  const now = new Date();
+  const match = (n: string) => !q.trim() || n.toLowerCase().includes(q.trim().toLowerCase());
+  const lifts = area.lifts.filter((l) => match(l.name)).sort((a, b) => a.name.localeCompare(b.name));
+  const seen = new Set<string>();
+  const pistes = area.pistes
+    .filter((p) => p.name && p.lines.length && match(p.name) && (seen.has(p.key) ? false : !!seen.add(p.key)))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const flip = (key: string) => {
+    toggleManualClosed(key);
+    setRev((x) => x + 1);
+    onChange();
+    haptic.tap();
+  };
+  const Row = ({ k, name, sub }: { k: string; name: string; sub?: string }) => (
+    <Pressable onPress={() => flip(k)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 10 }}>
+      <View style={{ flex: 1 }}>
+        <T size={15} kind="medium" color={closed.has(k) ? t.c.muted : t.c.text} style={closed.has(k) ? { textDecorationLine: 'line-through' } : undefined}>
+          {name}
+        </T>
+        {!!sub && <T size={12} color={t.c.muted}>{sub}</T>}
+      </View>
+      <T size={12} color={closed.has(k) ? t.c.rec : t.c.muted}>{closed.has(k) ? 'Dicht' : 'Open'}</T>
+      <Switch value={closed.has(k)} onValueChange={() => flip(k)} trackColor={{ true: t.c.rec, false: t.c.divider }} />
+    </Pressable>
+  );
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: t.c.bg, padding: 20, paddingTop: 44 }}>
+        <T kind="heading" size={20}>Open of dicht vandaag</T>
+        <T size={13} color={t.c.muted} style={{ marginTop: 4 }}>
+          Zet een lift of piste op dicht en de routeplanner en de navigatie naar je hotel gaan eromheen. Dit geldt alleen vandaag; morgen staat alles weer open.
+        </T>
+        <TextInput value={q} onChangeText={setQ} placeholder="Zoek een lift of piste" placeholderTextColor={t.c.muted} style={{ marginTop: 12, height: 44, borderRadius: t.radius, borderWidth: 1, borderColor: t.c.divider, paddingHorizontal: 12, color: t.c.text, fontSize: 15 }} />
+        <ScrollView style={{ flex: 1, marginTop: 8 }} keyboardShouldPersistTaps="handled">
+          <SectionTitle>Liften</SectionTitle>
+          {lifts.length === 0 && <T size={13} color={t.c.muted}>Geen liften gevonden.</T>}
+          {lifts.slice(0, 120).map((l) => {
+            const open = openAt(l.hours, now);
+            const sub = l.hours ? `Open: ${hoursLabel(l.hours)}${open === false ? ' · nu buiten openingstijden' : ''}` : undefined;
+            return <Row key={l.key} k={l.key} name={l.name} sub={sub} />;
+          })}
+          <SectionTitle>Pistes</SectionTitle>
+          {pistes.length === 0 && <T size={13} color={t.c.muted}>Geen pistes gevonden.</T>}
+          {pistes.slice(0, q.trim() ? 200 : 60).map((p) => (
+            <Row key={p.key} k={p.key} name={p.name} sub={DIFF_WORD[p.diff]} />
+          ))}
+          {!q.trim() && pistes.length > 60 && <T size={12} color={t.c.muted}>Zoek op naam om de andere pistes te zien.</T>}
+        </ScrollView>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+          {closed.size > 0 && (
+            <Btn
+              title="Alles weer open"
+              kind="secondary"
+              flex
+              onPress={() => {
+                for (const k of [...closed]) toggleManualClosed(k);
+                setRev((x) => x + 1);
+                onChange();
+              }}
+            />
+          )}
+          <Btn title="Klaar" flex onPress={onClose} />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => void }) {
   const t = useTheme();
   const { height: winH } = useWindowDimensions();
@@ -2619,7 +2694,10 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
     const ids = new Set(region.areaIds);
     return mergeAreas(allAreas().filter((a) => ids.has(a.id)).map((a) => a.area));
   }, [region]);
-  const graph = useMemo(() => (area ? buildGraph(area) : null), [area]);
+  const [closedRev, setClosedRev] = useState(0);
+  const [closuresOpen, setClosuresOpen] = useState(false);
+  const closedNow = useMemo(() => manualClosed(), [closedRev]);
+  const graph = useMemo(() => (area ? buildGraph(area, closedNow) : null), [area, closedNow]);
 
   // plan from: the chosen start, else your position (re-planned when you moved 60+ m)
   useEffect(() => {
@@ -2795,6 +2873,25 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
           <Chip key={k} on={level === k} title={txt} onPress={() => chooseLevel(k)} />
         ))}
       </View>
+
+      {area && (
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Btn title={closedNow.size ? `Open / dicht (${closedNow.size} dicht)` : 'Open / dicht vandaag'} kind="secondary" height={44} onPress={() => setClosuresOpen(true)} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Btn
+              title="Webcams en sneeuw"
+              kind="secondary"
+              height={44}
+              onPress={() => {
+                const n = region ? regionName(region, runs) : '';
+                Linking.openURL(`https://www.google.com/search?q=${encodeURIComponent(`${n} webcam sneeuwhoogte`)}`).catch(() => {});
+              }}
+            />
+          </View>
+        </View>
+      )}
 
       {/* where to */}
       <TextInput
@@ -2979,6 +3076,8 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
         </>
       )}
 
+      {area && <ClosuresModal visible={closuresOpen} area={area} onClose={() => setClosuresOpen(false)} onChange={() => setClosedRev((x) => x + 1)} />}
+
       <Modal visible={saving} transparent animationType="fade" onRequestClose={() => setSaving(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 }}>
           <View style={{ backgroundColor: t.c.surface, borderRadius: t.radius + 4, padding: 18 }}>
@@ -3016,10 +3115,10 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
 }
 
 /** Area and route graph of a ski region (for the piste map and navigation). */
-function regionGraph(r: Region): { area: OsmArea; graph: Graph } {
+function regionGraph(r: Region, live = false): { area: OsmArea; graph: Graph } {
   const ids = new Set(r.areaIds);
   const area = mergeAreas(allAreas().filter((a) => ids.has(a.id)).map((a) => a.area));
-  return { area, graph: buildGraph(area) };
+  return { area, graph: buildGraph(area, closedForRoute(area, live)) };
 }
 
 /** Big turn arrow (or lift/flag) for the navigation banner. */
@@ -3069,7 +3168,7 @@ function NavScreen({ onBack }: { onBack: () => void }) {
     if (!tour) return null;
     const regs = regions();
     const r = regs.find((x) => x.key === tour.region) ?? (tour.start ? regionAt(tour.start) : null) ?? regs[0];
-    return r ? regionGraph(r) : null;
+    return r ? regionGraph(r, true) : null;
   }, [tour]);
   const [pos, setPos] = useState<{ lat: number; lon: number; acc: number } | null>(null);
   const [waited, setWaited] = useState(false);

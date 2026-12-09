@@ -608,6 +608,26 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Dagscherm:** het ene grote raster "Statistieken" (16 gelijke tegels) is opgesplitst in Afstand / Hoogte / Afdalingen en liften / Tijd, elk met een accentkleur. Calorieën staan nu als regel tekst. Hoogteprofiel en snelheidsprofiel krijgen ook een accentstreepje.
 - **Overig:** lange waarden worden kleiner geschaald in plaats van afgekapt (dus geen "62,2 k..." meer).
 
+## Update: open/dicht vandaag, openingstijden, webcams (nog niet gebouwd)
+- **The goal:** wat de officiële My Dolomiti-app heeft en wij niet: weten wat open is. Live status is niet beschikbaar zonder koppeling met hun systeem, dus handmatig en uit OSM.
+- **Open/dicht vandaag (punt 1):**
+  - Pistekaart → knop "Open / dicht vandaag" → lijst met alle liften en pistes van het gebied, met zoekveld en een schakelaar per regel.
+  - Een als dicht gemarkeerde lift of piste valt uit de routegraaf (`buildGraph(area, closed)` in `src/route.ts`). De routeplanner en de navigatie naar je hotel gaan er dus omheen.
+  - De markering geldt alleen vandaag (setting `closedToday` met datum, logica in `src/closuresCore.ts`). "Alles weer open" wist ze.
+  - Is een lift niet bereikbaar zonder de dichte lift, dan komt er geen route (of lopend/klimmend, met de bekende waarschuwing).
+- **Openingstijden (punt 2):**
+  - `OsmLift.hours` komt uit de OSM-tag `opening_hours`. De parser (`parseHours`/`openAt`) begrijpt maanden, weekdagen, tijden, `off`, `24/7` en een nachtelijk bereik. PH, zonsopkomst en weeknummers worden niet geraden.
+  - Is een datum niet gedekt door de regels (bijvoorbeeld buiten het seizoen), dan is de uitkomst "onbekend" en blokkeert een verkeerde tag nooit een route.
+  - De tijden staan in het lift-popup op de kaart en in de open/dicht-lijst ("nu buiten openingstijden").
+  - Alleen tijdens live navigatie (NavScreen en hotelnavigatie) tellen liften buiten hun openingstijden als dicht. In de planner niet, want daar plan je vaak 's avonds voor de volgende ochtend.
+- **Webcams en sneeuw (punt 3):** knop op de pistekaart opent een zoekopdracht "<gebied> webcam sneeuwhoogte". Er is geen eigen bron: geen betrouwbare gratis API met webcams. De verse sneeuw van 48 uur stond al in het weerblok.
+- **Files involved:** `src/closuresCore.ts` (nieuw, puur), `src/closures.ts` (nieuw, opslag), `src/pistes.ts` (`hours`), `src/route.ts` (`closed`), `src/pisteMapHtml.ts` (uren in popup), `App.tsx` (`ClosuresModal`, knoppen, `regionGraph(r, live)`), `scripts/closures-test.ts` (21 controles, in CI).
+- **What failed + why:**
+  - `opening_hours` ontbreekt in gebieden die al gedownload zijn voor deze build: het veld wordt bij het downloaden opgeslagen. Ze verschijnen na opnieuw downloaden (Instellingen → Pistes offline). Er is bewust geen wis-migratie, want Overpass was eerder onbetrouwbaar.
+  - In de Dolomieten staan opening_hours lang niet overal in OSM. Waar ze ontbreken, blijft het handmatige "dicht" de enige manier.
+  - Live status (zoals My Dolomiti) niet gebouwd: geen openbare koppeling, en hun site uitlezen mag niet.
+- **Next step:** in de volgende build bij een gesloten lift testen of de hotelnavigatie een andere route kiest.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

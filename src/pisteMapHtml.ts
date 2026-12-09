@@ -5,6 +5,7 @@
 import type { Theme } from './theme';
 import type { OsmArea } from './pistes';
 import { DIFF_WORD } from './pistes';
+import { hoursLabel } from './closuresCore';
 import { BASES_JS, DIFF_COLOR } from './mapHtml';
 import { LEAFLET_CSS, LEAFLET_JS } from './leafletAsset';
 
@@ -13,7 +14,7 @@ const r5 = (l: [number, number][]) => l.map(([a, o]) => [Math.round(a * 1e5) / 1
 export function buildPisteMapHtml(area: OsmArea, t: Theme): string {
   const data = JSON.stringify({
     pistes: area.pistes.map((p) => ({ n: p.name, d: p.diff, w: DIFF_WORD[p.diff] ?? '', l: p.lines.map(r5), a: p.areas.map(r5) })),
-    lifts: area.lifts.map((l) => ({ n: l.name, l: l.lines.map(r5) })),
+    lifts: area.lifts.map((l) => ({ n: l.name, l: l.lines.map(r5), ...(l.hours ? { h: hoursLabel(l.hours) } : {}) })),
     huts: (area.huts ?? []).map((h) => [h.lat, h.lon, h.name, h.kind]),
     diff: DIFF_COLOR(t),
     liftLine: t.dark ? '#C9D2DB' : '#333333',
@@ -80,7 +81,7 @@ d.pistes.forEach(function(p,i){
  if(p.n&&longest){var mid=longest[Math.floor(longest.length/2)];L.tooltip({permanent:true,direction:'center',className:'lbl',interactive:false}).setLatLng(mid).setContent(esc(p.n)).addTo(labels)}
 });
 d.lifts.forEach(function(l,i){
- var html=popup('<b>'+esc(l.n)+'</b><br>Lift<button onclick="post({dest:{t:\\'l\\',i:'+i+'}});m.closePopup()">Route naar deze lift</button>');
+ var html=popup('<b>'+esc(l.n)+'</b><br>Lift'+(l.h?'<br>Open: '+esc(l.h):'')+'<button onclick="post({dest:{t:\\'l\\',i:'+i+'}});m.closePopup()">Route naar deze lift</button>');
  l.l.forEach(function(g){L.polyline(g,{color:d.liftLine,weight:3,opacity:.9,dashArray:'2 5',bubblingMouseEvents:false}).bindPopup(html).addTo(vec);
   if(g.length>1){var mid=g[Math.floor(g.length/2)];L.tooltip({permanent:true,direction:'center',className:'lbl',interactive:false}).setLatLng(mid).setContent('🚡 '+esc(l.n)).addTo(labels)}});
 });

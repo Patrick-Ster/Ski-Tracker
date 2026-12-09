@@ -60,6 +60,8 @@ jobs:
         run: npx tsx scripts/terrain-test.ts
       - name: Round 8 test (challenges, notes, day report, ghost)
         run: npx tsx scripts/round8-test.ts
+      - name: Test closed lifts and opening hours
+        run: npx tsx scripts/closures-test.ts
 
       - name: Set version
         run: |

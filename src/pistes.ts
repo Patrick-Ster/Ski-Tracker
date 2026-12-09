@@ -9,7 +9,7 @@ type LatLon = [number, number];
 type BBox = [number, number, number, number]; // south, west, north, east
 
 export type OsmPiste = { key: string; name: string; diff: Difficulty; lines: LatLon[][]; areas: LatLon[][]; bbox: BBox };
-export type OsmLift = { key: string; name: string; type: string; lines: LatLon[][]; bbox: BBox };
+export type OsmLift = { key: string; name: string; type: string; lines: LatLon[][]; bbox: BBox; /** OSM opening_hours, when tagged */ hours?: string };
 export type OsmHut = { name: string; kind: 'hut' | 'restaurant' | 'cafe' | 'bar'; lat: number; lon: number };
 /** huts: restaurants/huts on the mountain; missing in areas stored before round 7 (filled in later). */
 /** Lift station with its official height (OSM `ele`), used to pin lift rides to the real station height. */
@@ -117,7 +117,7 @@ export function parseOverpass(json: { elements?: OverpassEl[] }): OsmArea {
     }
     const at = el.tags.aerialway;
     if (at && LIFT_TYPES.has(at)) {
-      lifts.push({ key: `w${el.id}`, name: displayName(el.tags) || LIFT_WORD[at] || 'Lift', type: at, lines: [g], bbox: bboxOf([g]) });
+      lifts.push({ key: `w${el.id}`, name: displayName(el.tags) || LIFT_WORD[at] || 'Lift', type: at, lines: [g], bbox: bboxOf([g]), ...(el.tags.opening_hours ? { hours: el.tags.opening_hours.slice(0, 120) } : {}) });
     }
   }
   const out = [...pistes.values()];

@@ -86,7 +86,8 @@ function densify(line: LL[], step = 40): LL[] {
   return out;
 }
 
-export function buildGraph(area: OsmArea): Graph {
+/** `closed`: lift and piste keys to leave out (closed today), so routes go around them. */
+export function buildGraph(area: OsmArea, closed?: ReadonlySet<string>): Graph {
   const lat: number[] = [];
   const lon: number[] = [];
   const adj: Edge[][] = [];
@@ -119,7 +120,7 @@ export function buildGraph(area: OsmArea): Graph {
   const liftEnds: { bottom: LL; top: LL }[] = [];
   for (const l of area.lifts) {
     const line = l.lines[0];
-    if (!line || line.length < 2) continue;
+    if (!line || line.length < 2 || closed?.has(l.key)) continue;
     const w = ways.push({ kind: 'lift', key: l.key, name: l.name, diff: null, type: l.type }) - 1;
     const b = line[0];
     const tp = line[line.length - 1];
@@ -135,7 +136,7 @@ export function buildGraph(area: OsmArea): Graph {
 
   for (const p of area.pistes) {
     const rank = RANK[p.diff] ?? 1;
-    if (rank >= 9) continue; // freeride/extreme: off-piste, never in a route
+    if (rank >= 9 || closed?.has(p.key)) continue; // freeride/extreme: off-piste; closed: not today
     const w = ways.push({ kind: 'piste', key: p.key, name: p.name, diff: p.diff }) - 1;
     const firsts: number[] = [];
     const lasts = new Set<number>();
