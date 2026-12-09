@@ -55,6 +55,12 @@ export function getDb(): SQLite.SQLiteDatabase {
   if (!cols.some((c) => c.name === 'prs')) db.execSync('ALTER TABLE points ADD COLUMN prs REAL');
   const acols = db.getAllSync<{ name: string }>('PRAGMA table_info(osm_areas)');
   if (!acols.some((c) => c.name === 'name')) db.execSync('ALTER TABLE osm_areas ADD COLUMN name TEXT');
+  // One-time reset (build 25): stored piste areas are removed once, so the automatic download during a
+  // recording can be tested. Matches already saved per day (run_piste) stay.
+  const wiped = db.getFirstSync<{ value: string }>("SELECT value FROM state WHERE key = 'migration:osmWipe1'");
+  if (!wiped) {
+    db.execSync("DELETE FROM osm_areas; INSERT OR REPLACE INTO state (key, value) VALUES ('migration:osmWipe1', '1');");
+  }
   return db;
 }
 

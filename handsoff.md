@@ -501,6 +501,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - **Gedeeltelijke dekking:** de overlappende opgeslagen gebieden worden samengevoegd (`overlappingArea`). De ontbrekende rest wordt bijgeladen.
   - **Minder downloads:** marge rond een dag 4 km in plaats van 2 km; "Download rond mijn positie" 7 km in plaats van 10 km (kleiner antwoord, minder kans op timeout).
   - Downloads die gelijktijdig lopen, worden gedeeld en niet afgebroken (`areaFor`).
+- **Eenmalige reset (op verzoek van de gebruiker):** bij de eerste start van de nieuwe build worden alle opgeslagen pistegebieden (`osm_areas`) één keer gewist (`migration:osmWipe1` in `src/db.ts`), zodat het automatisch downloaden getest kan worden. De per dag opgeslagen koppelingen (`run_piste`) blijven.
 - Getest: tsc, testscripts en `expo export`. Overpass is vanuit de container niet bereikbaar, dus het downloaden zelf is niet getest.
 
 ## What failed + why
