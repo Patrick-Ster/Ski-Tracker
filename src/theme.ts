@@ -211,3 +211,14 @@ export function sunMode(t: Theme): Theme {
     borderWidth: Math.max(2, t.borderWidth),
   };
 }
+
+/** Accent per stats section, so Snelheid / Afstand / Hoogte / Afdalingen / Tijd don't all look the same. */
+export type Tone = 'speed' | 'distance' | 'height' | 'runs' | 'time';
+const TONES: Record<ThemeId, Record<Tone, string>> = {
+  gletsjer: { speed: '#FF8A3D', distance: '#5CD3FF', height: '#6FDDA0', runs: '#C3A2FF', time: '#F2C94C' },
+  pistebord: { speed: '#B3141C', distance: '#0057B8', height: '#1E7A3A', runs: '#6B3FA0', time: '#8A5A00' },
+  topokaart: { speed: '#B44C1B', distance: '#1E5AA8', height: '#2F5D46', runs: '#6E4A8C', time: '#7A5B12' },
+};
+export const toneColor = (t: Theme, tone: Tone) => TONES[t.id][tone];
+/** Same colour as a translucent tint for card backgrounds. */
+export const toneTint = (t: Theme, tone: Tone) => TONES[t.id][tone] + (t.dark ? '24' : '14');

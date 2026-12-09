@@ -106,7 +106,7 @@ import AltitudeProfile from './src/components/AltitudeProfile';
 import SpeedProfile from './src/components/SpeedProfile';
 import SpeedTimeline from './src/components/SpeedTimeline';
 import { FONTS } from './src/fonts';
-import { DEFAULT_THEME, label, sunMode, Theme, ThemeContext, ThemeId, THEMES, useTheme } from './src/theme';
+import { DEFAULT_THEME, label, sunMode, Theme, ThemeContext, ThemeId, THEMES, Tone, toneColor, toneTint, useTheme } from './src/theme';
 import { isNight } from './src/sun';
 
 type Route =
@@ -592,13 +592,14 @@ function HoldButton({ title, hint, onHold, height = 68 }: { title: string; hint:
   );
 }
 
-function Stat({ value, unit, caption, compact = false }: { value: string; unit?: string; caption: string; compact?: boolean }) {
+function Stat({ value, unit, caption, compact = false, color, big = false }: { value: string; unit?: string; caption: string; compact?: boolean; color?: string; big?: boolean }) {
   const t = useTheme();
+  const size = big ? 34 : compact ? 20 : 24;
   return (
     <View>
-      <T kind="display" size={compact ? 20 : 24} numberOfLines={1}>
+      <T kind="display" size={size} numberOfLines={1} adjustsFontSizeToFit color={color}>
         {value}
-        {unit ? <T size={compact ? 11 : 14} color={t.c.muted} kind="medium">{` ${unit}`}</T> : null}
+        {unit ? <T size={big ? 16 : compact ? 11 : 14} color={t.c.muted} kind="medium">{` ${unit}`}</T> : null}
       </T>
       <T size={12} kind={t.upper ? 'medium' : 'body'} color={t.c.muted}>
         {label(t, caption)}
@@ -607,16 +608,29 @@ function Stat({ value, unit, caption, compact = false }: { value: string; unit?:
   );
 }
 
-/** Grid of stats: cards (Gletsjer/Topokaart) or a ruled table (Pistebord). */
-function StatGrid({ items, columns = 2 }: { items: [string, string | undefined, string][]; columns?: number }) {
+type StatItem = [string, string | undefined, string];
+
+/**
+ * Grid of stats: cards (Gletsjer/Topokaart) or a ruled table (Pistebord). With a tone the section gets its own
+ * accent colour, and `hero` puts the first item on its own full-width row, larger and tinted.
+ */
+function StatGrid({ items, columns = 2, tone, hero = false }: { items: StatItem[]; columns?: number; tone?: Tone; hero?: boolean }) {
   const t = useTheme();
   const compact = columns >= 3;
   const ruled = t.id === 'pistebord';
-  const rows: (typeof items)[] = [];
-  for (let i = 0; i < items.length; i += columns) rows.push(items.slice(i, i + columns));
+  const accent = tone ? toneColor(t, tone) : undefined;
+  const head = hero ? items[0] : null;
+  const rest = hero ? items.slice(1) : items;
+  const rows: StatItem[][] = [];
+  for (let i = 0; i < rest.length; i += columns) rows.push(rest.slice(i, i + columns));
   if (ruled)
     return (
-      <View style={{ borderTopWidth: 3, borderColor: t.c.text }}>
+      <View style={{ borderTopWidth: 3, borderColor: accent ?? t.c.text }}>
+        {head && (
+          <View style={{ paddingVertical: 10, borderBottomWidth: rows.length ? 1 : 0, borderColor: t.c.divider }}>
+            <Stat value={head[0]} unit={head[1]} caption={head[2]} big color={accent} />
+          </View>
+        )}
         {rows.map((row, r) => (
           <View key={r} style={{ flexDirection: 'row', borderBottomWidth: r < rows.length - 1 ? 1 : 0, borderColor: t.c.divider }}>
             {row.map(([v, u, c], i) => (
@@ -624,19 +638,26 @@ function StatGrid({ items, columns = 2 }: { items: [string, string | undefined, 
                 <Stat value={v} unit={u} caption={c} compact={compact} />
               </View>
             ))}
+            {row.length < columns && Array.from({ length: columns - row.length }, (_, i) => <View key={`pad${i}`} style={{ flex: 1 }} />)}
           </View>
         ))}
       </View>
     );
   return (
     <View style={{ gap: 8 }}>
+      {head && tone && (
+        <Card style={{ backgroundColor: toneTint(t, tone), borderColor: accent, paddingVertical: 12, paddingHorizontal: 14 }}>
+          <Stat value={head[0]} unit={head[1]} caption={head[2]} big color={accent} />
+        </Card>
+      )}
       {rows.map((row, r) => (
         <View key={r} style={{ flexDirection: 'row', gap: 8 }}>
           {row.map(([v, u, c]) => (
-            <Card key={c} style={{ flex: 1, paddingVertical: 10, paddingHorizontal: compact ? 10 : 14 }}>
+            <Card key={c} style={[{ flex: 1, paddingVertical: 10, paddingHorizontal: compact ? 10 : 14 }, accent ? { borderTopWidth: 2, borderTopColor: accent } : null]}>
               <Stat value={v} unit={u} caption={c} compact={compact} />
             </Card>
           ))}
+          {row.length < columns && Array.from({ length: columns - row.length }, (_, i) => <View key={`pad${i}`} style={{ flex: 1 }} />)}
         </View>
       ))}
     </View>
@@ -798,12 +819,19 @@ function Contours() {
   );
 }
 
-function SectionTitle({ children }: { children: string }) {
+function SectionTitle({ children, tone }: { children: string; tone?: Tone }) {
   const t = useTheme();
-  return (
-    <T kind={t.upper ? 'semibold' : 'semibold'} size={t.upper ? 13 : 16} style={{ marginTop: 18, marginBottom: 8, letterSpacing: t.upper ? 1 : 0 }}>
+  const text = (
+    <T kind="semibold" size={t.upper ? 13 : 16} style={{ letterSpacing: t.upper ? 1 : 0 }}>
       {label(t, children)}
     </T>
+  );
+  if (!tone) return <View style={{ marginTop: 18, marginBottom: 8 }}>{text}</View>;
+  return (
+    <View style={{ marginTop: 22, marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ width: 4, height: t.upper ? 14 : 18, borderRadius: 2, backgroundColor: toneColor(t, tone) }} />
+      {text}
+    </View>
   );
 }
 
@@ -1182,19 +1210,23 @@ function HomeScreen({
 
       {(data || recording) && <>
       {/* groups */}
-      <SectionTitle>Snelheid</SectionTitle>
+      <SectionTitle tone="speed">Snelheid</SectionTitle>
       <StatGrid
-        columns={3}
+        tone="speed"
+        hero
+        columns={live ? 2 : 1}
         items={[
           [dash(st?.maxSpeed, kmhNum), 'km/u', 'Maximaal'],
           [dash(st?.avgRunSpeed, kmhNum), 'km/u', 'Gem. op piste'],
-          [live ? kmhNum(currentSpeed) : '–', 'km/u', 'Nu'],
+          ...(live ? [[kmhNum(currentSpeed), 'km/u', 'Nu'] as StatItem] : []),
         ]}
       />
 
-      <SectionTitle>Afstand</SectionTitle>
+      <SectionTitle tone="distance">Afstand</SectionTitle>
       <StatGrid
-        columns={3}
+        tone="distance"
+        hero
+        columns={2}
         items={[
           [dash(st?.skiDistance, (m) => nl1(m / 1000)), 'km', 'Skiën'],
           [dash(st?.liftDistance, (m) => nl1(m / 1000)), 'km', 'Met de lift'],
@@ -1202,29 +1234,42 @@ function HomeScreen({
         ]}
       />
 
-      <SectionTitle>Hoogte</SectionTitle>
+      <SectionTitle tone="height">Hoogte</SectionTitle>
       <StatGrid
-        columns={3}
+        tone="height"
+        hero
+        columns={live ? 3 : 2}
         items={[
-          [live && last?.alt != null ? int(last.alt) : '–', 'm', 'Huidig'],
-          [dash(st?.minAlt, int), 'm', 'Laagste'],
-          [dash(st?.maxAlt, int), 'm', 'Hoogste'],
           [dash(st?.descent, int), 'm', 'Omlaag'],
           [dash(st?.ascentByLift, int), 'm', 'Omhoog (lift)'],
           [dash(st?.biggestDrop, int), 'm', 'Grootste drop'],
+          ...(live ? [[last?.alt != null ? int(last.alt) : '–', 'm', 'Huidig'] as StatItem] : []),
+          [dash(st?.minAlt, int), 'm', 'Laagste'],
+          [dash(st?.maxAlt, int), 'm', 'Hoogste'],
         ]}
       />
 
-      <SectionTitle>Afdalingen</SectionTitle>
+      <SectionTitle tone="runs">Afdalingen</SectionTitle>
       <StatGrid
-        columns={3}
+        tone="runs"
+        hero
+        columns={2}
         items={[
           [data ? String(st?.runs ?? 0) : '–', undefined, 'Afdalingen'],
           [data ? String(st?.lifts ?? 0) : '–', undefined, 'Liften'],
           [dash(st?.longestRun, (m) => nl1(m / 1000)), 'km', 'Langste'],
+        ]}
+      />
+
+      <SectionTitle tone="time">Tijd</SectionTitle>
+      <StatGrid
+        tone="time"
+        hero
+        columns={3}
+        items={[
+          [dash(st?.totalTime, hm), 'u', 'Totaal'],
           [dash(st?.runTime, hm), 'u', 'Op de piste'],
           [dash(st?.liftTime, hm), 'u', 'In de lift'],
-          [dash(st?.totalTime, hm), 'u', 'Totaal'],
           [dash(st?.liftWait, (x) => String(Math.round(x / 60))), 'min', 'Wachten (lift)'],
           [dash(st?.avgLiftWait, (x) => nl1(x / 60)), 'min', 'Gem. wachttijd'],
           [dash(st?.maxLiftWait, (x) => nl1(x / 60)), 'min', 'Langste rij'],
@@ -1238,11 +1283,11 @@ function HomeScreen({
 
       {data && data.points.length > 1 && (
         <>
-          <SectionTitle>Hoogteprofiel</SectionTitle>
+          <SectionTitle tone="height">Hoogteprofiel</SectionTitle>
           <Card style={{ paddingHorizontal: 8 }}>
             <AltitudeProfile analysis={data} height={130} />
           </Card>
-          <SectionTitle>Snelheidsprofiel</SectionTitle>
+          <SectionTitle tone="speed">Snelheidsprofiel</SectionTitle>
           <Card style={{ paddingHorizontal: 8 }}>
             <SpeedTimeline analysis={data} height={130} />
           </Card>
@@ -1870,37 +1915,62 @@ function DayScreen({
 
       {breaks.length > 0 && <BreaksCard breaks={breaks} />}
 
-      <SectionTitle>Hoogteprofiel</SectionTitle>
+      <SectionTitle tone="height">Hoogteprofiel</SectionTitle>
       <Card style={{ paddingHorizontal: 8 }}>
         <AltitudeProfile analysis={a} colorFor={pisteColor} markers={profileMarkers} />
       </Card>
 
-      <SectionTitle>Snelheidsprofiel</SectionTitle>
+      <SectionTitle tone="speed">Snelheidsprofiel</SectionTitle>
       <Card style={{ paddingHorizontal: 8 }}>
         <SpeedTimeline analysis={a} />
       </Card>
 
-      <SectionTitle>Statistieken</SectionTitle>
+      <SectionTitle tone="distance">Afstand</SectionTitle>
       <StatGrid
+        tone="distance"
+        columns={3}
         items={[
-          [nl1(s.skiDistance / 1000), 'km', 'Afstand skiën'],
-          [nl1(s.liftDistance / 1000), 'km', 'Afstand lift'],
+          [nl1(s.skiDistance / 1000), 'km', 'Skiën'],
+          [nl1(s.liftDistance / 1000), 'km', 'Met de lift'],
+          [nl1(s.totalDistance / 1000), 'km', 'Totaal'],
+        ]}
+      />
+
+      <SectionTitle tone="height">Hoogte</SectionTitle>
+      <StatGrid
+        tone="height"
+        items={[
           [int(s.ascentByLift), 'm', 'Omhoog (lift)'],
-          [kmhNum(s.avgRunSpeed), 'km/u', 'Gem. snelheid'],
-          [duration(s.runTime), undefined, 'Tijd op de piste'],
-          [duration(s.liftTime), undefined, 'Tijd in de lift'],
-          [String(s.lifts), undefined, 'Liften'],
-          [duration(s.liftWait), undefined, 'Wachten bij liften'],
-          [duration(s.avgLiftWait), undefined, 'Gem. wachttijd'],
           [int(s.biggestDrop), 'm', 'Grootste drop'],
-          [km(s.longestRun), undefined, 'Langste afdaling'],
-          [nl1(s.totalDistance / 1000), 'km', 'Totale afstand'],
           [s.maxAlt != null ? int(s.maxAlt) : '–', 'm', 'Hoogste punt'],
           [s.minAlt != null ? int(s.minAlt) : '–', 'm', 'Laagste punt'],
-          [`≈ ${int(kcal(s, weightKg()))}`, 'kcal', `Calorieën (${weightKg()} kg)`],
+        ]}
+      />
+
+      <SectionTitle tone="runs">Afdalingen en liften</SectionTitle>
+      <StatGrid
+        tone="runs"
+        items={[
+          [kmhNum(s.avgRunSpeed), 'km/u', 'Gem. snelheid'],
+          [km(s.longestRun), undefined, 'Langste afdaling'],
+          [String(s.lifts), undefined, 'Liften'],
           [String(s.lifts ? Math.round(s.ascentByLift / s.lifts) : 0), 'm', 'Gem. per lift'],
         ]}
       />
+
+      <SectionTitle tone="time">Tijd</SectionTitle>
+      <StatGrid
+        tone="time"
+        items={[
+          [duration(s.runTime), undefined, 'Op de piste'],
+          [duration(s.liftTime), undefined, 'In de lift'],
+          [duration(s.liftWait), undefined, 'Wachten bij liften'],
+          [duration(s.avgLiftWait), undefined, 'Gem. wachttijd'],
+        ]}
+      />
+      <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
+        {`≈ ${int(kcal(s, weightKg()))} kcal verbrand (schatting voor ${weightKg()} kg)`}
+      </T>
 
       <SectionTitle>Jouw notitie</SectionTitle>
       <NoteCard id={id} />
