@@ -7,12 +7,18 @@ import { analyse, Analysis } from './analysis';
 import { getDb, getPoints, getSetting, listSessions, setSetting } from './db';
 import { hutsQuery, matchDay, OsmArea, overpassQuery, parseHuts, parseOverpass, SegMatch, skiBbox } from './pistes';
 import type { AreaIn } from './collect';
+import { mergeAreas } from './route';
 import { ensureTerrain, ensureTerrainAround } from './dem';
 
 /** Bump when matching changes, so stored matches are redone. */
 export const PISTE_VERSION = 2; // 2: also store every piste a run went over (piste_done)
-const ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
-const PAD = 0.02; // ~2 km around the ski area
+const ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+];
+const PAD = 0.04; // ~4 km around the ski area, so the rest of the day stays covered
 const MAX_SPAN = 0.5; // degrees; larger = probably not one ski area, skip
 
 const memo = new Map<number, OsmArea>();
@@ -47,13 +53,71 @@ async function overpass(q: string): Promise<{ elements?: unknown[] }> {
         signal: ctrl.signal,
       });
       clearTimeout(timer);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      if (!res.ok) throw new Error(`${url.split('/')[2]}: HTTP ${res.status}`);
+      const json = await res.json();
+      setSetting('osmError', '');
+      return json;
     } catch (e) {
-      last = e;
+      last = e instanceof Error && e.name === 'AbortError' ? new Error(`${url.split('/')[2]}: te traag (timeout)`) : e;
     }
   }
-  throw last ?? new Error('Overpass niet bereikbaar');
+  const err = last instanceof Error ? last : new Error('Overpass niet bereikbaar');
+  setSetting('osmError', `${new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })} ${err.message}`);
+  throw err;
+}
+
+/** Last download error of the piste data ('' when the last one worked). */
+export function osmError(): string {
+  return getSetting('osmError') ?? '';
+}
+
+/** Cached areas overlapping a box, merged; for a day that went partly outside a downloaded area. */
+export function overlappingArea(b: [number, number, number, number]): OsmArea | null {
+  const rows = getDb().getAllSync<{ id: number }>(
+    'SELECT id FROM osm_areas WHERE s <= ? AND n >= ? AND w <= ? AND e >= ? ORDER BY fetched DESC',
+    b[2], b[0], b[3], b[1],
+  );
+  const areas: OsmArea[] = [];
+  for (const r of rows) {
+    let a = memo.get(r.id);
+    if (!a) {
+      const row = getDb().getFirstSync<{ json: string }>('SELECT json FROM osm_areas WHERE id = ?', r.id);
+      if (!row) continue;
+      a = JSON.parse(row.json) as OsmArea;
+      memo.set(r.id, a);
+    }
+    areas.push(a);
+  }
+  if (!areas.length) return null;
+  return areas.length === 1 ? areas[0] : mergeAreas(areas);
+}
+
+let aroundBusy = false;
+let aroundFailedAt = 0;
+/** While recording: pistes and lifts around you are downloaded by themselves (6 km), once per area.
+ *  Cheap when already there; after a failure it tries again after 5 minutes. */
+export async function ensureAreaAround(lat: number, lon: number): Promise<void> {
+  if (aroundBusy || Date.now() - aroundFailedAt < 5 * 60000) return;
+  const b = boxAround(lat, lon, 1.5);
+  if (cachedArea(b)) return;
+  aroundBusy = true;
+  try {
+    const big = boxAround(lat, lon, 6);
+    const area = await fetchArea(big);
+    if (area.pistes.length + area.lifts.length === 0) {
+      aroundFailedAt = Date.now() + 55 * 60000; // nothing here (village, road): ask again in an hour
+      return;
+    }
+    const r = getDb().runSync(
+      'INSERT INTO osm_areas (s, w, n, e, fetched, json) VALUES (?, ?, ?, ?, ?, ?)',
+      big[0], big[1], big[2], big[3], Date.now(), JSON.stringify(area),
+    );
+    memo.set(Number(r.lastInsertRowId), area);
+  } catch {
+    aroundFailedAt = Date.now();
+  } finally {
+    aroundBusy = false;
+  }
 }
 
 async function fetchArea(b: [number, number, number, number]): Promise<OsmArea> {
@@ -62,8 +126,19 @@ async function fetchArea(b: [number, number, number, number]): Promise<OsmArea> 
 
 export type AreaResult = { area: OsmArea | null; status: 'ok' | 'cached' | 'none' | 'offline' | 'too-big' };
 
-/** Area for this day: from the cache, or downloaded (when allowed). */
-export async function areaFor(a: Analysis, allowNetwork: boolean): Promise<AreaResult> {
+let areaPending: Promise<AreaResult> | null = null;
+/** Area for this day: from the cache, or downloaded (when allowed). Calls while a download runs share it. */
+export function areaFor(a: Analysis, allowNetwork: boolean): Promise<AreaResult> {
+  if (areaPending) return areaPending;
+  const p = areaForInner(a, allowNetwork);
+  areaPending = p;
+  p.finally(() => {
+    if (areaPending === p) areaPending = null;
+  }).catch(() => undefined);
+  return p;
+}
+
+async function areaForInner(a: Analysis, allowNetwork: boolean): Promise<AreaResult> {
   const b = skiBbox(a);
   if (!b) return { area: null, status: 'none' };
   if (allowNetwork) await ensureTerrain(b).catch(() => 0);

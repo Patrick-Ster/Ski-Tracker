@@ -12,6 +12,7 @@ import { cancelMorning, onNewPoints, requestNotificationPermission, scheduleMorn
 import { decideMode, GPS_INTERVAL, GpsMode } from './gpsMode';
 import { DEFAULT_THEME, THEMES, ThemeId } from './theme';
 import { ensureTerrainAround } from './dem';
+import { ensureAreaAround } from './osm';
 
 export const LOCATION_TASK = 'ski-location-task';
 
@@ -140,6 +141,8 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, 
   } catch {
     // never let a storage or notification error kill the location service
   }
+  // pistes and lifts around you, for names and the piste map (once per area; retries after a failure)
+  ensureAreaAround(fresh[fresh.length - 1].lat, fresh[fresh.length - 1].lon).catch(() => undefined);
   // terrain tiles for exact heights: once per ~5 km moved (cheap when already on the phone)
   const p0 = fresh[fresh.length - 1];
   if (!terrainAt || Math.abs(terrainAt.lat - p0.lat) > 0.04 || Math.abs(terrainAt.lon - p0.lon) > 0.06) {

@@ -485,6 +485,24 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - tsc en alle 13 testscripts slagen.
 - **Niet te testen hier:** echte GPS-data van vandaag. Controleer het vanavond.
 
+## Update: pistenamen kwamen niet (nog niet gebouwd; komt in de build van vanavond)
+- **Melding (9 dec):** de afdalingen heetten "Afdaling 1, 2, …" in plaats van naar de piste, en de pistekaart zei "Nog geen pistes opgeslagen". De gebruiker verwachtte dat de app zelf de pistes rond zijn positie downloadt.
+- **Oorzaak:** de app had nog nooit pistedata binnengehaald.
+  - Dat gebeurde alleen bij het openen van een dag, of met de knop. Die poging is op de telefoon mislukt.
+  - Waarom precies is onbekend: Overpass overbelast, een timeout op mobiel internet, of het scherm al gesloten.
+  - De status stond alleen op het Kaart-tabblad, dus je zag niets.
+  - Verder: een dag die gedeeltelijk buiten een opgeslagen gebied viel, kreeg helemaal geen namen.
+- **Oplossing:**
+  - **Automatisch tijdens de opname** (`ensureAreaAround` in `src/osm.ts`, aangeroepen vanuit de locatietaak):
+    - Ligt er binnen 1,5 km rond je geen opgeslagen gebied, dan downloadt de app de pistes, liften en hutten binnen 6 km.
+    - Lukt dat niet, dan probeert hij het na 5 min opnieuw. Zijn er geen pistes, dan pas na een uur.
+  - **Vier Overpass-servers** in plaats van twee (extra: kumi.systems en mail.ru).
+  - **Foutmelding zichtbaar:** de laatste fout wordt opgeslagen met server en HTTP-code of timeout (`osmError`). Je ziet hem op de tabbladen Afdalingen en Kaart, en op het lege pistekaartscherm.
+  - **Gedeeltelijke dekking:** de overlappende opgeslagen gebieden worden samengevoegd (`overlappingArea`). De ontbrekende rest wordt bijgeladen.
+  - **Minder downloads:** marge rond een dag 4 km in plaats van 2 km; "Download rond mijn positie" 7 km in plaats van 10 km (kleiner antwoord, minder kans op timeout).
+  - Downloads die gelijktijdig lopen, worden gedeeld en niet afgebroken (`areaFor`).
+- Getest: tsc, testscripts en `expo export`. Overpass is vanuit de container niet bereikbaar, dus het downloaden zelf is niet getest.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
@@ -495,6 +513,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
+0. **Pistenamen:** tik nu in de huidige build op "Download pistes rond mijn positie" en noteer de foutmelding als het mislukt. Na de build van vanavond moeten de namen vanzelf komen tijdens de opname.
 0. **Vandaag: feedback verzamelen, vanavond één build** (tussendoor gepusht met `[skip ci]`). Na die build: open de dag van vandaag. De hoogte bij EURO moet nu rond 1.910 m liggen, en de nep-afdaling bij de lift moet weg zijn.
 1. **Op de telefoon (build 24), auto-start:**
    - Open de app één keer, zodat de nieuwe geofences worden geregistreerd. Controleer bij Instellingen → Opnemen of er staat "Actief voor … liftstations". Staat er "Nodig: locatietoestemming Altijd toestaan", zet die dan aan.

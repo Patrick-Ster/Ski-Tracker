@@ -70,6 +70,8 @@ import {
   topPistesBetween,
   refreshHuts,
   downloadAround,
+  osmError,
+  overlappingArea,
   findPlace,
   pisteHistory,
   PisteRun,
@@ -1339,28 +1341,51 @@ function useDayAnalysis(id: number) {
   return { points, full, parts, numbers };
 }
 
-/** Piste/lift names for a day, from cached OpenStreetMap data or downloaded once. */
+/** Piste/lift names for a day, from cached OpenStreetMap data or downloaded once.
+ *  A day partly outside the stored areas uses what overlaps, and downloads the rest. */
 function usePisteMatch(id: number, full: Analysis, finished: boolean) {
-  const [res, setRes] = useState<{ area: OsmArea | null; status: string }>(() => {
+  const [tick, setTick] = useState(0);
+  const [fetchStatus, setFetchStatus] = useState<string | null>(null);
+  const local = useMemo(() => {
     const b = skiBbox(full);
-    const c = b ? cachedArea(b) : null;
-    return { area: c, status: c ? 'cached' : b ? 'loading' : 'none' };
-  });
+    if (!b) return { area: null as OsmArea | null, covered: true, none: true };
+    const c = cachedArea(b);
+    if (c) return { area: c, covered: true, none: false };
+    return { area: overlappingArea(b), covered: false, none: false };
+  }, [full, tick]);
+  const mounted = useRef(true);
   useEffect(() => {
-    if (res.area || res.status === 'none') return;
-    let live = true;
-    areaFor(full, true)
-      .then((r) => live && setRes(r))
-      .catch(() => live && setRes({ area: null, status: 'offline' }));
+    mounted.current = true;
     return () => {
-      live = false;
+      mounted.current = false;
     };
-  }, [full]); // eslint-disable-line react-hooks/exhaustive-deps
-  const matches = useMemo(() => (res.area ? matchDay(full, res.area) : null), [res.area, full]);
+  }, []);
   useEffect(() => {
-    if (finished && matches && getSetting(`pisteDone:${id}`) !== String(PISTE_VERSION)) saveMatches(id, full, matches);
-  }, [finished, matches, id, full]);
-  return { area: res.area, status: res.status, matches };
+    if (local.covered) return;
+    setFetchStatus('loading');
+    areaFor(full, true)
+      .then((r) => {
+        if (!mounted.current) return;
+        setFetchStatus(r.status);
+        if (r.area) setTick((n) => n + 1);
+      })
+      .catch(() => mounted.current && setFetchStatus('offline'));
+  }, [full, local.covered]); // eslint-disable-line react-hooks/exhaustive-deps
+  const status = local.none ? 'none' : local.covered ? 'cached' : fetchStatus === 'ok' || fetchStatus == null ? 'loading' : fetchStatus;
+  const matches = useMemo(() => (local.area ? matchDay(full, local.area) : null), [local.area, full]);
+  useEffect(() => {
+    if (finished && local.covered && matches && getSetting(`pisteDone:${id}`) !== String(PISTE_VERSION)) saveMatches(id, full, matches);
+  }, [finished, matches, id, full, local.covered]);
+  return { area: local.area, status, matches };
+}
+
+/** One line under the runs/map when piste names are (partly) missing. */
+function pisteHint(status: string, hasArea: boolean): string | null {
+  if (status === 'cached' || status === 'none') return null;
+  if (status === 'loading') return hasArea ? 'Rest van de pistes laden uit OpenStreetMap…' : 'Pistenamen laden uit OpenStreetMap…';
+  if (status === 'too-big') return 'Gebied te groot om pistenamen te laden.';
+  const err = osmError();
+  return `Pistenamen konden niet geladen worden${err ? ` (${err})` : ''}. Volgt vanzelf zodra het lukt.`;
 }
 
 /** Piste colour dot (green/blue/red/black, orange for freeride). */
@@ -1845,6 +1870,11 @@ function DayScreen({
       )}
       {tab === 'afdalingen' && (
         <View>
+      {pisteHint(pisteStatus, !!area) && (
+        <T size={12} color={t.c.muted} style={{ marginTop: 10 }}>
+          {pisteHint(pisteStatus, !!area)}
+        </T>
+      )}
       {perPiste.runs.length > 0 && (
         <>
           <SectionTitle>Per piste</SectionTitle>
@@ -1983,13 +2013,9 @@ function DayScreen({
         Kies boven een kaartweergave, onder Soort of Snelheid, of speel je dag af. Oranje/bruine bolletjes zijn restaurants en berghutten.
       </T>
       <PhotoStrip state={photos} numbers={numbers} segments={full.segments} />
-      {!area && pisteStatus !== 'none' && (
+      {pisteHint(pisteStatus, !!area) && (
         <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
-          {pisteStatus === 'loading'
-            ? 'Pistenamen laden uit OpenStreetMap…'
-            : pisteStatus === 'too-big'
-              ? 'Gebied te groot om pistenamen te laden.'
-              : 'Pistenamen volgen zodra je internet hebt.'}
+          {pisteHint(pisteStatus, !!area)}
         </T>
       )}
 
@@ -2489,7 +2515,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
     if (!at) return Alert.alert('Geen positie', 'Zet je locatie aan, of download een gebied via Instellingen → Pistes offline.');
     setBusy(true);
     try {
-      const a = await downloadAround(at.lat, at.lon, 10, region?.name ?? null);
+      const a = await downloadAround(at.lat, at.lon, 7, region?.name ?? null);
       resetRegions();
       haptic.success();
       Alert.alert('Klaar', `${a.pistes} pistes en ${a.lifts} liften opgeslagen. Open de pistekaart opnieuw.`);
@@ -2509,11 +2535,16 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
           Nog geen pistes opgeslagen
         </T>
         <T size={14} color={t.c.muted} style={{ marginTop: 6 }}>
-          De pistekaart gebruikt de pistes en liften uit OpenStreetMap. Download ze één keer met internet; daarna werkt de kaart ook offline.
+          De pistekaart gebruikt de pistes en liften uit OpenStreetMap. Tijdens een opname downloadt de app ze vanzelf rond je positie; je kunt het ook hier doen. Daarna werkt de kaart ook offline.
         </T>
         <View style={{ marginTop: 12 }}>
           <Btn title={busy ? 'Bezig met downloaden…' : 'Download pistes rond mijn positie'} onPress={downloadHere} disabled={busy} />
         </View>
+        {!!osmError() && (
+          <T size={12} color={t.c.muted} style={{ marginTop: 10 }}>
+            {`Laatste poging mislukt: ${osmError()}`}
+          </T>
+        )}
       </ScrollView>
     );
 
