@@ -467,7 +467,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - Niet te testen in de container: of Android de geofences van de stations op tijd afgeeft. Android geofencing is "best effort" en kan enkele minuten vertraging hebben.
 - **Open vraag:** op de screenshot staan twee keer "Gisteren 0 m · 0×". Waren dat echte skidagen (dan is er een bug in de dagsamenvatting), of korte test-/lege opnames?
 
-## Update: hoogte met terreinmodel (nog niet gebouwd; komt in de build van vanavond)
+## Update: hoogte met terreinmodel (build 25)
 - **Probleem (9 dec, Seiser Alm):** het stationsbord zegt EURO 1.916 m. Onze app gaf 1882 m (−34 m), Ski Tracks 1845 m (−71 m). Tijdens het wachten bij de lift telde onze app ook een nep-afdaling van 0,3 km / 27 m.
 - **Oorzaak:** de OnePlus 12 heeft geen bruikbare barometer, dus alleen GPS-hoogte. Die zit vaak 20–70 m ernaast, met ±8–15 m ruis. De geoïdecorrectie (ronde 3) haalt alleen de systematische +49 m weg, niet deze fout.
 - **Oplossing: terreinmodel (DEM) als grondwaarheid:**
@@ -485,7 +485,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - tsc en alle 13 testscripts slagen.
 - **Niet te testen hier:** echte GPS-data van vandaag. Controleer het vanavond.
 
-## Update: pistenamen kwamen niet (nog niet gebouwd; komt in de build van vanavond)
+## Update: pistenamen kwamen niet (build 25)
 - **Melding (9 dec):** de afdalingen heetten "Afdaling 1, 2, …" in plaats van naar de piste, en de pistekaart zei "Nog geen pistes opgeslagen". De gebruiker verwachtte dat de app zelf de pistes rond zijn positie downloadt.
 - **Oorzaak:** de app had nog nooit pistedata binnengehaald.
   - Dat gebeurde alleen bij het openen van een dag, of met de knop. Die poging is op de telefoon mislukt.
@@ -504,7 +504,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Eenmalige reset (op verzoek van de gebruiker):** bij de eerste start van de nieuwe build worden alle opgeslagen pistegebieden (`osm_areas`) één keer gewist (`migration:osmWipe1` in `src/db.ts`), zodat het automatisch downloaden getest kan worden. De per dag opgeslagen koppelingen (`run_piste`) blijven.
 - Getest: tsc, testscripts en `expo export`. Overpass is vanuit de container niet bereikbaar, dus het downloaden zelf is niet getest.
 
-## Update: één dag = één opname, samenvoegen, GPS-gaten (nog niet gebouwd; komt in de build van vanavond)
+## Update: één dag = één opname, samenvoegen, GPS-gaten (build 25)
 - **Melding (9 dec):** de app begon midden op de dag een nieuwe dag, terwijl Ski Tracks de hele dag doorliep. Gemiddelden en totalen klopten daardoor niet; de topsnelheid (62,2 km/u) wel. Eerder: "na de pauze is de laatste rit niet geregistreerd".
 - **Oplossing:**
   - `startSession()` in `src/db.ts`: is er vandaag al een afgesloten opname, dan gaat die verder (`end` weer leeg) in plaats van dat er een nieuwe dag begint.
@@ -516,7 +516,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - De status "Pauze" op het startscherm heet nu "Stilstand"; het was geen pauzeknop.
 - Getest: tsc. De databasefuncties zijn niet getest in de container (expo-sqlite draait alleen op het toestel).
 
-## Update: gondel naar beneden telt niet meer als afdaling (nog niet gebouwd; komt in de build van vanavond)
+## Update: gondel naar beneden telt niet meer als afdaling (build 25)
 - **Gevonden bij de vraag over auto-stop (9 dec):** met de gondel of stoeltjeslift naar beneden telde als een afdaling. De hoogte daalt immers.
 - **Oplossing:** `isRideDown()` in `src/analysis.ts`. Een stuk omlaag is een liftrit als het:
   - minstens 400 m en 60 s duurt;
@@ -527,7 +527,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - Test `scripts/ridedown-test.ts` (in CI): 5 seeds, telkens 3 runs met en zonder gondel naar beneden, hoogtemeters gelijk (±30 m). Een rechte, versnellende schuss van 600 m blijft een afdaling. `simulate` 10/10 en alle 14 tests slagen.
 - **Auto-stop (vraag van de gebruiker):** de opname stopt alleen vanzelf bij het hotel (ingesteld, vanaf 14:00, na > 1 km weg geweest, 3 min binnen 200 m). Niet in de gondel naar beneden. Zonder hotel komt na 15:00 bij 60 min stilstand een stopherinnering.
 
-## Update: vergelijking met Ski Tracks op echte data (9 dec) + gemiddelde snelheid in beweging (nog niet gebouwd)
+## Update: vergelijking met Ski Tracks op echte data (9 dec) + gemiddelde snelheid in beweging (build 25)
 - De gebruiker stuurde de GPX van Ski Tracks van 9 dec (Seiser Alm, 4.245 punten, 10:44–15:33) plus de eindstand. **De GPX staat bewust niet in de repo** (openbaar, bevat locaties).
 - **Eindstand Ski Tracks:** 18 runs, ski vertical 2.345 m, lift 1.547 m, ski 14,4 km, gem. 24,6 km/u, max 62,2 km/u, hoogte 996–2.076 m.
   - Ski Tracks telt de gondel naar beneden (Seiser Alm Bahn, ~1.860 → 997 m) als afdaling. Zonder die rit: 17 runs en ~1.480 m.
@@ -545,7 +545,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - Controle zonder ground truth is niet mogelijk. Bekende liften navragen (dal- en bergstation) zou het beslissen.
   - Topsnelheid uit de GPX 59,9 km/u: de export heeft geen snelheidsveld. Onze eigen opname gaf, net als Ski Tracks, 62,2.
 
-## Update: hoogtes worden meegedownload met de pistes (nog niet gebouwd)
+## Update: hoogtes worden meegedownload met de pistes (build 25)
 - **Vraag (9 dec):** de hoogtes moeten mee worden geïmporteerd wanneer de pistes downloaden.
 - **Terreinmodel:** komt nu bij elke pistedownload mee:
   - "Download rond mijn positie" en "Pistes offline" (al zo);
@@ -558,7 +558,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - In `terrainAltitude` eindigt een liftrit op de officiële stationshoogte als die er is, anders op het terrein. Dat moet de ~15–20 m die we bij Panorama boven te laag zaten (1.994–1.999 tegen officieel 2.015) rechtzetten, als OSM daar `ele` heeft. Of dat zo is, kon ik niet controleren (Overpass is geblokkeerd vanuit de container).
 - Test (terrain-test): het bergstation ligt 12 m boven het terreinmodel en de rit eindigt binnen 4 m daarvan (het resterende verschil komt van het gladstrijken); parseEle en parseStations. Alle 14 testscripts en `expo export` slagen.
 
-## Update: seizoensoverzicht uitgebreid, "Naar mijn hotel", zonnebrandmelding (nog niet gebouwd)
+## Update: seizoensoverzicht uitgebreid, "Naar mijn hotel", zonnebrandmelding (build 25)
 - **Seizoensoverzicht** (Seizoen → kaart "Seizoensoverzicht", `RecapScreen`):
   - Nieuw blok "Je seizoen in cijfers": skidagen, afdalingen, verschillende pistes (met de verdeling per kleur), liftritten en verschillende liften, hoogtemeters omlaag/omhoog, km geskied/totaal, hoogste snelheid, langste afdaling en grootste drop (met datum), tijd op de piste en in de rij.
   - De deelafbeelding heeft een tweede rij: afdalingen · pistes · liftritten · uren op de piste.
@@ -574,7 +574,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
   - Schakelaar: Instellingen → Opnemen → Zonnebrandmelding (standaard aan).
 - Test `scripts/uv-test.ts` (in CI). Alle 15 testscripts, tsc en `expo export` slagen. Open-Meteo is vanuit de container niet bereikbaar, dus de echte UV-waarde is niet getest.
 
-## Update: stille hotelnavigatie, dagrapport, uitdagingen, notities, ghost (nog niet gebouwd)
+## Update: stille hotelnavigatie, dagrapport, uitdagingen, notities, ghost (build 25)
 - **Naar hotel, stil:** het afslagmoment komt nu ook als trilling, naast de stem (die blijft voor wie een oortje in heeft).
   - 1 lange trilling = afslag komt straks.
   - 3 korte = nu afslaan.
@@ -598,7 +598,8 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **Onbekend tot de eerste echte test:** of OxygenOS de achtergrondservice stopt terwijl de batterijoptimalisatie aan staat.
 
 ## Next step
-0. **Na de build van vanavond, nieuw:** zet "Naar hotel" aan met de telefoon op stil en voel of de trillingen op tijd komen. Kijk na het stoppen of het dagrapport komt, vul een notitie in, en probeer 👻 bij een piste die je vaker hebt gedaan.
+0. **Build 25 staat klaar** (https://github.com/Patrick-Ster/Ski-Tracker/releases/download/build-25/SkiTracker-25.apk). Bij de eerste start worden de opgeslagen pistegebieden eenmalig gewist, zodat je het automatisch downloaden test.
+0. **Na installatie, nieuw:** zet "Naar hotel" aan met de telefoon op stil en voel of de trillingen op tijd komen. Kijk na het stoppen of het dagrapport komt, vul een notitie in, en probeer 👻 bij een piste die je vaker hebt gedaan.
 0. **Vandaag na de build:** open de dag → ⋯ → Samenvoegen, zodat de twee opnames van 9 dec één dag worden. Vergelijk daarna met Ski Tracks: 8 runs, 5,5 km skiën, 929 m omlaag, gem. 26,8 km/u.
 0. **Pistenamen:** tik nu in de huidige build op "Download pistes rond mijn positie" en noteer de foutmelding als het mislukt. Na de build van vanavond moeten de namen vanzelf komen tijdens de opname.
 0. **Vandaag: feedback verzamelen, vanavond één build** (tussendoor gepusht met `[skip ci]`). Na die build: open de dag van vandaag. De hoogte bij EURO moet nu rond 1.910 m liggen, en de nep-afdaling bij de lift moet weg zijn.
@@ -638,3 +639,4 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
    - Nog open van build 12: weerblok, afspelen, deelafbeelding, gewicht.
    - Importeer een Ski Tracks-GPX en vergelijk de cijfers met Ski Tracks. Dat is de afstemming die nog openstaat.
 7. **Geparkeerd:** Strava, Health Connect, ronde 5 (widget, Wear OS).
+8. **Later, publicatie in de Play Store:** eigen naam en applicatie-ID, AAB-build, privacypagina, uitleg vóór achtergrondlocatie, eigen tegelprovider (sleutel via secret), pistedata per gebied zelf hosten, licentiescherm, gesloten test met 12 testers gedurende 14 dagen.
