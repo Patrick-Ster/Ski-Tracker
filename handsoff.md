@@ -729,6 +729,20 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - Import heet nu "Importeren uit een andere skiapp" (geen merknaam van een concurrent in de interface).
 - Let op bij publicatie: het tracks-import en de OpenSnowMap/Esri-bronnen in "Over" moeten nog op licentie/gebruiksvoorwaarden voor commercieel gebruik gecontroleerd worden (stap 8).
 
+## Update: licentiecheck externe bronnen voor commerciële Play Store-versie
+Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advies, voor elke bron de actuele voorwaarden zelf nalezen vóór publicatie.
+- Open-Meteo (api.open-meteo.com, archive-api): gratis API alleen voor niet-commercieel gebruik (< 10.000 calls/dag); commercieel = betaald abonnement. Data zelf CC BY 4.0 (attributie). BLOKKEREND voor een app die geld oplevert (ook Pro/advertenties).
+- Esri-tegels (server.arcgisonline.com: Topo, Imagery, Canvas, Hillshade) zonder API-sleutel: verouderde legacy-endpoints, geen duidelijke commerciële garantie; Esri stuurt aan op de API-sleutel-service. Aan te passen: ArcGIS Location Platform met sleutel (gratis tier) of andere leverancier.
+- OpenTopoMap (tile.opentopomap.org): CC-BY-SA, eigen gebruiksbeleid niet gevonden; zonder toestemming geen zwaar/commercieel gebruik.
+- OpenSnowMap-tegels (tiles.opensnowmap.org, alleen fallback zonder eigen OSM-laag): geen gebruiksvoorwaarden gevonden, beschermd tegen hergebruik; fallback verwijderen of toestemming vragen.
+- Overpass (overpass-api.de, kumi.systems, private.coffee): publieke instanties niet voor commerciële apps/veel gebruikers; per gebruiker gaat het via de eigen IP, maar beleid zegt: betaald of eigen server. Alternatief: eigen Overpass/extract per skigebied op eigen server of cachen.
+- Nominatim (nominatim.openstreetmap.org): publiek beleid beperkt (1 req/s, identificerende User-Agent, geen zware apps); alternatief eigen instantie of betaalde geocoder.
+- AWS Terrain Tiles (s3.amazonaws.com): open data, attributie vereist; waarschijnlijk oké, wel nalezen.
+- Zuid-Tirol WMS-luchtfoto: CC BY 4.0, attributie in de app aanwezig.
+- OSM-data zelf: ODbL, attributie aanwezig. Leaflet BSD-2, lettertypes SIL OFL: oké.
+- Lawinebulletins (lawis, slf, avalanche.report e.d.): alleen links, geen inhoud overgenomen: oké.
+- Advies/volgorde: (1) Open-Meteo commerciële licentie of ander weer-API, (2) kaartbronnen vervangen door sleutel-gebaseerde of zelf gehoste tegels (bijv. MapTiler/Stadia/Thunderforest met commerciële plan, of Esri met API-sleutel), (3) eigen Overpass-cache, (4) in-app attributie bijwerken.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
