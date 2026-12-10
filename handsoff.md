@@ -705,6 +705,13 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - Per lift: naam mag 2 regels, wachttijd staat eronder, rechts alleen "N×".
 - Afdalingenlijst: kengetallen als losse stukjes die netjes doorlopen (geen breuk midden in "4m 23s"), pistenaam max. 2 regels.
 
+## Update: UI-audit op inconsistenties (nog niet gebouwd)
+- Namen in lijsten (pistes, liften, hutten, navigatie-aanwijzing, ghost-titel, schermtitel) mogen 2 regels in plaats van afknippen op 1.
+- Tekstvelden: één `inputStyle(t)` (hoogte 48, thema-radius, themafont, surface-achtergrond); eerder 44/46/48 hoog, radius 10 vs thema, sommige zonder themafont.
+- Chips/knoppen met vaste hoogte → `minHeight` (groeien mee bij grote tekst).
+- Seizoenskaart en deelkaart-chips gebruikten systeemfont met vet; nu `Sx` (themafont, schaalt niet mee met systeemlettergrootte). Kleinste teksten (9–10 px) naar 11.
+- Niet gedaan: onderrand-inset onder systeemnavigatie (geen safe-area lib; paddingBottom 48 blijft).
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

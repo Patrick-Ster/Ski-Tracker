@@ -473,6 +473,21 @@ function T({
   );
 }
 
+/** Text for dark overlays and captured cards: theme font, never scaled by the system font size. */
+function Sx({ k = 'body', style, children, numberOfLines }: { k?: 'body' | 'medium' | 'semibold' | 'heading' | 'display'; style?: StyleProp<TextStyle>; children: ReactNode; numberOfLines?: number }) {
+  const t = useTheme();
+  return (
+    <Text allowFontScaling={false} numberOfLines={numberOfLines} style={[{ fontFamily: t.f[k] }, style]}>
+      {children}
+    </Text>
+  );
+}
+
+/** One look for every text field. */
+function inputStyle(t: Theme, extra?: ViewStyle): TextStyle {
+  return { height: 48, borderRadius: t.radius, borderWidth: 1, borderColor: t.c.divider, backgroundColor: t.c.surface, paddingHorizontal: 12, color: t.c.text, fontFamily: t.f.body, fontSize: 15, ...(extra as TextStyle) };
+}
+
 function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();
   return (
@@ -1076,7 +1091,7 @@ function HomeScreen({
       {/* status + start */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, gap: 10 }}>
         <View style={{ flex: 1 }}>
-          <T kind="heading" size={20} numberOfLines={1}>
+          <T kind="heading" size={20} numberOfLines={2}>
             {label(t, title)}
           </T>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
@@ -1615,7 +1630,7 @@ function WeatherCard({ w, status }: { w: DayWeather | null; status: string; firs
               </T>
             </View>
           ))}
-          <T size={10} color={t.c.muted} style={{ marginTop: 4 }}>
+          <T size={11} color={t.c.muted} style={{ marginTop: 4 }}>
             Modeldata Open-Meteo.com (CC BY 4.0), op de hoogte van je hoogste en laagste punt.
           </T>
         </Card>
@@ -1703,9 +1718,9 @@ function ShareModal({ visible, onClose, analysis, title, subtitle, pistes }: { v
     <Pressable
       key={k}
       onPress={onPress}
-      style={{ paddingHorizontal: 14, height: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: variant === k ? '#FFFFFF' : 'rgba(255,255,255,0.15)' }}
+      style={{ paddingHorizontal: 14, minHeight: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: variant === k ? '#FFFFFF' : 'rgba(255,255,255,0.15)' }}
     >
-      <Text style={{ color: variant === k ? '#000' : '#FFF', fontWeight: '600' }}>{txt}</Text>
+      <Sx k="semibold" style={{ color: variant === k ? '#000' : '#FFF', fontSize: 14 }}>{txt}</Sx>
     </Pressable>
   );
   // the card keeps its own size (it is captured at 1080 px wide); on screen it is scaled to fit between chips and buttons
@@ -2451,7 +2466,7 @@ function PisteHistory({ name, history, current, mine }: { name: string; history:
             <IconButton onPress={() => setGhost(null)} label="Sluiten">
               <BackIcon color={t.c.text} />
             </IconButton>
-            <T kind="semibold" size={17} style={{ flex: 1 }} numberOfLines={1}>
+            <T kind="semibold" size={17} style={{ flex: 1 }} numberOfLines={2}>
               {`Ghost · ${name}`}
             </T>
           </View>
@@ -2476,7 +2491,7 @@ function NoteCard({ id }: { id: number }) {
       saveNote(id, next);
       return next;
     });
-  const input = { borderWidth: 1, borderColor: t.c.divider, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, color: t.c.text, fontSize: 15 } as const;
+  const input = inputStyle(t, { height: undefined, paddingVertical: 10 });
   return (
     <Card style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -2514,7 +2529,7 @@ function Chip({ on, title, onPress }: { on: boolean; title: string; onPress: () 
       accessibilityState={{ selected: on }}
       style={({ pressed }) => ({
         paddingHorizontal: 14,
-        height: 38,
+        minHeight: 38,
         borderRadius: 19,
         justifyContent: 'center',
         backgroundColor: on ? t.c.primary : t.c.surface,
@@ -2630,7 +2645,7 @@ function ClosuresModal({ visible, area, onClose, onChange }: { visible: boolean;
         <T size={13} color={t.c.muted} style={{ marginTop: 4 }}>
           Zet een lift of piste op dicht en de routeplanner en de navigatie naar je hotel gaan eromheen. Dit geldt alleen vandaag; morgen staat alles weer open.
         </T>
-        <TextInput value={q} onChangeText={setQ} placeholder="Zoek een lift of piste" placeholderTextColor={t.c.muted} style={{ marginTop: 12, height: 44, borderRadius: t.radius, borderWidth: 1, borderColor: t.c.divider, paddingHorizontal: 12, color: t.c.text, fontSize: 15 }} />
+        <TextInput value={q} onChangeText={setQ} placeholder="Zoek een lift of piste" placeholderTextColor={t.c.muted} style={inputStyle(t, { marginTop: 12 })} />
         <ScrollView style={{ flex: 1, marginTop: 8 }} keyboardShouldPersistTaps="handled">
           <SectionTitle>Liften</SectionTitle>
           {lifts.length === 0 && <T size={13} color={t.c.muted}>Geen liften gevonden.</T>}
@@ -2944,7 +2959,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
         onChangeText={setQuery}
         placeholder="Zoek een piste, lift of hut…"
         placeholderTextColor={t.c.muted}
-        style={{ marginTop: 10, height: 46, borderRadius: t.radius, borderWidth: 1, borderColor: t.c.divider, paddingHorizontal: 12, color: t.c.text, backgroundColor: t.c.surface, fontSize: 15 }}
+        style={inputStyle(t, { marginTop: 10 })}
       />
       {results.length > 0 && (
         <Card>
@@ -2958,7 +2973,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
               style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}
             >
               {x.diff ? <DiffDot diff={x.diff} /> : <T size={14}>{x.sub === 'lift' ? '🚡' : '🍽️'}</T>}
-              <T kind="semibold" size={14} style={{ flex: 1 }} numberOfLines={1}>
+              <T kind="semibold" size={14} style={{ flex: 1 }} numberOfLines={2}>
                 {x.label}
               </T>
               <T size={12} color={t.c.muted}>
@@ -3011,7 +3026,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
                   {i === stops.length - 1 ? '🏁' : String(i + 1)}
                 </T>
               </View>
-              <T kind="semibold" size={15} style={{ flex: 1 }} numberOfLines={1}>
+              <T kind="semibold" size={15} style={{ flex: 1 }} numberOfLines={2}>
                 {x.label}
               </T>
               <Pressable onPress={() => setStops((cur) => cur.filter((_, k) => k !== i))} hitSlop={10} accessibilityLabel={`Verwijder ${x.label}`}>
@@ -3135,7 +3150,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
               placeholder={stops.map((x) => x.label).join(' → ')}
               placeholderTextColor={t.c.muted}
               autoFocus
-              style={{ marginTop: 12, height: 46, borderRadius: t.radius, borderWidth: 1, borderColor: t.c.divider, paddingHorizontal: 12, color: t.c.text, fontSize: 15 }}
+              style={inputStyle(t, { marginTop: 12 })}
             />
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
               <Btn title="Annuleer" kind="secondary" onPress={() => setSaving(false)} flex />
@@ -3409,13 +3424,13 @@ function NavScreen({ onBack }: { onBack: () => void }) {
                 <T kind="heading" size={24} color={fg} numberOfLines={2} adjustsFontSizeToFit>
                   {nm.m.title}
                 </T>
-                <T kind="semibold" size={15} color={fg} numberOfLines={1}>
+                <T kind="semibold" size={15} color={fg} numberOfLines={2}>
                   {nm.m.hint}
                 </T>
               </View>
             </View>
             {cur && (
-              <T size={13} color={fg} style={{ marginTop: 8, opacity: 0.85 }} numberOfLines={1}>
+              <T size={13} color={fg} style={{ marginTop: 8, opacity: 0.85 }} numberOfLines={2}>
                 {`Nu: ${legTitle(cur)} · nog ${distText(info?.legLeft ?? cur.dist)}`}
               </T>
             )}
@@ -3631,8 +3646,8 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
       {/* the shareable card */}
       <View style={{ alignItems: 'center', marginTop: 8 }}>
         <View ref={ref} collapsable={false} style={{ width: W, backgroundColor: '#0B1117', borderRadius: 18, padding: 12, overflow: 'hidden' }}>
-          <Text style={{ color: '#7FD3F7', fontSize: 12, fontWeight: '700', letterSpacing: 2 }}>SKITRACKER · SEIZOEN</Text>
-          <Text style={{ color: '#FFFFFF', fontSize: 34, fontWeight: '800', marginTop: 2 }}>{season}</Text>
+          <Sx k="semibold" style={{ color: '#7FD3F7', fontSize: 11, letterSpacing: 2 }}>SKITRACKER · SEIZOEN</Sx>
+          <Sx k="display" style={{ color: '#FFFFFF', fontSize: 34, marginTop: 2 }}>{season}</Sx>
           <View style={{ flexDirection: 'row', marginTop: 8, marginBottom: 10 }}>
             {(
               [
@@ -3643,10 +3658,10 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
               ] as const
             ).map(([v, l]) => (
               <View key={l} style={{ flex: 1 }}>
-                <Text style={{ color: '#FFFFFF', fontSize: 19, fontWeight: '800' }} numberOfLines={1} adjustsFontSizeToFit>
+                <Sx k="display" style={{ color: '#FFFFFF', fontSize: 19 }} numberOfLines={1}>
                   {v}
-                </Text>
-                <Text style={{ color: '#9FB3C2', fontSize: 10 }}>{l}</Text>
+                </Sx>
+                <Sx k="medium" style={{ color: '#9FB3C2', fontSize: 11 }}>{l}</Sx>
               </View>
             ))}
           </View>
@@ -3660,10 +3675,10 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
               ] as const
             ).map(([v, l]) => (
               <View key={l} style={{ flex: 1 }}>
-                <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '800' }} numberOfLines={1} adjustsFontSizeToFit>
+                <Sx k="display" style={{ color: '#FFFFFF', fontSize: 19 }} numberOfLines={1}>
                   {v}
-                </Text>
-                <Text style={{ color: '#9FB3C2', fontSize: 10 }}>{l}</Text>
+                </Sx>
+                <Sx k="medium" style={{ color: '#9FB3C2', fontSize: 11 }}>{l}</Sx>
               </View>
             ))}
           </View>
@@ -3675,10 +3690,10 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
             </View>
           )}
           <View style={{ marginTop: 10, gap: 2 }}>
-            {pistes[0] && <Text style={{ color: '#DDE7EE', fontSize: 12 }}>{`⭐ Favoriete piste: ${pistes[0].name} (${pistes[0].n}×)`}</Text>}
-            {hutName && <Text style={{ color: '#DDE7EE', fontSize: 12 }}>{`🍽️ Favoriete hut: ${hutName}`}</Text>}
-            {best && <Text style={{ color: '#DDE7EE', fontSize: 12 }}>{`🏆 Beste dag: ${shortDate(best.start)} · ${int(best.stats.descent)} m`}</Text>}
-            {medals.length > 0 && <Text style={{ color: '#DDE7EE', fontSize: 12 }}>{`${medals.map((m) => m.emoji).join(' ')}`}</Text>}
+            {pistes[0] && <Sx style={{ color: '#DDE7EE', fontSize: 12 }}>{`⭐ Favoriete piste: ${pistes[0].name} (${pistes[0].n}×)`}</Sx>}
+            {hutName && <Sx style={{ color: '#DDE7EE', fontSize: 12 }}>{`🍽️ Favoriete hut: ${hutName}`}</Sx>}
+            {best && <Sx style={{ color: '#DDE7EE', fontSize: 12 }}>{`🏆 Beste dag: ${shortDate(best.start)} · ${int(best.stats.descent)} m`}</Sx>}
+            {medals.length > 0 && <Sx style={{ color: '#DDE7EE', fontSize: 12 }}>{`${medals.map((m) => m.emoji).join(' ')}`}</Sx>}
           </View>
         </View>
       </View>
@@ -3794,7 +3809,7 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
           {pistes.map((p) => (
             <View key={p.piste_key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <DiffDot diff={p.diff as Difficulty | null} />
-              <T kind="semibold" size={15} style={{ flex: 1 }} numberOfLines={1}>
+              <T kind="semibold" size={15} style={{ flex: 1 }} numberOfLines={2}>
                 {p.name}
               </T>
               <T size={13} color={t.c.muted}>{`${p.n}×`}</T>
@@ -3962,7 +3977,7 @@ function SeasonScreen({
           <Card>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={{ flex: 1 }}>
-                <T kind="semibold" size={15} numberOfLines={1}>
+                <T kind="semibold" size={15} numberOfLines={2}>
                   {r.name}
                 </T>
                 <T size={12} color={t.c.muted}>
@@ -3988,7 +4003,7 @@ function SeasonScreen({
               return (
                 <View key={w.key} style={{ paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-                    <T kind="semibold" size={14} style={{ flex: 1 }} numberOfLines={1}>
+                    <T kind="semibold" size={14} style={{ flex: 1 }} numberOfLines={2}>
                       {w.name}
                     </T>
                     <T size={12} color={t.c.muted}>{`${w.n}× · gem. ${nl1(w.avg / 60)} min`}</T>
@@ -3999,7 +4014,7 @@ function SeasonScreen({
                       return (
                         <View key={h} style={{ flex: 1, alignItems: 'center' }}>
                           <View style={{ width: '80%', height: x ? Math.max(3, (x.avg / max) * 22) : 2, borderRadius: 2, backgroundColor: x ? (x.avg > 300 ? t.c.rec : t.c.accent) : t.c.divider }} />
-                          <T size={9} color={t.c.muted}>
+                          <T size={11} color={t.c.muted}>
                             {h}
                           </T>
                         </View>
@@ -4337,7 +4352,7 @@ function BreaksCard({ breaks }: { breaks: ReturnType<typeof findBreaks> }) {
           <View key={b.start} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
             <T size={18}>{b.lunch ? '🍽️' : b.hut ? '☕' : '⏸️'}</T>
             <View style={{ flex: 1 }}>
-              <T kind="semibold" size={14} numberOfLines={1}>
+              <T kind="semibold" size={14} numberOfLines={2}>
                 {`${b.lunch ? 'Lunch' : 'Pauze'}${b.hut ? ` · ${b.hut.name}` : ''}`}
               </T>
               <T size={12} color={t.c.muted}>{`${clock(b.start)}–${clock(b.end)} · ${Math.round((b.end - b.start) / 60000)} min`}</T>
@@ -4658,7 +4673,7 @@ function MedalGrid({ medals, onOpen }: { medals: Medal[]; onOpen: (dayId: number
           <T kind="semibold" size={12} style={{ textAlign: 'center' }} color={m.earned ? t.c.text : t.c.muted} numberOfLines={2}>
             {m.title}
           </T>
-          <T size={10} color={t.c.muted} style={{ textAlign: 'center' }} numberOfLines={2}>
+          <T size={11} color={t.c.muted} style={{ textAlign: 'center' }} numberOfLines={2}>
             {m.earned ? shortDate(m.earned.t) : m.progress ?? m.how}
           </T>
         </Pressable>
@@ -4761,7 +4776,7 @@ function NearbyList({ items }: { items: NearbyTodo[] }) {
         <View key={x.piste.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
           <DiffDot diff={x.piste.diff} />
           <View style={{ flex: 1 }}>
-            <T kind="semibold" size={14} numberOfLines={1}>
+            <T kind="semibold" size={14} numberOfLines={2}>
               {x.piste.name}
             </T>
             <T size={12} color={t.c.muted} numberOfLines={1}>
@@ -4958,7 +4973,7 @@ function CollectScreen({ regionKey, onBack }: { regionKey: string; onBack: () =>
             {list.map((p, i) => (
               <View key={p.key} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, gap: 8 }}>
                 <DiffDot diff={p.diff} size={10} />
-                <T size={14} style={{ flex: 1 }} numberOfLines={1}>
+                <T size={14} style={{ flex: 1 }} numberOfLines={2}>
                   {p.name}
                 </T>
                 {show === 'done' && (
@@ -5025,7 +5040,7 @@ function TripScreen({ tripKey, onBack, onOpen }: { tripKey: string; onBack: () =
             onSubmitEditing={save}
             placeholder="Bv. Val Gardena 2026"
             placeholderTextColor={t.c.muted}
-            style={{ flex: 1, height: 48, backgroundColor: t.c.surface, color: t.c.text, borderRadius: 10, paddingHorizontal: 10, fontFamily: t.f.body, fontSize: 16, borderWidth: 1, borderColor: t.c.divider }}
+            style={inputStyle(t, { flex: 1 })}
           />
           <Btn title="OK" onPress={save} height={44} />
         </View>
@@ -5281,7 +5296,7 @@ function OfflineSection() {
           placeholderTextColor={t.c.muted}
           onSubmitEditing={search}
           returnKeyType="search"
-          style={{ flex: 1, height: 48, backgroundColor: t.c.bg, color: t.c.text, borderRadius: 10, paddingHorizontal: 12, fontFamily: t.f.body, fontSize: 15, borderWidth: 1, borderColor: t.c.divider }}
+          style={inputStyle(t, { flex: 1 })}
         />
         <Btn title={busy === 'search' ? '…' : 'Download'} kind="secondary" onPress={search} disabled={busy != null || !q.trim()} height={48} />
       </View>
@@ -5297,7 +5312,7 @@ function OfflineSection() {
               style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, gap: 8 }}
             >
               <View style={{ flex: 1 }}>
-                <T kind="semibold" size={14} numberOfLines={1}>
+                <T kind="semibold" size={14} numberOfLines={2}>
                   {a.name ?? `Rond ${a.lat.toFixed(2)}, ${a.lon.toFixed(2)}`}
                 </T>
                 <T size={12} color={t.c.muted}>
