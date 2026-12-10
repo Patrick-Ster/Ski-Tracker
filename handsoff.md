@@ -719,6 +719,12 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - Kleur: themakleuren `good` (groen) en `star` (sterren) in alle drie de thema's; vaste groen/goud uit App.tsx. Witte/donkere vaste kleuren op overlays en deelkaarten blijven bewust vast.
 - Risico: alles is alleen in code gecontroleerd; letterlijk 1-2 px groter, dus kijk op de telefoon naar krappe rijen (ghost-tabel, chips, dagoverzicht).
 
+## Update: pistekaart-stijl ("Pistekaart" basislaag) (nog niet gebouwd)
+- The goal: een schematische 2D-kaart per skigebied, in de stijl van een pistekaart, uit eigen OSM-data (de skiresort-panoramaplaten zijn auteursrechtelijk beschermd en niet gekoppeld aan GPS, dus niet gebruikt).
+- `src/pisteMapHtml.ts`: nieuwe basislaag "Pistekaart" (standaard; opslagsleutel `pbase2`): lichte sneeuwachtergrond met Esri-reliëf (alleen online), pistes dik met witte rand (zwart = echt donker), liften als zwarte lijn met witte stationsbolletjes en naamlabel vanaf zoom 14, geen richtingspijlen, lichte legenda, basislagenbalk scrollt horizontaal. Andere lagen werken als voorheen. `draw()` tekent opnieuw bij laagwissel.
+- Gecontroleerd met voorbeeldgeometrie in Chromium (geen echte Seiser Alm-data in de container); nog niet op een toestel gezien.
+- Nog niet gedaan: deel/exporteer als plaatje, hutten-iconen, terreinreliëf offline.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

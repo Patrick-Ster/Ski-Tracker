@@ -18,7 +18,7 @@ export function buildPisteMapHtml(area: OsmArea, t: Theme): string {
     huts: (area.huts ?? []).map((h) => [h.lat, h.lon, h.name, h.kind]),
     diff: DIFF_COLOR(t),
     liftLine: t.dark ? '#C9D2DB' : '#333333',
-    defaultBase: t.darkMap ? 'Donker' : 'Terrein',
+    defaultBase: 'Pistekaart',
     ui: { bg: t.c.surface, text: t.c.text, muted: t.c.muted, accent: t.c.accent, border: t.c.divider, onAccent: t.dark ? '#06222E' : '#FFFFFF' },
   });
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
@@ -31,10 +31,13 @@ html,body,#m{margin:0;height:100%;background:${t.c.surface};font-family:sans-ser
 .bar{position:absolute;z-index:1000;display:flex;gap:4px;background:${t.c.surface};border:1px solid ${t.c.divider};border-radius:10px;padding:3px}
 .bar button{border:0;background:transparent;color:${t.c.text};font-size:12px;font-weight:600;padding:8px 9px;border-radius:8px;min-height:32px}
 .bar button.on{background:${t.c.accent};color:${t.dark ? '#06222E' : '#FFFFFF'}}
-#bases{top:8px;left:8px;flex-wrap:wrap;max-width:calc(100% - 24px)}
+#bases{top:8px;left:8px;flex-wrap:nowrap;overflow-x:auto;max-width:calc(100% - 24px);scrollbar-width:none}
+#bases button{white-space:nowrap;flex:none}
 #me{bottom:30px;left:8px}
 #me button{font-size:18px;padding:6px 10px}
 .hs-light{mix-blend-mode:multiply;opacity:.45}
+.hs-snow{mix-blend-mode:multiply;opacity:.6}
+.lbl.lift{background:#1A1A1A;color:#fff;font-size:10px;padding:0 5px}
 .hs-dark{mix-blend-mode:screen;opacity:.35}
 .leaflet-control-attribution{font-size:9px;line-height:1.3;max-width:100%}
 #legend{position:absolute;z-index:1000;bottom:30px;right:8px;background:${t.c.surface};border:1px solid ${t.c.divider};border-radius:8px;padding:5px 7px;font-size:11px;color:${t.c.text};line-height:1.5}
@@ -58,45 +61,56 @@ if(window.L){document.getElementById('off').remove();
 var m=L.map('m',{zoomControl:false,preferCanvas:true,attributionControl:true});
 m.attributionControl.setPrefix(false);
 ${BASES_JS}
+// own 'Pistekaart' style: pale snow with relief shading (online); pistes and lifts drawn on top like a trail map
+var b2={'Pistekaart':L.layerGroup([L.tileLayer(ESRI+'Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:16,className:'hs-snow',attribution:'Reliëf © Esri'})])};
+Object.keys(bases).forEach(function(k){b2[k]=bases[k]});bases=b2;
 var all=[];d.pistes.forEach(function(p){p.l.forEach(function(g){g.forEach(function(x){all.push(x)})})});d.lifts.forEach(function(l){l.l.forEach(function(g){g.forEach(function(x){all.push(x)})})});
 var bounds=all.length?L.latLngBounds(all):null;
 if(bounds&&inST([bounds.getCenter().lat,bounds.getCenter().lng])) bases['Luchtfoto']=stOrtho();
-var base=store.get('pbase',d.defaultBase); if(!bases[base]) base=d.defaultBase;
+var base=store.get('pbase2',d.defaultBase); if(!bases[base]) base=d.defaultBase;
 bases[base].addTo(m);
+var pm=false;function setBase(){pm=base==='Pistekaart';m.getContainer().style.background=pm?'#EEF3F8':''}setBase();
 var vec=L.layerGroup().addTo(m), labels=L.layerGroup(), arrows=L.layerGroup();
 function popup(html){return '<div class="pop">'+html+'</div>'}
 function bearing(a,b){var y=Math.sin((b[1]-a[1])*Math.PI/180)*Math.cos(b[0]*Math.PI/180),x=Math.cos(a[0]*Math.PI/180)*Math.sin(b[0]*Math.PI/180)-Math.sin(a[0]*Math.PI/180)*Math.cos(b[0]*Math.PI/180)*Math.cos((b[1]-a[1])*Math.PI/180);return Math.atan2(y,x)*180/Math.PI}
 function len(g){var s=0;for(var i=1;i<g.length;i++)s+=m.distance(g[i-1],g[i]);return s}
+function col(k){return pm&&(k==='advanced'||k==='expert')?'#1A1A1A':(d.diff[k]||d.diff.unknown)}
+function draw(){
+vec.clearLayers();labels.clearLayers();arrows.clearLayers();
 d.pistes.forEach(function(p,i){
- var c=d.diff[p.d]||d.diff.unknown, off=p.d==='freeride'||p.d==='extreme';
+ var c=col(p.d), off=p.d==='freeride'||p.d==='extreme';
  var html=popup('<b>'+esc(p.n||'Piste zonder naam')+'</b>'+(p.w?'<br>'+esc(p.w):'')+(off?'<br>Buiten de piste, niet in routes':'<button onclick="post({dest:{t:\\'p\\',i:'+i+'}});m.closePopup()">Route naar begin van deze piste</button>'));
- p.a.forEach(function(g){L.polygon(g,{color:c,weight:1,opacity:.5,fillColor:c,fillOpacity:.12,bubblingMouseEvents:false}).bindPopup(html).addTo(vec)});
+ p.a.forEach(function(g){L.polygon(g,{color:c,weight:1,opacity:.5,fillColor:c,fillOpacity:pm?.2:.12,bubblingMouseEvents:false}).bindPopup(html).addTo(vec)});
  var longest=null,ll=0;
- p.l.forEach(function(g){L.polyline(g,{color:c,weight:4,opacity:.75,dashArray:off?'4 6':null,bubblingMouseEvents:false}).bindPopup(html).addTo(vec);
+ p.l.forEach(function(g){if(pm&&!off)L.polyline(g,{color:'#FFFFFF',weight:9,opacity:.95,interactive:false}).addTo(vec);L.polyline(g,{color:c,weight:pm?5:4,opacity:pm?1:.75,dashArray:off?'4 6':null,bubblingMouseEvents:false}).bindPopup(html).addTo(vec);
   var n=len(g); if(n>ll){ll=n;longest=g}
   // arrows in skiing direction on longer pieces
-  if(n>250&&g.length>1){var k=Math.floor(g.length/2),a=g[Math.max(0,k-1)],b=g[Math.min(g.length-1,k)];if(a[0]===b[0]&&a[1]===b[1]){a=g[0];b=g[g.length-1]}
+  if(!pm&&n>250&&g.length>1){var k=Math.floor(g.length/2),a=g[Math.max(0,k-1)],b=g[Math.min(g.length-1,k)];if(a[0]===b[0]&&a[1]===b[1]){a=g[0];b=g[g.length-1]}
    L.marker([(a[0]+b[0])/2,(a[1]+b[1])/2],{interactive:false,icon:L.divIcon({className:'',html:'<div class="arr" style="color:'+c+';transform:rotate('+(bearing(a,b)-90)+'deg)">➤</div>',iconSize:[14,14],iconAnchor:[7,7]})}).addTo(arrows)}
  });
  if(p.n&&longest){var mid=longest[Math.floor(longest.length/2)];L.tooltip({permanent:true,direction:'center',className:'lbl',interactive:false}).setLatLng(mid).setContent(esc(p.n)).addTo(labels)}
 });
 d.lifts.forEach(function(l,i){
  var html=popup('<b>'+esc(l.n)+'</b><br>Lift'+(l.h?'<br>Open: '+esc(l.h):'')+'<button onclick="post({dest:{t:\\'l\\',i:'+i+'}});m.closePopup()">Route naar deze lift</button>');
- l.l.forEach(function(g){L.polyline(g,{color:d.liftLine,weight:3,opacity:.9,dashArray:'2 5',bubblingMouseEvents:false}).bindPopup(html).addTo(vec);
-  if(g.length>1){var mid=g[Math.floor(g.length/2)];L.tooltip({permanent:true,direction:'center',className:'lbl',interactive:false}).setLatLng(mid).setContent('🚡 '+esc(l.n)).addTo(labels)}});
+ l.l.forEach(function(g){L.polyline(g,{color:pm?'#1A1A1A':d.liftLine,weight:pm?2.5:3,opacity:.95,dashArray:pm?null:'2 5',bubblingMouseEvents:false}).bindPopup(html).addTo(vec);
+  if(pm&&g.length>1){[g[0],g[g.length-1]].forEach(function(e){L.circleMarker(e,{radius:4,color:'#1A1A1A',weight:2,fillColor:'#FFFFFF',fillOpacity:1,interactive:false}).addTo(vec)})}
+  if(g.length>1){var mid=g[Math.floor(g.length/2)];L.tooltip({permanent:true,direction:'center',className:pm?'lbl lift':'lbl',interactive:false}).setLatLng(mid).setContent((pm?'':'🚡 ')+esc(l.n)).addTo(labels)}});
 });
 d.huts.forEach(function(h,i){L.circleMarker([h[0],h[1]],{radius:7,color:'#FFFFFF',weight:2,fillColor:h[3]==='hut'?'#8B5A2B':'#E08A00',fillOpacity:1,bubblingMouseEvents:false})
  .bindPopup(popup('<b>'+esc(h[2])+'</b><br>'+(h[3]==='hut'?'Berghut':h[3]==='cafe'?'Café':h[3]==='bar'?'Bar':'Restaurant')+'<button onclick="post({dest:{t:\\'h\\',i:'+i+'}});m.closePopup()">Route hierheen</button>')).addTo(vec)});
+}
+draw();
 m.attributionControl.addAttribution('Pistes © OpenStreetMap-bijdragers (ODbL)');
-function zoomed(){var z=m.getZoom();if(z>=15){labels.addTo(m);arrows.addTo(m)}else{m.removeLayer(labels);m.removeLayer(arrows)}}
+function zoomed(){var z=m.getZoom();if(z>=(pm?14:15)){labels.addTo(m);arrows.addTo(m)}else{m.removeLayer(labels);m.removeLayer(arrows)}}
 m.on('zoomend',zoomed);
 // tap on an empty spot: route to here, or plan from here
 m.on('click',function(e){var a=+e.latlng.lat.toFixed(5),o=+e.latlng.lng.toFixed(5);
  L.popup().setLatLng(e.latlng).setContent(popup('<button onclick="post({dest:{t:\\'pt\\',a:'+a+',o:'+o+'}});m.closePopup()">Route hierheen</button><button class="sec" onclick="post({start:['+a+','+o+']});m.closePopup()">Start hier</button>')).openOn(m)});
-document.getElementById('legend').innerHTML=[['novice','groen'],['easy','blauw'],['intermediate','rood'],['advanced','zwart']].map(function(x){return '<div><i style="background:'+d.diff[x[0]]+'"></i>'+x[1]+'</div>'}).join('')+'<div><i style="background:'+d.liftLine+';height:2px"></i>lift</div>';
+function legend(){var lg=document.getElementById('legend');lg.style.background=pm?'rgba(255,255,255,.92)':d.ui.bg;lg.style.color=pm?'#111':d.ui.text;lg.innerHTML=[['novice','groen'],['easy','blauw'],['intermediate','rood'],['advanced','zwart']].map(function(x){return '<div><i style="background:'+col(x[0])+'"></i>'+x[1]+'</div>'}).join('')+'<div><i style="background:'+(pm?'#1A1A1A':d.liftLine)+';height:2px"></i>lift</div>'}
+legend();
 function buttons(){var b=document.getElementById('bases');b.innerHTML='';
  Object.keys(bases).forEach(function(k){var e=document.createElement('button');e.textContent=k;if(k===base)e.className='on';
-  e.onclick=function(){m.removeLayer(bases[base]);base=k;bases[base].addTo(m);store.set('pbase',k);buttons()};b.appendChild(e)})}
+  e.onclick=function(){m.removeLayer(bases[base]);base=k;bases[base].addTo(m);store.set('pbase2',k);setBase();draw();legend();zoomed();buttons()};b.appendChild(e)})}
 buttons();
 // --- your position, start point and route (called from the app) ---
 var me=null,meAcc=null,follow=true,startMk=null,route=L.layerGroup().addTo(m),routeLegs=[],nav=false,hi=null,routePts=[];
