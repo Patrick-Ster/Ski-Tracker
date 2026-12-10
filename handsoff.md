@@ -712,6 +712,13 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - Seizoenskaart en deelkaart-chips gebruikten systeemfont met vet; nu `Sx` (themafont, schaalt niet mee met systeemlettergrootte). Kleinste teksten (9–10 px) naar 11.
 - Niet gedaan: onderrand-inset onder systeemnavigatie (geen safe-area lib; paddingBottom 48 blijft).
 
+## Update: ontwerp-opruimronde (nog niet gebouwd)
+- Onderrand: `react-native-safe-area-context` (~5.11.1, direct dependency); root-view krijgt `paddingBottom: insets.bottom` zodat lijsten niet onder de systeemnavigatie lopen; bovenrand gebruikt `insets.top`.
+- Typografie: tekstgroottes teruggebracht tot een schaal 12 / 14 / 16 / 18 / 20 / 22 / 24 (+ cijfers 30+); 10-11 → 12, 13 → 14, 15 → 16, 17 → 18 (106 plekken). Ghost-tabelkolommen 60 breed.
+- Afstanden: gap/margin/padding 6 → 8, 10 → 12, 14 → 16 (116 plekken).
+- Kleur: themakleuren `good` (groen) en `star` (sterren) in alle drie de thema's; vaste groen/goud uit App.tsx. Witte/donkere vaste kleuren op overlays en deelkaarten blijven bewust vast.
+- Risico: alles is alleen in code gecontroleerd; letterlijk 1-2 px groter, dus kijk op de telefoon naar krappe rijen (ghost-tabel, chips, dagoverzicht).
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

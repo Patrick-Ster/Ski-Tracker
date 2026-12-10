@@ -36,6 +36,8 @@ export type Theme = {
     pisteBlackBorder: string;
     pisteGreen: string;
     pisteOrange: string; // freeride / extreme
+    good: string; // success / arrived banner
+    star: string; // rating stars
     speed: [string, string, string, string, string]; // map colours <15, 15-30, 30-45, 45-60, 60+ km/h
   };
   f: {
@@ -88,6 +90,8 @@ export const THEMES: Record<ThemeId, Theme> = {
       pisteBlackBorder: '#F2F6FA',
       pisteGreen: '#3FBF6B',
       pisteOrange: '#FFA54F',
+      good: '#1E8E3E',
+      star: '#F5B301',
       speed: ['#3B6FB6', '#55A868', '#E1C340', '#F08A24', '#C8102E'],
     },
     f: { display: 'SG-700', heading: 'SG-700', body: 'Inter-400', medium: 'Inter-500', semibold: 'Inter-600' },
@@ -131,6 +135,8 @@ export const THEMES: Record<ThemeId, Theme> = {
       pisteBlackBorder: '#0A0A0A',
       pisteGreen: '#1E8E3E',
       pisteOrange: '#E8731A',
+      good: '#1E8E3E',
+      star: '#F5B301',
       speed: ['#3B6FB6', '#55A868', '#E1C340', '#F08A24', '#C8102E'],
     },
     f: { display: 'Archivo-900', heading: 'Archivo-900', body: 'Archivo-500', medium: 'Archivo-700', semibold: 'Archivo-800' },
@@ -174,6 +180,8 @@ export const THEMES: Record<ThemeId, Theme> = {
       pisteBlackBorder: '#1F2A24',
       pisteGreen: '#3A7D44',
       pisteOrange: '#C8701E',
+      good: '#1E8E3E',
+      star: '#F5B301',
       speed: ['#3B6FB6', '#55A868', '#E1C340', '#F08A24', '#C8102E'],
     },
     f: { display: 'BarlowC-700', heading: 'BarlowC-700', body: 'Barlow-400', medium: 'Barlow-500', semibold: 'Barlow-600' },

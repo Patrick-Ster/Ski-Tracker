@@ -26,6 +26,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useFonts } from 'expo-font';
 import Svg, { Path } from 'react-native-svg';
@@ -195,10 +196,10 @@ function Skeleton() {
     <Animated.View style={{ height: h, width: w, borderRadius: r, backgroundColor: t.c.divider, opacity: v }} />
   );
   return (
-    <View style={{ flex: 1, padding: 20, gap: 14 }} accessibilityLabel="Laden">
+    <View style={{ flex: 1, padding: 20, gap: 16 }} accessibilityLabel="Laden">
       <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
         {block(48, 48, 12)}
-        <View style={{ flex: 1, gap: 6 }}>
+        <View style={{ flex: 1, gap: 8 }}>
           {block(22, '70%', 6)}
           {block(12, '45%', 6)}
         </View>
@@ -264,6 +265,15 @@ const dayLabel = (s: Session) =>
   s.name || new Date(s.start).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppRoot />
+    </SafeAreaProvider>
+  );
+}
+
+function AppRoot() {
+  const insets = useSafeAreaInsets();
   const [fontsLoaded] = useFonts(FONTS);
   const [themeId, setThemeId] = useState<ThemeId>(() => {
     const saved = getSetting('theme') as ThemeId | null;
@@ -359,7 +369,7 @@ export default function App() {
   const home = () => setRoute({ name: 'home' });
   return (
     <ThemeContext.Provider value={theme}>
-      <View style={{ flex: 1, backgroundColor: theme.c.bg, paddingTop: RNStatusBar.currentHeight ?? 24 }}>
+      <View style={{ flex: 1, backgroundColor: theme.c.bg, paddingTop: insets.top || (RNStatusBar.currentHeight ?? 24), paddingBottom: insets.bottom }}>
         <StatusBar style={theme.dark ? 'light' : 'dark'} />
         <ScreenIn key={routeKey(route)} back={route.name === 'home' || (route.name === 'day' && route.dir === -1)}>
         {route.name === 'home' && (
@@ -498,7 +508,7 @@ function Card({ children, style }: { children: ReactNode; style?: StyleProp<View
           borderRadius: t.radius,
           borderWidth: t.borderWidth > 1 ? 0 : t.borderWidth,
           borderColor: t.c.border,
-          padding: 14,
+          padding: 16,
         },
         style,
       ]}
@@ -540,7 +550,7 @@ function Btn({
           backgroundColor: bg,
           alignItems: 'center',
           justifyContent: 'center',
-          paddingHorizontal: 14,
+          paddingHorizontal: 16,
           borderWidth: outlined ? (t.borderWidth > 1 ? 3 : 1) : 0,
           borderColor: t.c.border,
           opacity: pressed || disabled ? 0.6 : 1,
@@ -648,14 +658,14 @@ function StatGrid({ items, columns = 2, tone, hero = false }: { items: StatItem[
     return (
       <View style={{ borderTopWidth: 3, borderColor: accent ?? t.c.text }}>
         {head && (
-          <View style={{ paddingVertical: 10, borderBottomWidth: rows.length ? 1 : 0, borderColor: t.c.divider }}>
+          <View style={{ paddingVertical: 12, borderBottomWidth: rows.length ? 1 : 0, borderColor: t.c.divider }}>
             <Stat value={head[0]} unit={head[1]} caption={head[2]} big color={accent} />
           </View>
         )}
         {rows.map((row, r) => (
           <View key={r} style={{ flexDirection: 'row', borderBottomWidth: r < rows.length - 1 ? 1 : 0, borderColor: t.c.divider }}>
             {row.map(([v, u, c], i) => (
-              <View key={c} style={{ flex: 1, paddingVertical: 10, paddingLeft: i ? (compact ? 10 : 14) : 0, borderLeftWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+              <View key={c} style={{ flex: 1, paddingVertical: 12, paddingLeft: i ? (compact ? 10 : 14) : 0, borderLeftWidth: i ? 1 : 0, borderColor: t.c.divider }}>
                 <Stat value={v} unit={u} caption={c} compact={compact} />
               </View>
             ))}
@@ -667,14 +677,14 @@ function StatGrid({ items, columns = 2, tone, hero = false }: { items: StatItem[
   return (
     <View style={{ gap: 8 }}>
       {head && tone && (
-        <Card style={{ backgroundColor: toneTint(t, tone), borderColor: accent, paddingVertical: 12, paddingHorizontal: 14 }}>
+        <Card style={{ backgroundColor: toneTint(t, tone), borderColor: accent, paddingVertical: 12, paddingHorizontal: 16 }}>
           <Stat value={head[0]} unit={head[1]} caption={head[2]} big color={accent} />
         </Card>
       )}
       {rows.map((row, r) => (
         <View key={r} style={{ flexDirection: 'row', gap: 8 }}>
           {row.map(([v, u, c]) => (
-            <Card key={c} style={[{ flex: 1, paddingVertical: 10, paddingHorizontal: compact ? 10 : 14 }, accent ? { borderTopWidth: 2, borderTopColor: accent } : null]}>
+            <Card key={c} style={[{ flex: 1, paddingVertical: 12, paddingHorizontal: compact ? 10 : 14 }, accent ? { borderTopWidth: 2, borderTopColor: accent } : null]}>
               <Stat value={v} unit={u} caption={c} compact={compact} />
             </Card>
           ))}
@@ -783,7 +793,7 @@ function ActionMenu({ visible, onClose, items }: { visible: boolean; onClose: ()
       <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }}>
         <Pressable
           onPress={() => {}}
-          style={{ backgroundColor: t.c.surface, borderTopLeftRadius: t.radius + 6, borderTopRightRadius: t.radius + 6, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 28 }}
+          style={{ backgroundColor: t.c.surface, borderTopLeftRadius: t.radius + 6, borderTopRightRadius: t.radius + 6, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28 }}
         >
           <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: t.c.divider, marginBottom: 8 }} />
           {items.map((it, i) => (
@@ -1089,14 +1099,14 @@ function HomeScreen({
       <DayStrip sessions={sessions} shownId={shownId} activeId={activeId} onPick={(id) => pick(id)} onSeason={onSeason} onTrip={onTrip} />
 
       {/* status + start */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, gap: 12 }}>
         <View style={{ flex: 1 }}>
           <T kind="heading" size={20} numberOfLines={2}>
             {label(t, title)}
           </T>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 }}>
             {live && <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: tracking ? t.c.rec : t.c.muted }} />}
-            <T size={13} color={live ? t.c.recSoftText : t.c.muted} kind={live ? 'semibold' : 'body'}>
+            <T size={14} color={live ? t.c.recSoftText : t.c.muted} kind={live ? 'semibold' : 'body'}>
               {live
                 ? `${tracking ? 'Opname' : 'Gepauzeerd'} ${hms(elapsed)}${last?.acc != null ? ` · GPS ±${Math.round(last.acc)} m` : ''}`
                 : shown
@@ -1131,19 +1141,19 @@ function HomeScreen({
 
       {live && !tracking && (
         <Card style={{ borderWidth: 2, borderColor: t.c.rec, marginTop: 12 }}>
-          <T size={14} style={{ marginBottom: 10 }}>
+          <T size={14} style={{ marginBottom: 12 }}>
             De opname is gestopt door het systeem. Tik op Hervat. Gebeurt dit vaker, zet de batterijoptimalisatie uit (Instellingen).
           </T>
           <Btn title="Hervat" onPress={start} disabled={busy} />
         </Card>
       )}
       {stale && tracking && (
-        <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
+        <T size={14} color={t.c.muted} style={{ marginTop: 8 }}>
           Al even geen GPS-punt. In een gondel of binnen is dat normaal.
         </T>
       )}
       {live && tracking && settingOn('gpsSaver', false) && (
-        <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
+        <T size={12} color={t.c.muted} style={{ marginTop: 8 }}>
           {`Accubesparing: GPS ${GPS_MODE_WORD[gpsModeNow()]}`}
         </T>
       )}
@@ -1151,7 +1161,7 @@ function HomeScreen({
       {/* big number */}
       <View
         style={{
-          marginTop: 14,
+          marginTop: 16,
           backgroundColor: t.c.hero,
           borderRadius: t.radius,
           paddingVertical: t.id === 'pistebord' ? 14 : 2,
@@ -1180,7 +1190,7 @@ function HomeScreen({
               –
             </T>
           )}
-          <T size={15} color={t.c.heroMuted}>
+          <T size={16} color={t.c.heroMuted}>
             km/u
           </T>
         </View>
@@ -1219,7 +1229,7 @@ function HomeScreen({
           <T size={14} color={t.c.muted}>
             Tip: zet de batterijoptimalisatie voor SkiTracker uit, dan stopt Android de opname niet. Zie Instellingen → Betrouwbaar opnemen.
           </T>
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+          <View style={{ flexDirection: 'row', gap: 12, marginTop: 4 }}>
             <View style={{ flex: 1 }}>
               <Btn title="Instellingen" kind="secondary" onPress={onSettings} />
             </View>
@@ -1298,7 +1308,7 @@ function HomeScreen({
         ]}
       />
       {st && st.totalTime > 0 && (
-        <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
+        <T size={14} color={t.c.muted} style={{ marginTop: 8 }}>
           {`≈ ${int(kcal(st, weightKg()))} kcal verbrand (schatting voor ${weightKg()} kg)`}
         </T>
       )}
@@ -1318,7 +1328,7 @@ function HomeScreen({
       </>}
 
       {/* actions */}
-      <View style={{ marginTop: 20, gap: 10 }}>
+      <View style={{ marginTop: 20, gap: 12 }}>
         {shownId != null && <Btn title="Details van deze dag" kind="secondary" onPress={() => onOpen(shownId)} />}
         {live && (
           <View style={{ flexDirection: 'row' }}>
@@ -1356,11 +1366,11 @@ function LiveScreen({ onBack, onMap, onNav }: { onBack: () => void; onMap: () =>
   const st = a?.stats;
   const sess = id != null ? getSession(id) : null;
   const Big = ({ v, u, c }: { v: string; u: string; c: string }) => (
-    <View style={{ flex: 1, paddingVertical: 10 }}>
+    <View style={{ flex: 1, paddingVertical: 12 }}>
       <T size={14} color={t.c.muted} kind="semibold">
         {c}
       </T>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
         <T kind="display" size={54} style={{ lineHeight: 60 }} numberOfLines={1} adjustsFontSizeToFit>
           {v}
         </T>
@@ -1525,7 +1535,7 @@ function PisteLine({ p, parts, size = 13 }: { p: PisteShare; parts?: PisteShare[
   const t = useTheme();
   const text = parts && parts.length > 1 ? parts.map(pisteLabel).join(' → ') : pisteLabel(p);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <DiffDot diff={p.diff} size={size - 3} />
       <T size={size} color={t.c.text} numberOfLines={2} style={{ flex: 1 }}>
         {text}
@@ -1551,7 +1561,7 @@ function PartChips({ parts, selected, onSelect }: { parts: DayPart[]; selected: 
             style={{
               minHeight: 44,
               justifyContent: 'center',
-              paddingHorizontal: 14,
+              paddingHorizontal: 16,
               borderRadius: t.upper ? 8 : 999,
               backgroundColor: on ? t.c.primary : t.c.surface,
               borderWidth: on ? 0 : Math.max(1, t.borderWidth === 2 ? 2 : t.borderWidth),
@@ -1562,7 +1572,7 @@ function PartChips({ parts, selected, onSelect }: { parts: DayPart[]; selected: 
               {label(t, it.name)}
             </T>
             {it.sub ? (
-              <T size={11} color={on ? t.c.onPrimary : t.c.muted}>
+              <T size={12} color={on ? t.c.onPrimary : t.c.muted}>
                 {it.sub}
               </T>
             ) : null}
@@ -1597,7 +1607,7 @@ function WeatherCard({ w, status }: { w: DayWeather | null; status: string; firs
     <>
       <SectionTitle>Weer</SectionTitle>
       {!w ? (
-        <T size={13} color={t.c.muted}>
+        <T size={14} color={t.c.muted}>
           {status === 'loading' ? 'Weer laden…' : 'Weer volgt zodra je internet hebt.'}
         </T>
       ) : (
@@ -1607,7 +1617,7 @@ function WeatherCard({ w, status }: { w: DayWeather | null; status: string; firs
               {w.sky}
             </T>
             {!w.final && (
-              <T size={11} color={t.c.muted}>
+              <T size={12} color={t.c.muted}>
                 {`bijgewerkt ${clock(w.fetched)}`}
               </T>
             )}
@@ -1621,7 +1631,7 @@ function WeatherCard({ w, status }: { w: DayWeather | null; status: string; firs
               ...(w.freezingLevel != null ? [['Nulgradengrens', `${int(Math.round(w.freezingLevel / 50) * 50)} m`]] : []),
             ] as [string, string][]
           ).map(([k, v], i) => (
-            <View key={k} style={{ flexDirection: 'row', paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, marginTop: i ? 0 : 6 }}>
+            <View key={k} style={{ flexDirection: 'row', paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, marginTop: i ? 0 : 6 }}>
               <T size={14} color={t.c.muted} style={{ flex: 1 }}>
                 {k}
               </T>
@@ -1630,7 +1640,7 @@ function WeatherCard({ w, status }: { w: DayWeather | null; status: string; firs
               </T>
             </View>
           ))}
-          <T size={11} color={t.c.muted} style={{ marginTop: 4 }}>
+          <T size={12} color={t.c.muted} style={{ marginTop: 4 }}>
             Modeldata Open-Meteo.com (CC BY 4.0), op de hoogte van je hoogste en laagste punt.
           </T>
         </Card>
@@ -1646,7 +1656,7 @@ function AvalancheLinks({ lat, lon }: { lat: number; lon: number }) {
     <>
       <SectionTitle>Lawinebulletin</SectionTitle>
       <Card>
-        <T size={13} color={t.c.muted} style={{ marginBottom: 8 }}>
+        <T size={14} color={t.c.muted} style={{ marginBottom: 8 }}>
           Officieel bulletin van vandaag. Lees het vóór je naast de piste gaat.
         </T>
         {list.map((b, i) => (
@@ -1654,9 +1664,9 @@ function AvalancheLinks({ lat, lon }: { lat: number; lon: number }) {
             key={b.url + b.name}
             onPress={() => Linking.openURL(b.url)}
             accessibilityRole="link"
-            style={({ pressed }) => ({ paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, opacity: pressed ? 0.6 : 1, flexDirection: 'row', alignItems: 'center' })}
+            style={({ pressed }) => ({ paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, opacity: pressed ? 0.6 : 1, flexDirection: 'row', alignItems: 'center' })}
           >
-            <T kind="semibold" size={15} color={t.c.accent} style={{ flex: 1 }}>
+            <T kind="semibold" size={16} color={t.c.accent} style={{ flex: 1 }}>
               {b.name}
             </T>
             <ChevronIcon color={t.c.muted} />
@@ -1718,7 +1728,7 @@ function ShareModal({ visible, onClose, analysis, title, subtitle, pistes }: { v
     <Pressable
       key={k}
       onPress={onPress}
-      style={{ paddingHorizontal: 14, minHeight: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: variant === k ? '#FFFFFF' : 'rgba(255,255,255,0.15)' }}
+      style={{ paddingHorizontal: 16, minHeight: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: variant === k ? '#FFFFFF' : 'rgba(255,255,255,0.15)' }}
     >
       <Sx k="semibold" style={{ color: variant === k ? '#000' : '#FFF', fontSize: 14 }}>{txt}</Sx>
     </Pressable>
@@ -1760,12 +1770,12 @@ function ShareModal({ visible, onClose, analysis, title, subtitle, pistes }: { v
                   : `Foto ${(pi % list.length) + 1} van ${list.length}`}
           </Text>
         )}
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 12, width: rowW }}>
+        <View style={{ flexDirection: 'row', gap: 12, marginTop: 12, width: rowW }}>
           <Btn title="Sluiten" kind="secondary" flex onPress={onClose} />
           {variant === 'foto' && list.length > 1 && <Btn title="Andere foto" kind="secondary" flex onPress={() => setPi((x) => x + 1)} />}
           <Btn title={busy ? 'Bezig…' : 'Delen'} flex onPress={share} disabled={busy || (variant === 'foto' && !list.length)} />
         </View>
-        <T size={11} color="#D0D0D0" style={{ marginTop: 8 }}>
+        <T size={12} color="#D0D0D0" style={{ marginTop: 8 }}>
           {t.name}-stijl · wissel van stijl in Instellingen
         </T>
       </View>
@@ -1877,7 +1887,7 @@ function DayScreen({
   return (
     <View style={{ flex: 1 }} {...swipe.panHandlers}>
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }} stickyHeaderIndices={[2]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 }}>
         <IconButton onPress={onBack} label="Terug">
           <BackIcon color={t.c.text} />
         </IconButton>
@@ -1889,7 +1899,7 @@ function DayScreen({
                 onChangeText={setName}
                 placeholder="Naam, bv. Lech dag 3"
                 placeholderTextColor={t.c.muted}
-                style={{ flex: 1, backgroundColor: t.c.surface, color: t.c.text, borderRadius: 10, paddingHorizontal: 10, fontFamily: t.f.body, fontSize: 16, borderWidth: 1, borderColor: t.c.divider }}
+                style={{ flex: 1, backgroundColor: t.c.surface, color: t.c.text, borderRadius: 10, paddingHorizontal: 12, fontFamily: t.f.body, fontSize: 16, borderWidth: 1, borderColor: t.c.divider }}
                 autoFocus
                 onSubmitEditing={saveName}
               />
@@ -1902,7 +1912,7 @@ function DayScreen({
               </T>
             </Pressable>
           )}
-          <T size={13} color={t.c.muted}>
+          <T size={14} color={t.c.muted}>
             {clock(session.start)}
             {session.end ? `–${clock(session.end)}` : ' · loopt nog'} · {duration(full.stats.totalTime)}
           </T>
@@ -2014,7 +2024,7 @@ function DayScreen({
           [duration(s.avgLiftWait), undefined, 'Gem. wachttijd'],
         ]}
       />
-      <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
+      <T size={14} color={t.c.muted} style={{ marginTop: 8 }}>
         {`≈ ${int(kcal(s, weightKg()))} kcal verbrand (schatting voor ${weightKg()} kg)`}
       </T>
 
@@ -2037,7 +2047,7 @@ function DayScreen({
       {tab === 'afdalingen' && (
         <View>
       {pisteHint(pisteStatus, !!area) && (
-        <T size={12} color={t.c.muted} style={{ marginTop: 10 }}>
+        <T size={12} color={t.c.muted} style={{ marginTop: 12 }}>
           {pisteHint(pisteStatus, !!area)}
         </T>
       )}
@@ -2046,14 +2056,14 @@ function DayScreen({
           <SectionTitle>Per piste</SectionTitle>
           <Card>
             {perPiste.runs.map((x, i) => (
-              <View key={x.p.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+              <View key={x.p.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
                 <View style={{ flex: 1 }}>
-                  <PisteLine p={x.p} size={15} />
+                  <PisteLine p={x.p} size={16} />
                   <T size={12} color={t.c.muted} style={{ marginLeft: 18 }}>
                     {`${x.n}× · ${int(x.vert)} m · beste gem. ${kmhNum(x.avg)} km/u`}
                   </T>
                 </View>
-                <T kind="display" size={17}>
+                <T kind="display" size={18}>
                   {kmhNum(x.top)}
                 </T>
               </View>
@@ -2067,9 +2077,9 @@ function DayScreen({
           <SectionTitle>Per lift</SectionTitle>
           <Card>
             {perPiste.lifts.map((x, i) => (
-              <View key={x.p.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+              <View key={x.p.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
                 <View style={{ flex: 1 }}>
-                  <T kind="semibold" size={15} numberOfLines={2}>
+                  <T kind="semibold" size={16} numberOfLines={2}>
                     {x.p.name}
                   </T>
                   {x.waits.length > 0 && (
@@ -2078,7 +2088,7 @@ function DayScreen({
                     </T>
                   )}
                 </View>
-                <T kind="semibold" size={15}>
+                <T kind="semibold" size={16}>
                   {`${x.n}×`}
                 </T>
               </View>
@@ -2118,7 +2128,7 @@ function DayScreen({
                 )}
               </View>
               <View style={{ flex: 1 }}>
-                <T kind="semibold" size={15}>
+                <T kind="semibold" size={16}>
                   {`${isRun ? 'Afdaling' : 'Lift'} ${n} · ${clock(seg.startTime)}`}
                 </T>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 }}>
@@ -2173,9 +2183,9 @@ function DayScreen({
               style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
             >
               {t.id === 'pistebord' ? (
-                <View style={{ paddingVertical: 10, borderBottomWidth: 1, borderColor: t.c.divider }}>{row}</View>
+                <View style={{ paddingVertical: 12, borderBottomWidth: 1, borderColor: t.c.divider }}>{row}</View>
               ) : (
-                <Card style={{ paddingVertical: 10 }}>{row}</Card>
+                <Card style={{ paddingVertical: 12 }}>{row}</Card>
               )}
             </Pressable>
           );
@@ -2187,12 +2197,12 @@ function DayScreen({
       {tab === 'kaart' && (
         <View style={{ marginTop: 12 }}>
       <TrackMap analysis={a} area={area} height={460} replay photos={photos.pins} onPhoto={(i) => photos.open(i)} />
-      <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
+      <T size={12} color={t.c.muted} style={{ marginTop: 8 }}>
         Kies boven een kaartweergave, onder Soort of Snelheid, of speel je dag af. Oranje/bruine bolletjes zijn restaurants en berghutten.
       </T>
       <PhotoStrip state={photos} numbers={numbers} segments={full.segments} />
       {pisteHint(pisteStatus, !!area) && (
-        <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
+        <T size={12} color={t.c.muted} style={{ marginTop: 8 }}>
           {pisteHint(pisteStatus, !!area)}
         </T>
       )}
@@ -2289,7 +2299,7 @@ function RunScreen({ id, segIndex, onBack, onGo }: { id: number; segIndex: numbe
   return (
     <View style={{ flex: 1 }} {...swipe.panHandlers}>
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 }}>
         <IconButton onPress={onBack} label="Terug naar de dag">
           <BackIcon color={t.c.text} />
         </IconButton>
@@ -2297,7 +2307,7 @@ function RunScreen({ id, segIndex, onBack, onGo }: { id: number; segIndex: numbe
           <T kind="heading" size={24}>
             {label(t, `Afdaling ${n}`)}
           </T>
-          <T size={13} color={t.c.muted}>
+          <T size={14} color={t.c.muted}>
             {clock(seg.startTime)}–{clock(seg.endTime)} · {int(seg.topAlt)} → {int(seg.bottomAlt)} m
           </T>
           {pm && <PisteLine p={pm} parts={match?.parts} size={14} />}
@@ -2375,7 +2385,7 @@ function RunScreen({ id, segIndex, onBack, onGo }: { id: number; segIndex: numbe
 
       {pm && history.length >= 2 && <PisteHistory name={pisteLabel(pm)} history={history} current={seg.startTime} mine={full.points.slice(seg.start, seg.end + 1)} />}
 
-      <View style={{ flexDirection: 'row', gap: 10, marginTop: 24 }}>
+      <View style={{ flexDirection: 'row', gap: 12, marginTop: 24 }}>
         <Btn title="Vorige" kind="secondary" flex disabled={pos <= 0} onPress={() => onGo(runIdx[pos - 1])} />
         <Btn title="Volgende" kind="secondary" flex disabled={pos < 0 || pos >= runIdx.length - 1} onPress={() => onGo(runIdx[pos + 1])} />
       </View>
@@ -2412,23 +2422,23 @@ function PisteHistory({ name, history, current, mine }: { name: string; history:
     <>
       <SectionTitle>Op deze piste</SectionTitle>
       <Card>
-        <T kind="semibold" size={15}>
+        <T kind="semibold" size={16}>
           {name}
         </T>
-        <T size={13} color={t.c.muted} style={{ marginBottom: 8 }}>
+        <T size={14} color={t.c.muted} style={{ marginBottom: 8 }}>
           {`${history.length}× gereden op ${days} ${days === 1 ? 'dag' : 'dagen'} · deze afdaling ${rank === 1 ? (history.length > 1 ? 'is je piste-record 🏆' : 'is je snelste') : `is ${rank}e van ${history.length}`} (gem. snelheid)`}
         </T>
         <View style={{ flexDirection: 'row', paddingVertical: 4 }}>
-          <T size={11} color={t.c.muted} style={{ flex: 1 }}>
+          <T size={12} color={t.c.muted} style={{ flex: 1 }}>
             {label(t, 'Wanneer')}
           </T>
-          <T size={11} color={t.c.muted} style={{ width: 56, textAlign: 'right' }}>
+          <T size={12} color={t.c.muted} style={{ width: 60, textAlign: 'right' }}>
             {label(t, 'Duur')}
           </T>
-          <T size={11} color={t.c.muted} style={{ width: 52, textAlign: 'right' }}>
+          <T size={12} color={t.c.muted} style={{ width: 60, textAlign: 'right' }}>
             {label(t, 'Gem.')}
           </T>
-          <T size={11} color={t.c.muted} style={{ width: 52, textAlign: 'right' }}>
+          <T size={12} color={t.c.muted} style={{ width: 60, textAlign: 'right' }}>
             {label(t, 'Top')}
           </T>
         </View>
@@ -2437,36 +2447,36 @@ function PisteHistory({ name, history, current, mine }: { name: string; history:
           const col = me ? t.c.accent : t.c.text;
           const kind = me ? 'semibold' : 'body';
           return (
-            <Pressable key={r.start_t} disabled={me} onPress={() => openGhost(r)} style={({ pressed }) => ({ flexDirection: 'row', paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider, opacity: pressed ? 0.6 : 1 })}>
-              <T kind={kind} size={13} color={col} style={{ flex: 1 }} numberOfLines={1}>
+            <Pressable key={r.start_t} disabled={me} onPress={() => openGhost(r)} style={({ pressed }) => ({ flexDirection: 'row', paddingVertical: 8, borderTopWidth: 1, borderColor: t.c.divider, opacity: pressed ? 0.6 : 1 })}>
+              <T kind={kind} size={14} color={col} style={{ flex: 1 }} numberOfLines={1}>
                 {`${new Date(r.start_t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })} ${clock(r.start_t)}${me ? ' · deze' : ''}${r === bestAvg && history.length > 1 ? ' 🏆' : ''}`}
               </T>
-              <T kind={kind} size={13} color={col} style={{ width: 56, textAlign: 'right' }}>
+              <T kind={kind} size={14} color={col} style={{ width: 60, textAlign: 'right' }}>
                 {duration(r.duration)}
               </T>
-              <T kind={r === bestAvg ? 'semibold' : kind} size={13} color={r === bestAvg ? t.c.accent : col} style={{ width: 52, textAlign: 'right' }}>
+              <T kind={r === bestAvg ? 'semibold' : kind} size={14} color={r === bestAvg ? t.c.accent : col} style={{ width: 60, textAlign: 'right' }}>
                 {kmhNum(r.avg_speed)}
               </T>
-              <T kind={r.max_speed === bestTop ? 'semibold' : kind} size={13} color={r.max_speed === bestTop ? t.c.accent : col} style={{ width: 52, textAlign: 'right' }}>
+              <T kind={r.max_speed === bestTop ? 'semibold' : kind} size={14} color={r.max_speed === bestTop ? t.c.accent : col} style={{ width: 60, textAlign: 'right' }}>
                 {kmhNum(r.max_speed)}
               </T>
-              <T size={13} color={t.c.muted} style={{ width: 24, textAlign: 'right' }}>
+              <T size={14} color={t.c.muted} style={{ width: 24, textAlign: 'right' }}>
                 {me ? '' : '👻'}
               </T>
             </Pressable>
           );
         })}
-        <T size={11} color={t.c.muted} style={{ marginTop: 6 }}>
+        <T size={12} color={t.c.muted} style={{ marginTop: 8 }}>
           km/u. Vergelijk vooral de gemiddelde snelheid: niet elke afdaling begint of eindigt op hetzelfde punt. Tik op een andere afdaling (👻) om ze tegelijk af te spelen op de kaart.
         </T>
       </Card>
       <Modal visible={!!ghost} animationType="slide" onRequestClose={() => setGhost(null)}>
         <View style={{ flex: 1, backgroundColor: t.c.bg }}>
-          <View style={{ padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <IconButton onPress={() => setGhost(null)} label="Sluiten">
               <BackIcon color={t.c.text} />
             </IconButton>
-            <T kind="semibold" size={17} style={{ flex: 1 }} numberOfLines={2}>
+            <T kind="semibold" size={18} style={{ flex: 1 }} numberOfLines={2}>
               {`Ghost · ${name}`}
             </T>
           </View>
@@ -2491,19 +2501,19 @@ function NoteCard({ id }: { id: number }) {
       saveNote(id, next);
       return next;
     });
-  const input = inputStyle(t, { height: undefined, paddingVertical: 10 });
+  const input = inputStyle(t, { height: undefined, paddingVertical: 12 });
   return (
-    <Card style={{ gap: 10 }}>
-      <View style={{ flexDirection: 'row', gap: 6 }}>
+    <Card style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
         {[1, 2, 3, 4, 5].map((k) => (
           <Pressable key={k} onPress={() => (haptic.select(), update({ stars: n.stars === k ? 0 : k }))} hitSlop={6}>
-            <T size={30} color={k <= n.stars ? '#F5B301' : t.c.muted}>
+            <T size={30} color={k <= n.stars ? t.c.star : t.c.muted}>
               {k <= n.stars ? '★' : '☆'}
             </T>
           </Pressable>
         ))}
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {SNOW.map((w) => (
           <Chip key={w} on={n.snow.includes(w)} title={w} onPress={() => update({ snow: n.snow.includes(w) ? n.snow.filter((x) => x !== w) : [...n.snow, w] })} />
         ))}
@@ -2528,7 +2538,7 @@ function Chip({ on, title, onPress }: { on: boolean; title: string; onPress: () 
       onPress={onPress}
       accessibilityState={{ selected: on }}
       style={({ pressed }) => ({
-        paddingHorizontal: 14,
+        paddingHorizontal: 16,
         minHeight: 38,
         borderRadius: 19,
         justifyContent: 'center',
@@ -2538,7 +2548,7 @@ function Chip({ on, title, onPress }: { on: boolean; title: string; onPress: () 
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      <T kind="semibold" size={13} color={on ? t.c.onPrimary : t.c.text} numberOfLines={1}>
+      <T kind="semibold" size={14} color={on ? t.c.onPrimary : t.c.text} numberOfLines={1}>
         {title}
       </T>
     </Pressable>
@@ -2588,7 +2598,7 @@ function LegRow({ l, i, onPress }: { l: Leg; i: number; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: 1, borderColor: t.c.divider, opacity: pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderTopWidth: 1, borderColor: t.c.divider, opacity: pressed ? 0.6 : 1 })}
     >
       <View style={{ width: 24, alignItems: 'center' }}>{l.kind === 'piste' ? <DiffDot diff={l.diff} size={14} /> : <T size={16}>{legIcon(l)}</T>}</View>
       <View style={{ flex: 1 }}>
@@ -2627,9 +2637,9 @@ function ClosuresModal({ visible, area, onClose, onChange }: { visible: boolean;
     haptic.tap();
   };
   const Row = ({ k, name, sub }: { k: string; name: string; sub?: string }) => (
-    <Pressable onPress={() => flip(k)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 10 }}>
+    <Pressable onPress={() => flip(k)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 12 }}>
       <View style={{ flex: 1 }}>
-        <T size={15} kind="medium" color={closed.has(k) ? t.c.muted : t.c.text} style={closed.has(k) ? { textDecorationLine: 'line-through' } : undefined}>
+        <T size={16} kind="medium" color={closed.has(k) ? t.c.muted : t.c.text} style={closed.has(k) ? { textDecorationLine: 'line-through' } : undefined}>
           {name}
         </T>
         {!!sub && <T size={12} color={t.c.muted}>{sub}</T>}
@@ -2642,26 +2652,26 @@ function ClosuresModal({ visible, area, onClose, onChange }: { visible: boolean;
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: t.c.bg, padding: 20, paddingTop: 44 }}>
         <T kind="heading" size={20}>Open of dicht vandaag</T>
-        <T size={13} color={t.c.muted} style={{ marginTop: 4 }}>
+        <T size={14} color={t.c.muted} style={{ marginTop: 4 }}>
           Zet een lift of piste op dicht en de routeplanner en de navigatie naar je hotel gaan eromheen. Dit geldt alleen vandaag; morgen staat alles weer open.
         </T>
         <TextInput value={q} onChangeText={setQ} placeholder="Zoek een lift of piste" placeholderTextColor={t.c.muted} style={inputStyle(t, { marginTop: 12 })} />
         <ScrollView style={{ flex: 1, marginTop: 8 }} keyboardShouldPersistTaps="handled">
           <SectionTitle>Liften</SectionTitle>
-          {lifts.length === 0 && <T size={13} color={t.c.muted}>Geen liften gevonden.</T>}
+          {lifts.length === 0 && <T size={14} color={t.c.muted}>Geen liften gevonden.</T>}
           {lifts.slice(0, 120).map((l) => {
             const open = openAt(l.hours, now);
             const sub = l.hours ? `Open: ${hoursLabel(l.hours)}${open === false ? ' · nu buiten openingstijden' : ''}` : undefined;
             return <Row key={l.key} k={l.key} name={l.name} sub={sub} />;
           })}
           <SectionTitle>Pistes</SectionTitle>
-          {pistes.length === 0 && <T size={13} color={t.c.muted}>Geen pistes gevonden.</T>}
+          {pistes.length === 0 && <T size={14} color={t.c.muted}>Geen pistes gevonden.</T>}
           {pistes.slice(0, q.trim() ? 200 : 60).map((p) => (
             <Row key={p.key} k={p.key} name={p.name} sub={DIFF_WORD[p.diff]} />
           ))}
           {!q.trim() && pistes.length > 60 && <T size={12} color={t.c.muted}>Zoek op naam om de andere pistes te zien.</T>}
         </ScrollView>
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
           {closed.size > 0 && (
             <Btn
               title="Alles weer open"
@@ -2878,14 +2888,14 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
         <T kind="heading" size={18} style={{ marginTop: 20 }}>
           Nog geen pistes opgeslagen
         </T>
-        <T size={14} color={t.c.muted} style={{ marginTop: 6 }}>
+        <T size={14} color={t.c.muted} style={{ marginTop: 8 }}>
           De pistekaart gebruikt de pistes en liften uit OpenStreetMap. Tijdens een opname downloadt de app ze vanzelf rond je positie; je kunt het ook hier doen. Daarna werkt de kaart ook offline.
         </T>
         <View style={{ marginTop: 12 }}>
           <Btn title={busy ? 'Bezig met downloaden…' : 'Download pistes rond mijn positie'} onPress={downloadHere} disabled={busy} />
         </View>
         {!!osmError() && (
-          <T size={12} color={t.c.muted} style={{ marginTop: 10 }}>
+          <T size={12} color={t.c.muted} style={{ marginTop: 12 }}>
             {`Laatste poging mislukt: ${osmError()}`}
           </T>
         )}
@@ -2897,13 +2907,13 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
       <ScreenHeader title="Pistekaart" onBack={onBack} />
       {regs.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }} contentContainerStyle={{ gap: 6 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12 }} contentContainerStyle={{ gap: 8 }}>
           {regs.map((r) => (
             <Chip key={r.key} on={r.key === regionKey} title={regionName(r, runs)} onPress={() => { setRegionKey(r.key); setStops([]); setStart(null); }} />
           ))}
         </ScrollView>
       )}
-      <View style={{ marginTop: 10 }}>
+      <View style={{ marginTop: 12 }}>
         {area ? (
           <PisteMap
             area={area}
@@ -2926,7 +2936,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
       </View>
 
       {/* how hard may it be */}
-      <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
         {LEVELS.map(([k, txt]) => (
           <Chip key={k} on={level === k} title={txt} onPress={() => chooseLevel(k)} />
         ))}
@@ -2936,11 +2946,11 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
         <Pressable
           accessibilityRole="button"
           onPress={() => setClosuresOpen(true)}
-          style={({ pressed }) => ({ marginTop: 10, minHeight: 48, borderRadius: t.radius, borderWidth: 1, borderColor: closedNow.size ? t.c.rec : t.c.divider, backgroundColor: t.c.surface, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10, opacity: pressed ? 0.7 : 1 })}
+          style={({ pressed }) => ({ marginTop: 12, minHeight: 48, borderRadius: t.radius, borderWidth: 1, borderColor: closedNow.size ? t.c.rec : t.c.divider, backgroundColor: t.c.surface, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12, opacity: pressed ? 0.7 : 1 })}
         >
           <T size={18}>🚧</T>
           <View style={{ flex: 1 }}>
-            <T kind="semibold" size={15}>
+            <T kind="semibold" size={16}>
               Open of dicht vandaag
             </T>
             <T size={12} color={closedNow.size ? t.c.rec : t.c.muted}>
@@ -2959,7 +2969,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
         onChangeText={setQuery}
         placeholder="Zoek een piste, lift of hut…"
         placeholderTextColor={t.c.muted}
-        style={inputStyle(t, { marginTop: 10 })}
+        style={inputStyle(t, { marginTop: 12 })}
       />
       {results.length > 0 && (
         <Card>
@@ -2970,7 +2980,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
                 pick(x.go);
                 setQuery('');
               }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}
             >
               {x.diff ? <DiffDot diff={x.diff} /> : <T size={14}>{x.sub === 'lift' ? '🚡' : '🍽️'}</T>}
               <T kind="semibold" size={14} style={{ flex: 1 }} numberOfLines={2}>
@@ -2987,9 +2997,9 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
       {/* route / tour */}
       <View style={{ marginTop: 12 }}>
         <Card>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={{ flex: 1 }}>
-              <T kind="semibold" size={15}>
+              <T kind="semibold" size={16}>
                 Tocht met meerdere stops
               </T>
               <T size={12} color={t.c.muted}>
@@ -2999,7 +3009,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
             <Switch value={multi} onValueChange={setMulti} trackColor={{ true: t.c.accent, false: t.c.divider }} />
           </View>
 
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
             <Chip on={!start} title="Vanaf mijn positie" onPress={() => setStart(null)} />
             {hotel && (
               <Chip
@@ -3015,18 +3025,18 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
           </View>
 
           {stops.length === 0 && (
-            <T size={14} color={t.c.muted} style={{ marginTop: 10 }}>
+            <T size={14} color={t.c.muted} style={{ marginTop: 12 }}>
               Tik op een piste, lift of hut op de kaart (of ergens anders) en kies „Route”, of zoek hierboven. Zet „Tocht met meerdere stops” aan om een hele dag vooraf uit te stippelen; met „Start hier” op de kaart of „Vanaf hotel” plan je vanaf een andere plek.
             </T>
           )}
           {stops.map((x, i) => (
-            <View key={`${x.label}-${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, marginTop: i ? 0 : 10 }}>
+            <View key={`${x.label}-${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, marginTop: i ? 0 : 10 }}>
               <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: i === stops.length - 1 ? '#0A0A0A' : t.c.accent, alignItems: 'center', justifyContent: 'center' }}>
                 <T kind="semibold" size={12} color="#FFFFFF">
                   {i === stops.length - 1 ? '🏁' : String(i + 1)}
                 </T>
               </View>
-              <T kind="semibold" size={15} style={{ flex: 1 }} numberOfLines={2}>
+              <T kind="semibold" size={16} style={{ flex: 1 }} numberOfLines={2}>
                 {x.label}
               </T>
               <Pressable onPress={() => setStops((cur) => cur.filter((_, k) => k !== i))} hitSlop={10} accessibilityLabel={`Verwijder ${x.label}`}>
@@ -3038,17 +3048,17 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
           ))}
 
           {stops.length > 0 && !from && (
-            <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
+            <T size={14} color={t.c.muted} style={{ marginTop: 8 }}>
               Wachten op je positie… Of tik op de kaart en kies „Start hier”.
             </T>
           )}
           {stops.length > 0 && from && !inArea && (
-            <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
+            <T size={14} color={t.c.muted} style={{ marginTop: 8 }}>
               Je bent niet in dit skigebied. Kies „Vanaf hotel”, of tik op de kaart en kies „Start hier”.
             </T>
           )}
           {plan && plan.failedAt != null && (
-            <T size={13} color={t.c.rec} style={{ marginTop: 8 }}>
+            <T size={14} color={t.c.rec} style={{ marginTop: 8 }}>
               {`Geen route naar stop ${plan.failedAt + 1} (${stops[plan.failedAt]?.label}). ${plan.why ?? ''}${level !== 'advanced' ? ` Probeer ook een hogere moeilijkheid.` : ''}`}
             </T>
           )}
@@ -3059,7 +3069,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
           )}
           {plan && plan.legs.length > 0 && (
             <>
-              <T kind="display" size={22} color={t.c.accent} style={{ marginTop: 10 }}>
+              <T kind="display" size={22} color={t.c.accent} style={{ marginTop: 12 }}>
                 {`≈ ${hm(plan.time)} u`}
               </T>
               <T size={12} color={t.c.muted}>
@@ -3077,14 +3087,14 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
               {plan.legs.map((l, i) => (
                 <View key={i}>
                   {i > 0 && plan.legs[i - 1].stop !== l.stop && (
-                    <T kind="semibold" size={12} color={t.c.accent} style={{ paddingVertical: 6 }}>
+                    <T kind="semibold" size={12} color={t.c.accent} style={{ paddingVertical: 8 }}>
                       {`✓ Stop ${plan.legs[i - 1].stop + 1}: ${stops[plan.legs[i - 1].stop]?.label ?? ''}`}
                     </T>
                   )}
                   <LegRow l={l} i={i} onPress={() => setFocus({ i, n: Date.now() })} />
                 </View>
               ))}
-              <T size={11} color={t.c.muted} style={{ marginTop: 6 }}>
+              <T size={12} color={t.c.muted} style={{ marginTop: 8 }}>
                 Tik op een stap om in te zoomen. Tijden zijn een schatting. Controleer ter plekke de borden en of liften open zijn.
               </T>
             </>
@@ -3099,7 +3109,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
               }}
               style={{ marginTop: 12 }}
             >
-              <T size={13} color={t.c.accent} kind="semibold">
+              <T size={14} color={t.c.accent} kind="semibold">
                 Wis route
               </T>
             </Pressable>
@@ -3113,9 +3123,9 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
           {tours.map((tour) => (
             <View key={tour.id} style={{ marginBottom: 8 }}>
               <Card>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <Pressable onPress={() => navigate(tour)} style={{ flex: 1 }} accessibilityHint="Start navigatie">
-                    <T kind="semibold" size={15} numberOfLines={2}>
+                    <T kind="semibold" size={16} numberOfLines={2}>
                       {tour.name}
                     </T>
                     <T size={12} color={t.c.muted}>
@@ -3152,7 +3162,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
               autoFocus
               style={inputStyle(t, { marginTop: 12 })}
             />
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
               <Btn title="Annuleer" kind="secondary" onPress={() => setSaving(false)} flex />
               <Btn title="Bewaar" onPress={saveTour} flex />
             </View>
@@ -3395,7 +3405,7 @@ function NavScreen({ onBack }: { onBack: () => void }) {
   return (
     <View style={{ flex: 1 }}>
       {/* instruction */}
-      <View style={{ backgroundColor: done ? '#1E8E3E' : t.c.primary, padding: 16, paddingTop: 12 }}>
+      <View style={{ backgroundColor: done ? t.c.good : t.c.primary, padding: 16, paddingTop: 12 }}>
         {!plan && (
           <T kind="heading" size={20} color={fg}>
             {pos || waited ? 'Route berekenen…' : 'Wachten op GPS…'}
@@ -3413,7 +3423,7 @@ function NavScreen({ onBack }: { onBack: () => void }) {
         )}
         {plan && !done && nm && (
           <>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
               <View style={{ width: 64, alignItems: 'center' }}>
                 <ManeuverIcon m={nm.m} color={fg} />
                 <T kind="display" size={20} color={fg} style={{ marginTop: 2 }}>
@@ -3424,13 +3434,13 @@ function NavScreen({ onBack }: { onBack: () => void }) {
                 <T kind="heading" size={24} color={fg} numberOfLines={2} adjustsFontSizeToFit>
                   {nm.m.title}
                 </T>
-                <T kind="semibold" size={15} color={fg} numberOfLines={2}>
+                <T kind="semibold" size={16} color={fg} numberOfLines={2}>
                   {nm.m.hint}
                 </T>
               </View>
             </View>
             {cur && (
-              <T size={13} color={fg} style={{ marginTop: 8, opacity: 0.85 }} numberOfLines={2}>
+              <T size={14} color={fg} style={{ marginTop: 8, opacity: 0.85 }} numberOfLines={2}>
                 {`Nu: ${legTitle(cur)} · nog ${distText(info?.legLeft ?? cur.dist)}`}
               </T>
             )}
@@ -3438,7 +3448,7 @@ function NavScreen({ onBack }: { onBack: () => void }) {
         )}
       </View>
       {info?.off && !done && (
-        <View style={{ backgroundColor: t.c.rec, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={{ backgroundColor: t.c.rec, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <T kind="semibold" size={14} color="#FFFFFF" style={{ flex: 1 }}>
             {`Je bent ~${distText(info.offBy)} van de route${info.offFor > 25 ? '' : '. Nieuwe route als je niet terugkomt.'}`}
           </T>
@@ -3456,8 +3466,8 @@ function NavScreen({ onBack }: { onBack: () => void }) {
         </View>
       )}
       {toast && (
-        <View style={{ backgroundColor: '#1E8E3E', paddingHorizontal: 16, paddingVertical: 8 }}>
-          <T kind="semibold" size={15} color="#FFFFFF">
+        <View style={{ backgroundColor: t.c.good, paddingHorizontal: 16, paddingVertical: 8 }}>
+          <T kind="semibold" size={16} color="#FFFFFF">
             {toast}
           </T>
         </View>
@@ -3469,9 +3479,9 @@ function NavScreen({ onBack }: { onBack: () => void }) {
       </View>
 
       {/* progress */}
-      <View style={{ paddingHorizontal: 16, paddingBottom: 14, paddingTop: 4 }}>
+      <View style={{ paddingHorizontal: 16, paddingBottom: 16, paddingTop: 4 }}>
         {plan && legs.length > 0 && (
-          <T size={13} color={t.c.muted} style={{ marginBottom: 8 }}>
+          <T size={14} color={t.c.muted} style={{ marginBottom: 8 }}>
             {done
               ? `${distText(plan.p.dist)} · ${plan.p.lifts} liften`
               : `Stap ${li + 1} van ${legs.length} · nog ${distText(info?.left ?? plan.p.dist)} · aankomst ≈ ${clock(Date.now() + (info?.timeLeft ?? plan.p.time) * 1000)}`}
@@ -3527,7 +3537,7 @@ function NavScreen({ onBack }: { onBack: () => void }) {
               {legs.map((l, i) => (
                 <View key={i} style={{ opacity: i < li ? 0.45 : 1, backgroundColor: i === li ? t.c.surface : 'transparent', borderRadius: 8 }}>
                   {i > 0 && (legs[i - 1] as TourLeg).stop !== (l as TourLeg).stop && (
-                    <T kind="semibold" size={12} color={t.c.accent} style={{ paddingVertical: 6 }}>
+                    <T kind="semibold" size={12} color={t.c.accent} style={{ paddingVertical: 8 }}>
                       {`✓ Stop ${plan!.offset + (legs[i - 1] as TourLeg).stop + 1}: ${plan!.stops[(legs[i - 1] as TourLeg).stop]?.label ?? ''}`}
                     </T>
                   )}
@@ -3648,7 +3658,7 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
         <View ref={ref} collapsable={false} style={{ width: W, backgroundColor: '#0B1117', borderRadius: 18, padding: 12, overflow: 'hidden' }}>
           <Sx k="semibold" style={{ color: '#7FD3F7', fontSize: 11, letterSpacing: 2 }}>SKITRACKER · SEIZOEN</Sx>
           <Sx k="display" style={{ color: '#FFFFFF', fontSize: 34, marginTop: 2 }}>{season}</Sx>
-          <View style={{ flexDirection: 'row', marginTop: 8, marginBottom: 10 }}>
+          <View style={{ flexDirection: 'row', marginTop: 8, marginBottom: 12 }}>
             {(
               [
                 [String(tot.days), 'skidagen'],
@@ -3665,7 +3675,7 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
               </View>
             ))}
           </View>
-          <View style={{ flexDirection: 'row', marginBottom: 10 }}>
+          <View style={{ flexDirection: 'row', marginBottom: 12 }}>
             {(
               [
                 [String(tot.runs), 'afdalingen'],
@@ -3689,7 +3699,7 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
               ))}
             </View>
           )}
-          <View style={{ marginTop: 10, gap: 2 }}>
+          <View style={{ marginTop: 12, gap: 2 }}>
             {pistes[0] && <Sx style={{ color: '#DDE7EE', fontSize: 12 }}>{`⭐ Favoriete piste: ${pistes[0].name} (${pistes[0].n}×)`}</Sx>}
             {hutName && <Sx style={{ color: '#DDE7EE', fontSize: 12 }}>{`🍽️ Favoriete hut: ${hutName}`}</Sx>}
             {best && <Sx style={{ color: '#DDE7EE', fontSize: 12 }}>{`🏆 Beste dag: ${shortDate(best.start)} · ${int(best.stats.descent)} m`}</Sx>}
@@ -3704,17 +3714,17 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
         </View>
       )}
       {photos === 'busy' && (
-        <T size={13} color={t.c.muted} style={{ marginTop: 10, textAlign: 'center' }}>
+        <T size={14} color={t.c.muted} style={{ marginTop: 12, textAlign: 'center' }}>
           Foto's zoeken…
         </T>
       )}
       {photos === 'denied' && (
-        <T size={13} color={t.c.muted} style={{ marginTop: 10 }}>
+        <T size={14} color={t.c.muted} style={{ marginTop: 12 }}>
           Geen toegang tot je foto's. Geef toegang in Android-instellingen om een collage te maken.
         </T>
       )}
       {Array.isArray(photos) && photos.length === 0 && (
-        <T size={13} color={t.c.muted} style={{ marginTop: 10 }}>
+        <T size={14} color={t.c.muted} style={{ marginTop: 12 }}>
           Geen foto's gevonden op je skidagen.
         </T>
       )}
@@ -3762,27 +3772,27 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
           <SectionTitle>Jouw notities</SectionTitle>
           <Card>
             {notes.rated > 0 && (
-              <View style={{ paddingVertical: 6 }}>
+              <View style={{ paddingVertical: 8 }}>
                 <T size={12} color={t.c.muted}>{`Gemiddeld (${notes.rated} ${notes.rated === 1 ? 'dag' : 'dagen'} beoordeeld)`}</T>
-                <T kind="semibold" size={15}>{`${'★'.repeat(Math.round(notes.avg))}${'☆'.repeat(5 - Math.round(notes.avg))} ${nl1(notes.avg)}`}</T>
+                <T kind="semibold" size={16}>{`${'★'.repeat(Math.round(notes.avg))}${'☆'.repeat(5 - Math.round(notes.avg))} ${nl1(notes.avg)}`}</T>
               </View>
             )}
             {notes.best && (
-              <Pressable onPress={() => onOpen(notes.best!.id)} style={{ paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider }}>
+              <Pressable onPress={() => onOpen(notes.best!.id)} style={{ paddingVertical: 8, borderTopWidth: 1, borderColor: t.c.divider }}>
                 <T size={12} color={t.c.muted}>Mooiste dag volgens jou</T>
-                <T kind="semibold" size={15}>{`${shortDate(getSession(notes.best.id)?.start ?? 0)} · ${'★'.repeat(notes.best.stars)}`}</T>
+                <T kind="semibold" size={16}>{`${shortDate(getSession(notes.best.id)?.start ?? 0)} · ${'★'.repeat(notes.best.stars)}`}</T>
               </Pressable>
             )}
             {notes.snow.length > 0 && (
-              <View style={{ paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider }}>
+              <View style={{ paddingVertical: 8, borderTopWidth: 1, borderColor: t.c.divider }}>
                 <T size={12} color={t.c.muted}>Sneeuw</T>
-                <T kind="semibold" size={15}>{notes.snow.map(([w, k]) => `${w} ${k}×`).join(' · ')}</T>
+                <T kind="semibold" size={16}>{notes.snow.map(([w, k]) => `${w} ${k}×`).join(' · ')}</T>
               </View>
             )}
             {notes.buddies.length > 0 && (
-              <View style={{ paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider }}>
+              <View style={{ paddingVertical: 8, borderTopWidth: 1, borderColor: t.c.divider }}>
                 <T size={12} color={t.c.muted}>Vaakst mee</T>
-                <T kind="semibold" size={15}>{notes.buddies.slice(0, 4).map(([w, k]) => `${w} ${k}×`).join(' · ')}</T>
+                <T kind="semibold" size={16}>{notes.buddies.slice(0, 4).map(([w, k]) => `${w} ${k}×`).join(' · ')}</T>
               </View>
             )}
           </Card>
@@ -3792,39 +3802,39 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
       <SectionTitle>Hoogtepunten</SectionTitle>
       <Card>
         {best && (
-          <Pressable onPress={() => onOpen(best.id)} style={{ paddingVertical: 6 }}>
+          <Pressable onPress={() => onOpen(best.id)} style={{ paddingVertical: 8 }}>
             <T size={12} color={t.c.muted}>Beste dag</T>
-            <T kind="semibold" size={15}>{`${shortDate(best.start)} · ${int(best.stats.descent)} m · ${best.stats.runs} afdalingen`}</T>
+            <T kind="semibold" size={16}>{`${shortDate(best.start)} · ${int(best.stats.descent)} m · ${best.stats.runs} afdalingen`}</T>
           </Pressable>
         )}
-        <View style={{ paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider }}>
+        <View style={{ paddingVertical: 8, borderTopWidth: 1, borderColor: t.c.divider }}>
           <T size={12} color={t.c.muted}>Favoriete hut</T>
-          <T kind="semibold" size={15}>
+          <T kind="semibold" size={16}>
             {hut === 'busy' ? 'Even rekenen…' : hut ? `${hut.name} · ${hut.visits}× · ${Math.round(hut.minutes)} min` : 'Geen hut herkend'}
           </T>
         </View>
-        <View style={{ paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider }}>
+        <View style={{ paddingVertical: 8, borderTopWidth: 1, borderColor: t.c.divider }}>
           <T size={12} color={t.c.muted}>Vaakst gereden</T>
-          {pistes.length === 0 && <T kind="semibold" size={15}>Nog geen pistes herkend</T>}
+          {pistes.length === 0 && <T kind="semibold" size={16}>Nog geen pistes herkend</T>}
           {pistes.map((p) => (
-            <View key={p.piste_key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View key={p.piste_key} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <DiffDot diff={p.diff as Difficulty | null} />
-              <T kind="semibold" size={15} style={{ flex: 1 }} numberOfLines={2}>
+              <T kind="semibold" size={16} style={{ flex: 1 }} numberOfLines={2}>
                 {p.name}
               </T>
-              <T size={13} color={t.c.muted}>{`${p.n}×`}</T>
+              <T size={14} color={t.c.muted}>{`${p.n}×`}</T>
             </View>
           ))}
         </View>
-        <View style={{ paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider }}>
+        <View style={{ paddingVertical: 8, borderTopWidth: 1, borderColor: t.c.divider }}>
           <T size={12} color={t.c.muted}>Totaal</T>
-          <T kind="semibold" size={15}>{`${tot.runs} afdalingen · ${hm(tot.runTime)} u op de piste · ${Math.round(tot.liftWait / 60)} min in de rij`}</T>
+          <T kind="semibold" size={16}>{`${tot.runs} afdalingen · ${hm(tot.runTime)} u op de piste · ${Math.round(tot.liftWait / 60)} min in de rij`}</T>
         </View>
         {trips.length > 0 && (
-          <View style={{ paddingVertical: 6, borderTopWidth: 1, borderColor: t.c.divider }}>
+          <View style={{ paddingVertical: 8, borderTopWidth: 1, borderColor: t.c.divider }}>
             <T size={12} color={t.c.muted}>Vakanties</T>
             {trips.map((tr) => (
-              <T key={tr.key} kind="semibold" size={15}>{`${tripTitle(tr)} · ${int(tr.stats.descent)} m`}</T>
+              <T key={tr.key} kind="semibold" size={16}>{`${tripTitle(tr)} · ${int(tr.stats.descent)} m`}</T>
             ))}
           </View>
         )}
@@ -3904,7 +3914,7 @@ function SeasonScreen({
               [nl1(current.totalDistance / 1000), 'km', 'Totaal'],
             ]}
           />
-          <T size={13} color={t.c.muted} style={{ marginTop: 8 }}>
+          <T size={14} color={t.c.muted} style={{ marginTop: 8 }}>
             {`≈ ${int(current.metHours * weightKg())} kcal verbrand dit seizoen (schatting)`}
           </T>
         </>
@@ -3914,7 +3924,7 @@ function SeasonScreen({
         const last = Math.max(...days.filter((d) => seasonOf(d.start) === current.season).map((d) => d.end ?? d.start));
         const over = seasonOver(last);
         return (
-          <Pressable onPress={() => onRecap(current.season)} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, marginTop: 14 })}>
+          <Pressable onPress={() => onRecap(current.season)} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, marginTop: 16 })}>
             <View
               style={{
                 borderRadius: t.radius,
@@ -3929,7 +3939,7 @@ function SeasonScreen({
             >
               <T size={30}>{over ? '🎉' : '🖼️'}</T>
               <View style={{ flex: 1 }}>
-                <T kind="heading" size={17} color={over ? t.c.onPrimary : t.c.text}>
+                <T kind="heading" size={18} color={over ? t.c.onPrimary : t.c.text}>
                   {over ? 'Je seizoen zit erop!' : 'Seizoensoverzicht'}
                 </T>
                 <T size={12} color={over ? t.c.onPrimary : t.c.muted}>
@@ -3955,7 +3965,7 @@ function SeasonScreen({
           <Card>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={{ flex: 1 }}>
-                <T kind="semibold" size={15}>
+                <T kind="semibold" size={16}>
                   {tripTitle(tr)}
                 </T>
                 <T size={12} color={t.c.muted}>
@@ -3977,7 +3987,7 @@ function SeasonScreen({
           <Card>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={{ flex: 1 }}>
-                <T kind="semibold" size={15} numberOfLines={2}>
+                <T kind="semibold" size={16} numberOfLines={2}>
                   {r.name}
                 </T>
                 <T size={12} color={t.c.muted}>
@@ -4014,7 +4024,7 @@ function SeasonScreen({
                       return (
                         <View key={h} style={{ flex: 1, alignItems: 'center' }}>
                           <View style={{ width: '80%', height: x ? Math.max(3, (x.avg / max) * 22) : 2, borderRadius: 2, backgroundColor: x ? (x.avg > 300 ? t.c.rec : t.c.accent) : t.c.divider }} />
-                          <T size={11} color={t.c.muted}>
+                          <T size={12} color={t.c.muted}>
                             {h}
                           </T>
                         </View>
@@ -4025,7 +4035,7 @@ function SeasonScreen({
               );
             })}
           </Card>
-          <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
+          <T size={12} color={t.c.muted} style={{ marginTop: 8 }}>
             Gemiddelde wachttijd per uur waarin je instapte; rood is meer dan 5 min.
           </T>
         </>
@@ -4037,7 +4047,7 @@ function SeasonScreen({
           const row = (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={{ flex: 1 }}>
-                <T kind="semibold" size={15}>
+                <T kind="semibold" size={16}>
                   {r.label}
                 </T>
                 <T size={12} color={t.c.muted}>
@@ -4067,14 +4077,14 @@ function SeasonScreen({
           <SectionTitle>Meest gereden pistes</SectionTitle>
           <Card>
             {favourites.map((f, i) => (
-              <View key={f.piste_key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+              <View key={f.piste_key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
                 <View style={{ flex: 1 }}>
-                  <PisteLine p={{ key: f.piste_key, name: f.name, diff: f.diff as Difficulty | null, share: 1 }} size={15} />
+                  <PisteLine p={{ key: f.piste_key, name: f.name, diff: f.diff as Difficulty | null, share: 1 }} size={16} />
                   <T size={12} color={t.c.muted} style={{ marginLeft: 18 }}>
                     {`${f.n}× · ${int(f.vertical)} m`}
                   </T>
                 </View>
-                <T kind="display" size={17}>
+                <T kind="display" size={18}>
                   {kmhNum(f.best)}
                 </T>
               </View>
@@ -4090,8 +4100,8 @@ function SeasonScreen({
             .filter((x) => x !== current)
             .map((x) => (
               <Card key={x.season} style={{ marginBottom: 8 }}>
-                <T kind="semibold" size={15}>{`Seizoen ${x.season}`}</T>
-                <T size={13} color={t.c.muted}>
+                <T kind="semibold" size={16}>{`Seizoen ${x.season}`}</T>
+                <T size={14} color={t.c.muted}>
                   {`${x.days} dagen · ${x.runs} afdalingen · ${int(x.descent)} m · ${nl1(x.skiDistance / 1000)} km · top ${kmhNum(x.maxSpeed)} km/u`}
                 </T>
               </Card>
@@ -4142,7 +4152,7 @@ function DayStrip({
     minHeight: 52,
     minWidth: 92,
     justifyContent: 'center' as const,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     borderRadius: t.upper ? 10 : 14,
     backgroundColor: on ? t.c.primary : t.c.surface,
     borderWidth: on ? 0 : Math.max(1, t.borderWidth),
@@ -4162,13 +4172,13 @@ function DayStrip({
         const running = x.id === activeId;
         return (
           <Pressable key={x.id} onPress={() => onPick(x.id)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={({ pressed }) => [chip(on), { opacity: pressed ? 0.7 : 1 }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               {running && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.c.rec }} />}
               <T kind="semibold" size={14} color={on ? t.c.onPrimary : t.c.text} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
                 {name(x)}
               </T>
             </View>
-            <T size={11} color={on ? t.c.onPrimary : t.c.muted} numberOfLines={1}>
+            <T size={12} color={on ? t.c.onPrimary : t.c.muted} numberOfLines={1}>
               {running ? 'loopt nu' : subs.get(x.id) ?? (x.name || clock(x.start))}
             </T>
           </Pressable>
@@ -4179,7 +4189,7 @@ function DayStrip({
           <T kind="semibold" size={14} color={t.c.accent} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
             Vakantie
           </T>
-          <T size={11} color={t.c.muted}>
+          <T size={12} color={t.c.muted}>
             {`${trip.days.length} dagen · ${int(trip.stats.descent)} m`}
           </T>
         </Pressable>
@@ -4188,7 +4198,7 @@ function DayStrip({
         <T kind="semibold" size={14} color={t.c.accent} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
           Seizoen
         </T>
-        <T size={11} color={t.c.muted}>
+        <T size={12} color={t.c.muted}>
           totalen en records
         </T>
       </Pressable>
@@ -4214,7 +4224,7 @@ function SettingSwitch({
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 }}>
       <View style={{ flex: 1 }}>
-        <T kind="semibold" size={15}>
+        <T kind="semibold" size={16}>
           {title}
         </T>
         <T size={12} color={t.c.muted}>
@@ -4248,7 +4258,7 @@ function WeightSetting() {
     <Card>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1 }}>
-          <T kind="semibold" size={15}>
+          <T kind="semibold" size={16}>
             Gewicht
           </T>
           <T size={12} color={t.c.muted}>
@@ -4263,7 +4273,7 @@ function WeightSetting() {
           keyboardType="numeric"
           maxLength={3}
           accessibilityLabel="Gewicht in kilo"
-          style={{ width: 64, textAlign: 'right', backgroundColor: t.c.surface, color: t.c.text, borderRadius: 10, paddingHorizontal: 10, fontFamily: t.f.semibold, fontSize: 16, borderWidth: 1, borderColor: t.c.divider }}
+          style={{ width: 64, textAlign: 'right', backgroundColor: t.c.surface, color: t.c.text, borderRadius: 10, paddingHorizontal: 12, fontFamily: t.f.semibold, fontSize: 16, borderWidth: 1, borderColor: t.c.divider }}
         />
         <T size={14}>kg</T>
       </View>
@@ -4326,7 +4336,7 @@ function RecordingSection() {
       />
       <View style={{ height: 1, backgroundColor: t.c.divider }} />
       <View style={{ paddingVertical: 8 }}>
-        <T kind="semibold" size={15}>
+        <T kind="semibold" size={16}>
           Hoogte
         </T>
         <T size={12} color={t.c.muted}>
@@ -4349,7 +4359,7 @@ function BreaksCard({ breaks }: { breaks: ReturnType<typeof findBreaks> }) {
       <SectionTitle>Pauzes</SectionTitle>
       <Card>
         {breaks.map((b, i) => (
-          <View key={b.start} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+          <View key={b.start} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
             <T size={18}>{b.lunch ? '🍽️' : b.hut ? '☕' : '⏸️'}</T>
             <View style={{ flex: 1 }}>
               <T kind="semibold" size={14} numberOfLines={2}>
@@ -4418,15 +4428,15 @@ function PhotoStrip({ state, numbers, segments }: { state: PhotoState; numbers: 
       {status === 'off' || status === 'denied' ? (
         <Btn title="Foto's van deze dag op de kaart" kind="secondary" height={44} onPress={state.load} />
       ) : status === 'loading' ? (
-        <T size={13} color={t.c.muted}>Foto's zoeken…</T>
+        <T size={14} color={t.c.muted}>Foto's zoeken…</T>
       ) : status === 'none' ? (
-        <T size={13} color={t.c.muted}>Geen foto's gevonden van tijdens deze dag.</T>
+        <T size={14} color={t.c.muted}>Geen foto's gevonden van tijdens deze dag.</T>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {list.map((p, i) => (
             <Pressable key={p.id} onPress={() => state.open(i)}>
               <Image source={{ uri: p.uri }} style={{ width: 76, height: 76, borderRadius: 8, backgroundColor: t.c.surface }} />
-              <T size={11} color={t.c.muted} style={{ textAlign: 'center' }}>
+              <T size={12} color={t.c.muted} style={{ textAlign: 'center' }}>
                 {clock(p.t)}
               </T>
             </Pressable>
@@ -4434,7 +4444,7 @@ function PhotoStrip({ state, numbers, segments }: { state: PhotoState; numbers: 
         </ScrollView>
       )}
       {status === 'denied' && (
-        <T size={12} color={t.c.rec} style={{ marginTop: 6 }}>
+        <T size={12} color={t.c.rec} style={{ marginTop: 8 }}>
           Geen toegang tot je foto's. Geef SkiTracker toegang in Android-instellingen → Apps → SkiTracker → Toestemmingen.
         </T>
       )}
@@ -4485,7 +4495,7 @@ function DayStory({
   return (
     <View style={{ marginTop: 12 }}>
       {photos.status === 'off' && (
-        <View style={{ marginBottom: 10 }}>
+        <View style={{ marginBottom: 12 }}>
           <Btn title="Foto's van deze dag toevoegen" kind="secondary" height={44} onPress={photos.load} />
         </View>
       )}
@@ -4523,14 +4533,14 @@ function DayStory({
             </Pressable>
           ) : (
             <Pressable disabled={it.kind !== 'run'} onPress={() => it.kind === 'run' && onOpenRun(it.index)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <T kind={it.kind === 'run' || it.kind === 'break' ? 'semibold' : 'medium'} size={it.kind === 'lift' ? 14 : 15}>
                   {`${emoji} ${title}`}
                 </T>
                 {it.kind === 'run' &&
                   it.badges.map((b) => (
                     <View key={b} style={{ backgroundColor: t.c.accent, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 1 }}>
-                      <T size={11} kind="semibold" color={t.dark ? '#06222E' : '#FFFFFF'}>
+                      <T size={12} kind="semibold" color={t.dark ? '#06222E' : '#FFFFFF'}>
                         {b}
                       </T>
                     </View>
@@ -4544,7 +4554,7 @@ function DayStory({
             </Pressable>
           );
         return (
-          <View key={`${it.kind}${it.t}${i}`} style={{ flexDirection: 'row', gap: 10 }}>
+          <View key={`${it.kind}${it.t}${i}`} style={{ flexDirection: 'row', gap: 12 }}>
             <T size={12} color={t.c.muted} style={{ width: 40, textAlign: 'right', paddingTop: 2 }}>
               {it.kind === 'photo' ? '' : time}
             </T>
@@ -4562,7 +4572,7 @@ function DayStory({
               />
               {!last && <View style={{ flex: 1, width: it.kind === 'run' ? 3 : 2, backgroundColor: lineColor(it), marginTop: 2, borderRadius: 1 }} />}
             </View>
-            <View style={{ flex: 1, paddingBottom: 14 }}>{body}</View>
+            <View style={{ flex: 1, paddingBottom: 16 }}>{body}</View>
           </View>
         );
       })}
@@ -4622,16 +4632,16 @@ function MedalCelebration({ medals, onClose }: { medals: Medal[]; onClose: () =>
             opacity: v,
           }}
         >
-          <T kind="semibold" size={13} color={t.c.muted} style={{ letterSpacing: 1.5 }}>
+          <T kind="semibold" size={14} color={t.c.muted} style={{ letterSpacing: 1.5 }}>
             {medals.length === 1 ? 'NIEUWE MEDAILLE' : `${medals.length} NIEUWE MEDAILLES`}
           </T>
           {medals.map((m) => (
-            <View key={m.key} style={{ alignItems: 'center', marginTop: 14 }}>
+            <View key={m.key} style={{ alignItems: 'center', marginTop: 16 }}>
               <T size={56}>{m.emoji}</T>
               <T kind="heading" size={22} style={{ textAlign: 'center' }}>
                 {m.title}
               </T>
-              <T size={13} color={t.c.muted} style={{ textAlign: 'center' }}>
+              <T size={14} color={t.c.muted} style={{ textAlign: 'center' }}>
                 {m.how}
               </T>
             </View>
@@ -4673,7 +4683,7 @@ function MedalGrid({ medals, onOpen }: { medals: Medal[]; onOpen: (dayId: number
           <T kind="semibold" size={12} style={{ textAlign: 'center' }} color={m.earned ? t.c.text : t.c.muted} numberOfLines={2}>
             {m.title}
           </T>
-          <T size={11} color={t.c.muted} style={{ textAlign: 'center' }} numberOfLines={2}>
+          <T size={12} color={t.c.muted} style={{ textAlign: 'center' }} numberOfLines={2}>
             {m.earned ? shortDate(m.earned.t) : m.progress ?? m.how}
           </T>
         </Pressable>
@@ -4773,7 +4783,7 @@ function NearbyList({ items }: { items: NearbyTodo[] }) {
   return (
     <Card>
       {items.map((x, i) => (
-        <View key={x.piste.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+        <View key={x.piste.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
           <DiffDot diff={x.piste.diff} />
           <View style={{ flex: 1 }}>
             <T kind="semibold" size={14} numberOfLines={2}>
@@ -4783,7 +4793,7 @@ function NearbyList({ items }: { items: NearbyTodo[] }) {
               {x.lift ? `via ${x.lift.name} (${distText(x.lift.dist)})` : 'geen lift erheen gevonden'}
             </T>
           </View>
-          <T kind="semibold" size={13} color={t.c.muted}>
+          <T kind="semibold" size={14} color={t.c.muted}>
             {distText(x.dist)}
           </T>
         </View>
@@ -4814,12 +4824,12 @@ function TomorrowCard({ day }: { day: Analysis }) {
       <Card style={{ gap: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
           <T kind="display" size={30}>{`${Math.round(x.tempTop.avg)}°`}</T>
-          <T kind="semibold" size={15} style={{ flex: 1 }}>
+          <T kind="semibold" size={16} style={{ flex: 1 }}>
             {x.sky}
           </T>
-          <T size={13} color={t.c.muted}>{`op ${int(x.topAlt)} m`}</T>
+          <T size={14} color={t.c.muted}>{`op ${int(x.topAlt)} m`}</T>
         </View>
-        <T size={13} color={t.c.muted}>
+        <T size={14} color={t.c.muted}>
           {[
             `${Math.round(x.tempTop.min)}° tot ${Math.round(x.tempTop.max)}° boven, ${Math.round(x.tempBottom.avg)}° in het dal`,
             `wind ${Math.round(x.windTop)} km/u (stoten ${Math.round(x.gustTop)})`,
@@ -4831,7 +4841,7 @@ function TomorrowCard({ day }: { day: Analysis }) {
             .filter(Boolean)
             .join(' · ')}
         </T>
-        <T size={11} color={t.c.muted}>9:00–16:00 · Open-Meteo</T>
+        <T size={12} color={t.c.muted}>9:00–16:00 · Open-Meteo</T>
       </Card>
     </>
   );
@@ -4847,7 +4857,7 @@ function collectionRegions(): { region: Region; name: string; stats: RegionStats
 function ProgressBar({ value, color }: { value: number; color?: string }) {
   const t = useTheme();
   return (
-    <View style={{ height: 6, borderRadius: 3, backgroundColor: t.c.divider, marginTop: 6, overflow: 'hidden' }}>
+    <View style={{ height: 6, borderRadius: 3, backgroundColor: t.c.divider, marginTop: 8, overflow: 'hidden' }}>
       <View style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%`, height: 6, borderRadius: 3, backgroundColor: color ?? t.c.accent }} />
     </View>
   );
@@ -4908,11 +4918,11 @@ function CollectScreen({ regionKey, onBack }: { regionKey: string; onBack: () =>
         <T kind="display" size={64} color={t.c.accent} style={{ lineHeight: 70 }}>
           {`${stats.pct}%`}
         </T>
-        <T size={14} color={t.c.muted} style={{ paddingBottom: 10, flex: 1 }}>
+        <T size={14} color={t.c.muted} style={{ paddingBottom: 12, flex: 1 }}>
           {`${stats.done} van ${stats.total} pistes gereden\n${stats.liftsDone} van ${stats.lifts} liften genomen`}
         </T>
       </View>
-      <Card style={{ marginTop: 12, gap: 10 }}>
+      <Card style={{ marginTop: 12, gap: 12 }}>
         {stats.byDiff.map((d) => (
           <View key={d.diff}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -4920,14 +4930,14 @@ function CollectScreen({ regionKey, onBack }: { regionKey: string; onBack: () =>
               <T kind="semibold" size={14} style={{ flex: 1 }}>
                 {DIFF_NAME[d.diff] ?? d.diff}
               </T>
-              <T size={13} color={t.c.muted}>{`${d.done} / ${d.total}`}</T>
+              <T size={14} color={t.c.muted}>{`${d.done} / ${d.total}`}</T>
             </View>
             <ProgressBar value={d.total ? d.done / d.total : 0} />
           </View>
         ))}
       </Card>
       <SectionTitle>Uitdagingen</SectionTitle>
-      <Card style={{ gap: 10 }}>
+      <Card style={{ gap: 12 }}>
         {challengesFor(region.key, data.name, stats).map((c) => (
           <View key={c.id}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -4935,7 +4945,7 @@ function CollectScreen({ regionKey, onBack }: { regionKey: string; onBack: () =>
               <T kind="semibold" size={14} style={{ flex: 1 }} numberOfLines={2}>
                 {c.title}
               </T>
-              <T size={13} color={c.complete ? t.c.accent : t.c.muted}>{c.complete ? 'Gehaald!' : `nog ${c.total - c.done}`}</T>
+              <T size={14} color={c.complete ? t.c.accent : t.c.muted}>{c.complete ? 'Gehaald!' : `nog ${c.total - c.done}`}</T>
             </View>
             <ProgressBar value={c.total ? c.done / c.total : 0} />
           </View>
@@ -4949,7 +4959,7 @@ function CollectScreen({ regionKey, onBack }: { regionKey: string; onBack: () =>
       )}
       <SectionTitle>Kaart</SectionTitle>
       <TrackMap analysis={empty} collect={collect} height={420} />
-      <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
+      <T size={12} color={t.c.muted} style={{ marginTop: 8 }}>
         Dik = gereden, dun gestippeld = nog niet. Tik op een piste voor de naam.
       </T>
       <View style={{ marginTop: 16 }}>
@@ -4967,11 +4977,11 @@ function CollectScreen({ regionKey, onBack }: { regionKey: string; onBack: () =>
         if (!list.length) return null;
         return (
           <Card key={d.diff} style={{ marginTop: 8 }}>
-            <T kind="semibold" size={13} color={t.c.muted} style={{ marginBottom: 4 }}>
+            <T kind="semibold" size={14} color={t.c.muted} style={{ marginBottom: 4 }}>
               {DIFF_NAME[d.diff] ?? d.diff}
             </T>
             {list.map((p, i) => (
-              <View key={p.key} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, gap: 8 }}>
+              <View key={p.key} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider, gap: 8 }}>
                 <DiffDot diff={p.diff} size={10} />
                 <T size={14} style={{ flex: 1 }} numberOfLines={2}>
                   {p.name}
@@ -5055,11 +5065,11 @@ function TripScreen({ tripKey, onBack, onOpen }: { tripKey: string; onBack: () =
           }
         />
       )}
-      <T size={13} color={t.c.muted} style={{ marginTop: 4 }}>
+      <T size={14} color={t.c.muted} style={{ marginTop: 4 }}>
         {`${tripRange(trip.start, trip.end)} · ${trip.days.length} ${trip.days.length === 1 ? 'skidag' : 'skidagen'}`}
       </T>
 
-      <View style={{ marginTop: 14, backgroundColor: t.c.hero, borderRadius: t.radius, paddingVertical: t.id === 'pistebord' ? 14 : 2, paddingHorizontal: t.id === 'pistebord' ? 18 : 0 }}>
+      <View style={{ marginTop: 16, backgroundColor: t.c.hero, borderRadius: t.radius, paddingVertical: t.id === 'pistebord' ? 14 : 2, paddingHorizontal: t.id === 'pistebord' ? 18 : 0 }}>
         <T kind="semibold" size={12} color={t.c.heroMuted} style={{ letterSpacing: 1.2 }}>
           HOOGTEMETERS OMLAAG
         </T>
@@ -5091,9 +5101,9 @@ function TripScreen({ tripKey, onBack, onOpen }: { tripKey: string; onBack: () =
         return (
           <Pressable key={d.id} onPress={() => onOpen(d.id)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, marginBottom: 8 })}>
             <Card>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <View style={{ flex: 1 }}>
-                  <T kind="semibold" size={15} style={{ textTransform: 'capitalize' }}>
+                  <T kind="semibold" size={16} style={{ textTransform: 'capitalize' }}>
                     {d.name || new Date(d.start).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'short' })}
                   </T>
                   <T size={12} color={t.c.muted}>
@@ -5101,7 +5111,7 @@ function TripScreen({ tripKey, onBack, onOpen }: { tripKey: string; onBack: () =
                   </T>
                   <ProgressBar value={d.stats.descent / max} color={d.id === best.id ? t.c.accent : t.c.run} />
                 </View>
-                <T kind="display" size={17}>{`${int(d.stats.descent)} m`}</T>
+                <T kind="display" size={18}>{`${int(d.stats.descent)} m`}</T>
                 <ChevronIcon color={t.c.muted} />
               </View>
             </Card>
@@ -5167,9 +5177,9 @@ function HotelSetting() {
   };
   return (
     <View style={{ paddingVertical: 8, gap: 8 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1 }}>
-          <T kind="semibold" size={15}>
+          <T kind="semibold" size={16}>
             Automatisch stoppen bij je hotel
           </T>
           <T size={12} color={t.c.muted}>
@@ -5274,11 +5284,11 @@ function OfflineSection() {
     ]);
 
   return (
-    <Card style={{ gap: 10 }}>
+    <Card style={{ gap: 12 }}>
       <T size={14} style={{ lineHeight: 20 }}>
         {`Download de pistes en liften van je skigebied vooraf, dan werken pistenamen, kleuren en de pisteslaag op de kaart ook zonder bereik. Een gebied is ${KM} km rondom en meestal 0,5–3 MB.`}
       </T>
-      <T size={13} color={net === 'cell' ? t.c.recSoftText : t.c.muted} kind={net === 'cell' ? 'semibold' : 'body'}>
+      <T size={14} color={net === 'cell' ? t.c.recSoftText : t.c.muted} kind={net === 'cell' ? 'semibold' : 'body'}>
         {net === 'wifi'
           ? 'Je zit op wifi.'
           : net === 'cell'
@@ -5302,7 +5312,7 @@ function OfflineSection() {
       </View>
       {areas.length > 0 && (
         <View style={{ marginTop: 4 }}>
-          <T size={13} color={t.c.muted} kind="semibold" style={{ marginBottom: 4 }}>
+          <T size={14} color={t.c.muted} kind="semibold" style={{ marginBottom: 4 }}>
             Opgeslagen gebieden
           </T>
           {areas.map((a, i) => (
@@ -5346,11 +5356,11 @@ function BackupSection() {
         Al je skidagen in één bestand. Bewaar het in Google Drive of mail het naar jezelf. Terugzetten voegt alleen dagen toe die
         nog niet op deze telefoon staan; er wordt nooit iets verwijderd.
       </T>
-      <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>
+      <T size={12} color={t.c.muted} style={{ marginTop: 8 }}>
         {last ? `Laatste back-up: ${shortDate(last)} ${clock(last)}` : 'Nog nooit een back-up gemaakt'}
       </T>
       {unsaved > 0 && (
-        <T kind="semibold" size={13} color={t.c.rec} style={{ marginTop: 4 }}>
+        <T kind="semibold" size={14} color={t.c.rec} style={{ marginTop: 4 }}>
           {`${unsaved} ${unsaved === 1 ? 'skidag staat' : 'skidagen staan'} alleen op deze telefoon.`}
         </T>
       )}
@@ -5391,7 +5401,7 @@ function BackupSection() {
         />
       </View>
       <View style={{ height: 1, backgroundColor: t.c.divider, marginVertical: 12 }} />
-      <T kind="semibold" size={15}>
+      <T kind="semibold" size={16}>
         Importeren uit Ski Tracks
       </T>
       <T size={12} color={t.c.muted} style={{ marginTop: 2 }}>
@@ -5438,7 +5448,7 @@ function ThemeTile({ theme, selected, onPress }: { theme: Theme; selected: boole
       accessibilityState={{ selected }}
       accessibilityLabel={`Stijl ${theme.name}`}
       onPress={onPress}
-      style={{ flex: 1, borderRadius: 14, borderWidth: selected ? 2.5 : 1, borderColor: selected ? t.c.accent : t.c.divider, backgroundColor: theme.c.bg, padding: 10, alignItems: 'center', gap: 8 }}
+      style={{ flex: 1, borderRadius: 14, borderWidth: selected ? 2.5 : 1, borderColor: selected ? t.c.accent : t.c.divider, backgroundColor: theme.c.bg, padding: 12, alignItems: 'center', gap: 8 }}
     >
       <View style={{ width: '100%', height: 54, borderRadius: Math.min(theme.radius, 12), backgroundColor: theme.c.hero === 'transparent' ? theme.c.surface : theme.c.hero, borderWidth: theme.borderWidth, borderColor: theme.c.border, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ fontFamily: theme.f.display, fontSize: 26, color: theme.c.onHero }}>54,2</Text>
@@ -5461,7 +5471,7 @@ function GroupTitle({ icon, title, sub }: { icon: string; title: string; sub?: s
   return (
     <View style={{ marginTop: 28, marginBottom: 8, paddingHorizontal: 4 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <T size={15}>{icon}</T>
+        <T size={16}>{icon}</T>
         <T kind="semibold" size={12} color={t.c.muted} style={{ letterSpacing: 1.2 }}>
           {title.toUpperCase()}
         </T>
@@ -5488,7 +5498,7 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card style={{ paddingVertical: 4 }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((o) => !o)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 8 }}>
-        <T kind="semibold" size={15} style={{ flex: 1 }}>
+        <T kind="semibold" size={16} style={{ flex: 1 }}>
           {title}
         </T>
         <T size={14} color={t.c.muted}>
@@ -5529,7 +5539,7 @@ function SettingsScreen({
           <ThemeTile key={id} theme={THEMES[id]} selected={id === current} onPress={() => onChoose(id)} />
         ))}
       </View>
-      <Card style={{ marginTop: 10 }}>
+      <Card style={{ marginTop: 12 }}>
         <SettingSwitch
           title="Zonmodus"
           sub="Grotere tekst en maximaal contrast, voor fel zonlicht en een zonnebril. Werkt met elke stijl."
@@ -5605,7 +5615,7 @@ function SettingsScreen({
           </View>
         </Fold>
         <Fold title={`Over SkiTracker · ${Application.nativeApplicationVersion ?? ""}`}>
-          <T size={13} color={t.c.muted} style={{ lineHeight: 19 }}>
+          <T size={14} color={t.c.muted} style={{ lineHeight: 19 }}>
             © 2026 Patrick-Ster. Alle rechten voorbehouden.{'\n\n'}Kaartdata © OpenStreetMap-bijdragers (ODbL), kaart © OpenTopoMap (CC-BY-SA), CARTO, satellietbeelden © Esri/Maxar, pistes © OpenSnowMap.org, piste- en liftnamen via Overpass API, weer © Open-Meteo.com (CC BY 4.0), hoogtes © AWS Terrain Tiles. Kaartbibliotheek Leaflet (BSD-2). Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open Font License).
           </T>
         </Fold>
