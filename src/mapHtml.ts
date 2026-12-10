@@ -136,6 +136,9 @@ html,body,#m{margin:0;height:100%;background:${t.c.surface};font-family:sans-ser
 .flag div{width:24px;height:24px;border-radius:12px;border:2px solid #fff;color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 .cam div{width:30px;height:30px;border-radius:15px;background:#fff;border:2px solid ${t.c.accent};display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .leaflet-control-attribution{font-size:9px;line-height:1.3;max-width:100%}
+.plbl div{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font:700 11px sans-serif;padding:1px 6px;border-radius:6px;box-shadow:0 1px 2px rgba(0,0,0,.35)}
+.plbl .p{background:rgba(255,255,255,.93);color:#111;border-left:5px solid #888}
+.plbl .l{background:#1A1A1A;color:#fff}
 #legend{position:absolute;z-index:1000;bottom:30px;right:8px;background:${t.c.surface};border:1px solid ${t.c.divider};border-radius:8px;padding:5px 7px;font-size:11px;color:${t.c.text};line-height:1.5}
 #legend .big{font-size:15px;font-weight:700}
 #legend i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
@@ -149,6 +152,20 @@ if(window.L){document.getElementById('off').remove();
 var m=L.map('m',{zoomControl:false,preferCanvas:true,attributionControl:true});
 m.attributionControl.setPrefix(false);
 ${BASES_JS}
+// names on pistes and lifts: placed greedily so they never overlap (lifts first, then long pistes)
+var labelItems=[],plabels=L.layerGroup();
+function layoutLabels(){
+ plabels.clearLayers();
+ if(!showPistes||m.getZoom()<13)return;
+ var sz=m.getSize(),placed=[];
+ labelItems.forEach(function(it){var q=m.latLngToContainerPoint(it.ll);
+  if(q.x<0||q.y<0||q.x>sz.x||q.y>sz.y)return;
+  var w=it.t.length*6.6+16,h=18;
+  for(var i=0;i<placed.length;i++){var o=placed[i];if(Math.abs(q.x-o.x)<(w+o.w)/2+2&&Math.abs(q.y-o.y)<h+2)return}
+  placed.push({x:q.x,y:q.y,w:w});
+  L.marker(it.ll,{interactive:false,keyboard:false,icon:L.divIcon({className:'plbl',html:'<div class="'+it.k+'"'+(it.c?' style="border-left-color:'+it.c+'"':'')+'>'+it.t.replace(/[&<>"]/g,'')+'</div>',iconSize:[0,0]})}).addTo(plabels);
+ });
+}
 // Pistes: own vector layer from cached OpenStreetMap data (works offline), else OpenSnowMap tiles.
 var pistes;
 if(d.vec&&(d.vec.pistes.length||d.vec.lifts.length)){
@@ -157,12 +174,17 @@ if(d.vec&&(d.vec.pistes.length||d.vec.lifts.length)){
  d.vec.pistes.forEach(function(p){var c=d.diff[p.d]||d.diff.unknown;var nm=(p.n||'Piste zonder naam')+(d.collect?(p.x?' ✓ gereden':' · nog niet gereden'):'');
   var on=!d.collect||p.x;
   p.a.forEach(function(g){L.polygon(g,{color:c,weight:1,opacity:on?.5:.25,fillColor:c,fillOpacity:on?.12:.05,interactive:false}).addTo(pistes)});
-  p.l.forEach(function(g){L.polyline(g,{color:c,weight:d.collect?(p.x?6:2.5):4,opacity:d.collect?(p.x?.95:.45):.55,dashArray:d.collect&&!p.x?'3 6':(p.d==='freeride'||p.d==='extreme')?'4 6':null}).bindPopup(nm).addTo(pistes)});
+  p.l.forEach(function(g){if(!d.collect)L.polyline(g,{color:'#FFFFFF',weight:7,opacity:.55,interactive:false}).addTo(pistes);L.polyline(g,{color:c,weight:d.collect?(p.x?6:2.5):4,opacity:d.collect?(p.x?.95:.45):.85,dashArray:d.collect&&!p.x?'3 6':(p.d==='freeride'||p.d==='extreme')?'4 6':null}).bindPopup(nm).addTo(pistes)});
  });
- d.vec.lifts.forEach(function(l){l.l.forEach(function(g){L.polyline(g,{color:d.liftLine,weight:d.collect&&l.x?3:2,opacity:d.collect&&!l.x?.4:.8,dashArray:'2 5'}).bindPopup(l.n+(d.collect?(l.x?' ✓':' · nog niet genomen'):'')).addTo(pistes)})});
+ d.vec.lifts.forEach(function(l){l.l.forEach(function(g){L.polyline(g,{color:d.liftLine,weight:d.collect&&l.x?3:2.5,opacity:d.collect&&!l.x?.4:.95,dashArray:'2 5'}).bindPopup(l.n+(d.collect?(l.x?' ✓':' · nog niet genomen'):'')).addTo(pistes)})});
  // huts and mountain restaurants
  (d.vec.huts||[]).forEach(function(h){L.circleMarker([h[0],h[1]],{radius:6,color:'#FFFFFF',weight:2,fillColor:h[3]==='hut'?'#8B5A2B':'#E08A00',fillOpacity:1}).bindPopup((h[3]==='hut'?'Berghut':h[3]==='cafe'?'Café':h[3]==='bar'?'Bar':'Restaurant')+': '+h[2]).addTo(pistes)});
  m.attributionControl.addAttribution('Pistes © OpenStreetMap-bijdragers (ODbL)');
+ // label anchors: lifts first, then pistes by length
+ var ln=function(g){var a=0;for(var i=1;i<g.length;i++)a+=m.distance(g[i-1],g[i]);return a};
+ d.vec.lifts.forEach(function(l){var g=l.l.slice().sort(function(a,b){return ln(b)-ln(a)})[0];if(g&&l.n)labelItems.push({ll:g[Math.floor(g.length/2)],t:l.n,k:'l',w:1e6+ln(g)})});
+ d.vec.pistes.forEach(function(p){var g=p.l.slice().sort(function(a,b){return ln(b)-ln(a)})[0];if(g&&p.n)labelItems.push({ll:g[Math.floor(g.length/2)],t:p.n,k:'p',c:d.diff[p.d]||d.diff.unknown,w:ln(g)})});
+ labelItems.sort(function(a,b){return b.w-a.w});
 }else{
  pistes=L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{maxZoom:18,zIndex:10,attribution:'© OpenSnowMap.org'});
 }
@@ -171,6 +193,7 @@ var base=store.get('base',d.defaultBase); if(!bases[base]) base=d.defaultBase;
 var showPistes=d.collect||store.get('pistes','1')==='1';
 var mode=store.get('mode','soort');
 bases[base].addTo(m); if(showPistes) pistes.addTo(m);
+plabels.addTo(m);m.on('zoomend moveend',layoutLabels);
 var trackLayer=L.layerGroup().addTo(m);
 // photos of the day: a camera pin; tapping asks the app to show the photo
 var photoLayer=L.layerGroup().addTo(m);
@@ -222,7 +245,7 @@ function buttons(){
   e.onclick=function(){m.removeLayer(bases[base]);base=k;bases[base].addTo(m);if(bases[base].bringToBack)bases[base].bringToBack();store.set('base',k);buttons()};b.appendChild(e)});
  if(d.collect) return;
  var p=document.createElement('button');p.textContent='Pistes';if(showPistes)p.className='on';
- p.onclick=function(){showPistes=!showPistes;if(showPistes){pistes.addTo(m);draw();}else m.removeLayer(pistes);store.set('pistes',showPistes?'1':'0');buttons()};b.appendChild(p);
+ p.onclick=function(){showPistes=!showPistes;if(showPistes){pistes.addTo(m);draw();}else m.removeLayer(pistes);store.set('pistes',showPistes?'1':'0');layoutLabels();buttons()};b.appendChild(p);
  var md=document.getElementById('modes'); md.innerHTML='';
  function btn(txt,on,fn){var e=document.createElement('button');e.textContent=txt;if(on)e.className='on';e.onclick=fn;md.appendChild(e);}
  if(rp){

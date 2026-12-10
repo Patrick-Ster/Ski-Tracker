@@ -719,6 +719,11 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - Kleur: themakleuren `good` (groen) en `star` (sterren) in alle drie de thema's; vaste groen/goud uit App.tsx. Witte/donkere vaste kleuren op overlays en deelkaarten blijven bewust vast.
 - Risico: alles is alleen in code gecontroleerd; letterlijk 1-2 px groter, dus kijk op de telefoon naar krappe rijen (ghost-tabel, chips, dagoverzicht).
 
+## Update: namen op de dagkaart, Pistekaart-stijl teruggedraaid (nog niet gebouwd)
+- Feedback: de "Pistekaart"-basislaag was niet mooi (teruggedraaid), en op de dagkaart (Terrein) was niet te zien welke piste of lift het is.
+- `src/mapHtml.ts`: namen op pistes (witte pil met rand in de moeilijkheidskleur) en liften (zwarte pil) vanaf zoom 13, zonder overlap (liften eerst, dan lange pistes), herberekend bij zoomen en schuiven en bij de Pistes-knop. Pistes opacity .85 met lichte rand; liften iets dikker.
+- Gecontroleerd in Chromium met voorbeeldgeometrie; echte data/toestel nog niet gezien. Pistes zonder naam in OSM krijgen geen label.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
