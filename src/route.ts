@@ -42,6 +42,9 @@ const LIFT_SPEED: Record<string, number> = {
   cable_car: 8, gondola: 5, mixed_lift: 5, funicular: 6, chair_lift: 2.5, drag_lift: 2.5, 't-bar': 2.5, 'j-bar': 2.5, platter: 2.5, rope_tow: 2, magic_carpet: 0.8,
 };
 export const LIFT_WAIT = 120; // s, rough wait + boarding per lift
+/** Cabin lifts that also take skiers down (the way home in the evening). Chairs and drag lifts do not. */
+const DOWN_LIFTS = new Set(['cable_car', 'gondola', 'funicular', 'mixed_lift']);
+const DOWN_EXTRA = 60; // s: skiing down is preferred when it is about as fast
 const WALK = 1.0; // m/s on snow in ski boots
 const CLIMB = 0.3; // m/s walking up a piste
 const SWITCH = 15; // s extra per walk between two ways
@@ -50,7 +53,7 @@ const SWITCH = 15; // s extra per walk between two ways
 type WayKind = 'piste' | 'lift';
 export type Way = { kind: WayKind; key: string; name: string; diff: Difficulty | null; type?: string };
 export type EdgeKind = 'piste' | 'lift' | 'walk' | 'climb';
-type Edge = { to: number; cost: number; dist: number; way: number; kind: EdgeKind; rank: number };
+type Edge = { to: number; cost: number; dist: number; way: number; kind: EdgeKind; rank: number; /** a lift ridden downhill */ down?: boolean };
 export type Graph = {
   lat: number[];
   lon: number[];
@@ -59,6 +62,8 @@ export type Graph = {
   /** piste key → node ids where a run of that piste starts; lift key → bottom node */
   starts: Map<string, number[]>;
   grid: Map<string, number[]>;
+  /** how many lifts/pistes were left out as closed */
+  closed?: number;
 };
 
 const M_LAT = 111320;
@@ -130,6 +135,7 @@ export function buildGraph(area: OsmArea, closed?: ReadonlySet<string>): Graph {
     let len = 0;
     for (let i = 1; i < line.length; i++) len += dist(line[i - 1][0], line[i - 1][1], line[i][0], line[i][1]);
     add(nb, nt, { cost: LIFT_WAIT + len / (LIFT_SPEED[l.type] ?? 3), dist: len, way: w, kind: 'lift', rank: 0 });
+    if (DOWN_LIFTS.has(l.type)) add(nt, nb, { cost: LIFT_WAIT + DOWN_EXTRA + len / (LIFT_SPEED[l.type] ?? 3), dist: len, way: w, kind: 'lift', rank: 0, down: true });
     starts.set(l.key, [nb]);
   }
   const nearEnd = (p: LL, which: 'bottom' | 'top') => liftEnds.some((e) => dist(p[0], p[1], e[which][0], e[which][1]) < 80);
@@ -194,7 +200,7 @@ export function buildGraph(area: OsmArea, closed?: ReadonlySet<string>): Graph {
       add(c.j, i, { cost: c.d / WALK + SWITCH, dist: c.d, way: -1, kind: 'walk', rank: 0 });
     }
   }
-  return { lat, lon, adj, ways, starts, grid };
+  return { lat, lon, adj, ways, starts, grid, ...(closed?.size ? { closed: closed.size } : {}) };
 }
 
 /** Nodes within `r` m of a point (at least the nearest one, if any within 3 km). */
@@ -218,8 +224,43 @@ export function nodesNear(g: Graph, p: { lat: number; lon: number }, r: number):
   return best ? [best] : [];
 }
 
+/**
+ * Why there is no route, in words: the stored map does not reach the target, or it does but you cannot get there from
+ * here (e.g. a lift that only goes up, a closed lift, a piste above your level). Used when planRoute returns null.
+ */
+export function explainNoRoute(g: Graph, from: { lat: number; lon: number }, target: Target, level: RouteLevel, label: string): string {
+  const max = MAX[level];
+  const goalPt = target.kind === 'point' ? target : (() => {
+    const id = g.starts.get(target.key)?.[0];
+    return id != null ? { lat: g.lat[id], lon: g.lon[id] } : null;
+  })();
+  if (!goalPt) return `${label} staat niet in de opgeslagen kaart. Download het hele gebied.`;
+  let goalM = Infinity;
+  for (let j = 0; j < g.lat.length; j++) goalM = Math.min(goalM, dist(goalPt.lat, goalPt.lon, g.lat[j], g.lon[j]));
+  const closedNote = g.closed ? ` Je hebt ${g.closed} ${g.closed === 1 ? 'lift of piste' : 'liften of pistes'} als dicht gemeld; zet die weer open als dat niet klopt (Pistekaart → Open / dicht vandaag).` : '';
+  if (goalM > 800)
+    return `${label} ligt ${goalM > 1e6 ? 'ver' : `${Math.round(goalM / 100) / 10} km`} van de dichtstbijzijnde piste of lift in de opgeslagen kaart. Download het hele gebied (Instellingen → Pistes offline).${closedNote}`;
+  // everything reachable from here, then how close that gets to the goal
+  const seen = new Uint8Array(g.lat.length);
+  const stack: number[] = [];
+  for (const s of nodesNear(g, from, 200)) if (!seen[s.id]) (seen[s.id] = 1), stack.push(s.id);
+  if (!stack.length) return 'Je staat te ver van de pistes en liften in de opgeslagen kaart.';
+  let reached = 0;
+  let near = { d: Infinity, id: -1 };
+  while (stack.length) {
+    const u = stack.pop()!;
+    reached++;
+    const d = dist(goalPt.lat, goalPt.lon, g.lat[u], g.lon[u]);
+    if (d < near.d) near = { d, id: u };
+    for (const e of g.adj[u]) if (e.rank <= max && !seen[e.to]) (seen[e.to] = 1), stack.push(e.to);
+  }
+  const way = g.adj[near.id]?.find((e) => e.way >= 0);
+  const at = way ? g.ways[way.way]?.name : '';
+  return `Vanaf hier kom je tot ${Math.round(near.d / 10) * 10} m van ${label}${at ? ` (bij ${at})` : ''}. Waarschijnlijk ontbreekt daar een piste of lift in de kaart, of een lift is dicht gemeld${level !== 'advanced' ? ', of een piste is te moeilijk voor je niveau' : ''}.${closedNote}`;
+}
+
 // --- search ----------------------------------------------------------------------------------
-export type Leg = { kind: EdgeKind; name: string; diff: Difficulty | null; liftType?: string; dist: number; time: number; pts: LL[]; way?: number; /** graph node per point (-1: not a node) */ nodes: number[] };
+export type Leg = { kind: EdgeKind; name: string; diff: Difficulty | null; liftType?: string; /** a lift ridden downhill */ down?: boolean; dist: number; time: number; pts: LL[]; way?: number; /** graph node per point (-1: not a node) */ nodes: number[] };
 export type Route = { legs: Leg[]; time: number; dist: number; lifts: number; climb: number; path: LL[] };
 export type Target = { kind: 'piste' | 'lift'; key: string } | { kind: 'point'; lat: number; lon: number; r?: number };
 
@@ -336,6 +377,7 @@ export function planRoute(g: Graph, from: { lat: number; lon: number }, target: 
         name,
         diff: w?.diff ?? null,
         liftType: w?.type,
+        ...(e.down ? { down: true } : {}),
         dist: e.dist,
         time: e.cost,
         pts: [[g.lat[a], g.lon[a]], [g.lat[e.to], g.lon[e.to]]],

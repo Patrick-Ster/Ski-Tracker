@@ -64,6 +64,8 @@ jobs:
         run: npx tsx scripts/closures-test.ts
       - name: Test piste records
         run: npx tsx scripts/records-test.ts
+      - name: Test gondola down and no-route explanation
+        run: npx tsx scripts/downlift-test.ts
 
       - name: Set version
         run: |

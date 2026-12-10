@@ -163,9 +163,9 @@ export function buildManeuvers(
         turn: null,
         angle: 0,
         title: l.name,
-        hint: 'lift omhoog',
-        now: `Neem nu ${spokenLift(l.name)}.`,
-        pre: hop === 0 ? null : `Over {d} meter: ${spokenLift(l.name)}.`,
+        hint: l.down ? 'lift omlaag' : 'lift omhoog',
+        now: `Neem nu ${spokenLift(l.name)}${l.down ? ' naar beneden' : ''}.`,
+        pre: hop === 0 ? null : `Over {d} meter: ${spokenLift(l.name)}${l.down ? ' naar beneden' : ''}.`,
       });
     } else if (l.kind === 'walk' && shortWalk(i)) {
       // folded into the next step

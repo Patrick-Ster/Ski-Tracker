@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Tours: a route over several stops planned in advance, and following it while you ski
 // (which step you are on, how far to go, off the route or not). Pure, tested in scripts/tour-test.ts.
-import { Graph, Leg, planRoute, RouteLevel, Target } from './route';
+import { explainNoRoute, Graph, Leg, planRoute, RouteLevel, Target } from './route';
 
 type LL = [number, number];
 export type TourStop = { label: string; target: Target };
@@ -16,7 +16,7 @@ export type Tour = {
   created: number;
 };
 export type TourLeg = Leg & { stop: number };
-export type TourPlan = { legs: TourLeg[]; time: number; dist: number; lifts: number; climb: number; failedAt: number | null };
+export type TourPlan = { legs: TourLeg[]; time: number; dist: number; lifts: number; climb: number; failedAt: number | null; /** in words, why the stop at failedAt cannot be reached */ why?: string };
 
 /** Where a stop is (for chaining: the next part starts here when the route to it is empty). */
 function targetPoint(g: Graph, t: Target): LL | null {
@@ -30,10 +30,12 @@ export function planTour(g: Graph, from: { lat: number; lon: number }, stops: To
   const legs: TourLeg[] = [];
   let at = from;
   let failedAt: number | null = null;
+  let why: string | undefined;
   for (let i = 0; i < stops.length; i++) {
     const r = planRoute(g, at, stops[i].target, level);
     if (!r) {
       failedAt = i;
+      why = explainNoRoute(g, at, stops[i].target, level, stops[i].label);
       break;
     }
     for (const l of r.legs) legs.push({ ...l, stop: i });
@@ -47,6 +49,7 @@ export function planTour(g: Graph, from: { lat: number; lon: number }, stops: To
     lifts: legs.filter((l) => l.kind === 'lift').length,
     climb: legs.filter((l) => l.kind === 'climb').reduce((s, l) => s + l.dist, 0),
     failedAt,
+    ...(why ? { why } : {}),
   };
 }
 

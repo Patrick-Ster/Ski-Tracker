@@ -2543,7 +2543,7 @@ function stopPoints(legs: TourLeg[], stops: TourStop[]): { lat: number; lon: num
 const legIcon = (l: Leg) => (l.kind === 'lift' ? LIFT_ICON[l.liftType ?? ''] ?? '🚠' : l.kind === 'climb' ? '⬆️' : '🚶');
 const legTitle = (l: Leg) =>
   l.kind === 'lift'
-    ? `Neem ${l.name}`
+    ? `Neem ${l.name}${l.down ? " naar beneden" : ""}`
     : l.kind === 'piste'
       ? `Skiën: ${l.name || 'verbindingspiste'}`
       : l.kind === 'climb'
@@ -3017,7 +3017,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
           )}
           {plan && plan.failedAt != null && (
             <T size={13} color={t.c.rec} style={{ marginTop: 8 }}>
-              {`Geen route naar stop ${plan.failedAt + 1} (${stops[plan.failedAt]?.label})${level === 'advanced' ? '. Misschien ontbreken er pistes: download het hele gebied.' : ` met pistes ${level === 'easy' ? 'tot blauw' : 'tot rood'}. Probeer een hogere moeilijkheid.`}`}
+              {`Geen route naar stop ${plan.failedAt + 1} (${stops[plan.failedAt]?.label}). ${plan.why ?? ''}${level !== 'advanced' ? ` Probeer ook een hogere moeilijkheid.` : ''}`}
             </T>
           )}
           {plan && plan.failedAt == null && plan.legs.length === 0 && (
@@ -3371,7 +3371,7 @@ function NavScreen({ onBack }: { onBack: () => void }) {
         )}
         {plan && plan.p.failedAt != null && legs.length === 0 && (
           <T kind="heading" size={18} color={fg}>
-            {`Geen route naar ${plan.stops[plan.p.failedAt]?.label}. Kies een hogere moeilijkheid op de pistekaart.`}
+            {`Geen route naar ${plan.stops[plan.p.failedAt]?.label}. ${plan.p.why ?? 'Kies een hogere moeilijkheid op de pistekaart.'}`}
           </T>
         )}
         {done && legs.length > 0 && (

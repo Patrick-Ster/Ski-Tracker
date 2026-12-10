@@ -677,6 +677,17 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **What failed + why:** de eerste versie van de nieuwe tekstwrapper riep zichzelf aan (een zoek-en-vervang raakte ook de wrapper). tsc zag het niet; gevonden bij het nalezen. De indeling is gecontroleerd met een nagebouwde HTML-versie op dezelfde maten (past: kaart 531 van 540, story 626 van 640), niet op een telefoon.
 - **Next step:** in de volgende build een dag delen in alle drie de varianten en in zonmodus. Pistes verschijnen alleen als de pistes van de dag zijn gekoppeld.
 
+## Update: terug naar het hotel met de gondel naar beneden (nog niet gebouwd)
+- **The goal:** "Naar mijn hotel" gaf op de Seiser Alm "Geen route naar je hotel. Kies een hogere moeilijkheid" (ook bij "Ook zwart"), en ook "Geen route naar stop 1 (Santner's)".
+- **Oorzaak (waarschijnlijk):** liften waren in de routegraaf eenrichtingsverkeer, alleen omhoog. De weg naar het hotel in Siusi loopt vanaf Compatsch via de Seiser Alm Bahn naar beneden; er is geen piste naar het dal. Zonder naar beneden rijden bestaat die route dus niet. Dit is niet aan echte kaartdata bevestigd.
+- **What changed:**
+  - Gondels, kabelbanen, funiculars en mixed lifts (`cable_car`, `gondola`, `funicular`, `mixed_lift`) mogen ook naar beneden gereden worden (`Edge.down`, `Leg.down`). Stoeltjes- en sleepliften niet. Naar beneden kost 60 s extra, zodat skiën de voorkeur houdt als het even snel is.
+  - De stap zegt nu "Neem nu de Seiser Alm Bahn naar beneden" (stem, banner en stappenlijst, hint "lift omlaag").
+  - Bij geen route staat nu waarom (`explainNoRoute` in `src/route.ts`, `TourPlan.why`): ligt het doel ver van elke piste of lift in de opgeslagen kaart ("Download het hele gebied"), of komt je er vanaf hier tot X m vandaan (met naam van de piste of lift waar het ophoudt), met een opmerking over gesloten meldingen en over het niveau.
+- **Files involved:** `src/route.ts`, `src/tour.ts`, `src/guidance.ts`, `App.tsx` (twee foutmeldingen, `legTitle`), `scripts/downlift-test.ts` (9 controles, in CI).
+- **What failed + why:** de opgeslagen kaart ("Rond 46.54, 11.62: 94 pistes, 31 liften, 0,1 MB") kan onvolledig zijn; de pistekaart zei "Dit gebied komt alleen uit je eigen skidagen". Dat staat los van de eenrichting-liften; de nieuwe melding laat zien welke van de twee het is. Niet gecontroleerd of de Seiser Alm Bahn in OSM als `gondola` staat.
+- **Next step:** bouwen, dan vanaf Compatsch "Naar mijn hotel" proberen. Lukt het niet: noteer de nieuwe melding.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
