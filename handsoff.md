@@ -688,6 +688,11 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **What failed + why:** de opgeslagen kaart ("Rond 46.54, 11.62: 94 pistes, 31 liften, 0,1 MB") kan onvolledig zijn; de pistekaart zei "Dit gebied komt alleen uit je eigen skidagen". Dat staat los van de eenrichting-liften; de nieuwe melding laat zien welke van de twee het is. Niet gecontroleerd of de Seiser Alm Bahn in OSM als `gondola` staat.
 - **Next step:** bouwen, dan vanaf Compatsch "Naar mijn hotel" proberen. Lukt het niet: noteer de nieuwe melding.
 
+## Update: versie-aanduiding in de app (nog niet gebouwd)
+- Instellingen → onderaan "SkiTracker versie 1.0.N (build N)", gelezen uit `expo-application` (nu directe dependency). CI zet N = run_number; in dev staat er 1.0.0 (build 1).
+- De Fold heet nu "Over SkiTracker · <versie>".
+- Melding "Welkom terug": die tekst bestaat nergens in onze code. Waarschijnlijk systeem/roaming-sms of andere app, of de ochtendmelding "Goedemorgen! Gaan we skiën?" die verdwijnt zodra auto-start een opname begint (`cancelMorning`). Titel/app nog niet bevestigd.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

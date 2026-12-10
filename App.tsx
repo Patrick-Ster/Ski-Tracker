@@ -35,6 +35,7 @@ import * as Sharing from 'expo-sharing';
 import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
 import * as Network from 'expo-network';
+import * as Application from 'expo-application';
 import ShareCard, { CARD_W, cardHeight, ShareVariant, SharePiste } from './src/components/ShareCard';
 import { dayWeather, DayWeather, Tomorrow, tomorrowWeather } from './src/weather';
 import { groupTrips, mergeAnalyses, Trip, tripRange } from './src/trips';
@@ -5572,12 +5573,22 @@ function SettingsScreen({
             <Btn title="Open app-instellingen" kind="secondary" onPress={() => Linking.openSettings()} />
           </View>
         </Fold>
-        <Fold title="Over SkiTracker en bronnen">
+        <Fold title={`Over SkiTracker · ${Application.nativeApplicationVersion ?? ""}`}>
           <T size={13} color={t.c.muted} style={{ lineHeight: 19 }}>
             © 2026 Patrick-Ster. Alle rechten voorbehouden.{'\n\n'}Kaartdata © OpenStreetMap-bijdragers (ODbL), kaart © OpenTopoMap (CC-BY-SA), CARTO, satellietbeelden © Esri/Maxar, pistes © OpenSnowMap.org, piste- en liftnamen via Overpass API, weer © Open-Meteo.com (CC BY 4.0), hoogtes © AWS Terrain Tiles. Kaartbibliotheek Leaflet (BSD-2). Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open Font License).
           </T>
         </Fold>
+        <T size={12} color={t.c.muted} style={{ textAlign: 'center', marginTop: 8 }}>
+          {versionLabel()}
+        </T>
       </View>
     </ScrollView>
   );
+}
+
+/** "SkiTracker versie 1.0.29 (build 29)"; in dev zonder CI-nummer "1.0.0 (build 1)". */
+function versionLabel(): string {
+  const v = Application.nativeApplicationVersion ?? '?';
+  const b = Application.nativeBuildVersion ?? '?';
+  return `SkiTracker versie ${v} (build ${b})`;
 }
