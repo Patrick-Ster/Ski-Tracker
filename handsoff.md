@@ -743,6 +743,13 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Lawinebulletins (lawis, slf, avalanche.report e.d.): alleen links, geen inhoud overgenomen: oké.
 - Advies/volgorde: (1) Open-Meteo commerciële licentie of ander weer-API, (2) kaartbronnen vervangen door sleutel-gebaseerde of zelf gehoste tegels (bijv. MapTiler/Stadia/Thunderforest met commerciële plan, of Esri met API-sleutel), (3) eigen Overpass-cache, (4) in-app attributie bijwerken.
 
+## Update: gratis commerciële alternatieven (onderzocht, nog niets gebouwd)
+- Weer: MET Norway Locationforecast (api.met.no): gratis, commercieel toegestaan, CC BY 4.0 + attributie + herkenbare User-Agent (geen okhttp/Dalvik). Eerst testen of de Alpenprecisie voldoet. Alternatief: DWD open data (Bright Sky).
+- Kaart: OpenFreeMap (vector, geen sleutel, commercieel ja, geen SLA; wel MapLibre i.p.v. Leaflet-rasterlagen) of Esri ArcGIS Location Platform met API-sleutel (2 M tegels/maand gratis, commerciële licentie, ook satelliet) of Protomaps/PMTiles zelf hosten (ODbL; hillshade zelf uit AWS Terrain Tiles).
+- Reliëf offline: hillshade zelf berekenen uit de opgeslagen hoogtes (Terrarium), geen externe tegels nodig.
+- Pistedata: Overpass-queries via eigen cache/regio-extract; Nominatim vervangen of beperken.
+- Let op: voorwaarden van MET Norway zijn herzien (2026-11-05); actuele versie lezen voor gebruik.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
