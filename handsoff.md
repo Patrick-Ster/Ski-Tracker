@@ -724,6 +724,11 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - `src/mapHtml.ts`: namen op pistes (witte pil met rand in de moeilijkheidskleur) en liften (zwarte pil) vanaf zoom 13, zonder overlap (liften eerst, dan lange pistes), herberekend bij zoomen en schuiven en bij de Pistes-knop. Pistes opacity .85 met lichte rand; liften iets dikker.
 - Gecontroleerd in Chromium met voorbeeldgeometrie; echte data/toestel nog niet gezien. Pistes zonder naam in OSM krijgen geen label.
 
+## Update: generieke Android-tips i.p.v. OnePlus (nog niet gebouwd)
+- Voor de Play Store: Hulp en info heet nu "Stopt de opname op de achtergrond?" met algemene Android-uitleg, tip voor merkspecifiek batterijbeheer en verwijzing naar dontkillmyapp.com; geen OnePlus/OxygenOS meer in de app.
+- Import heet nu "Importeren uit een andere skiapp" (geen merknaam van een concurrent in de interface).
+- Let op bij publicatie: het tracks-import en de OpenSnowMap/Esri-bronnen in "Over" moeten nog op licentie/gebruiksvoorwaarden voor commercieel gebruik gecontroleerd worden (stap 8).
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

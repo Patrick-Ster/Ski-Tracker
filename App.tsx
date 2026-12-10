@@ -5402,10 +5402,10 @@ function BackupSection() {
       </View>
       <View style={{ height: 1, backgroundColor: t.c.divider, marginVertical: 12 }} />
       <T kind="semibold" size={16}>
-        Importeren uit Ski Tracks
+        Importeren uit een andere skiapp
       </T>
       <T size={12} color={t.c.muted} style={{ marginTop: 2 }}>
-        Exporteer in Ski Tracks een dag als GPX (of KML) en kies het bestand hier. Elke dag wordt een skidag met alle analyses;
+        Exporteer in je oude skiapp een dag als GPX (of KML) en kies het bestand hier. Elke dag wordt een skidag met alle analyses;
         dagen die al bestaan, worden overgeslagen.
       </T>
       <View style={{ height: 10 }} />
@@ -5602,17 +5602,21 @@ function SettingsScreen({
 
       <GroupTitle icon="❓" title="Hulp en info" />
       <View style={{ gap: 8 }}>
-        <Fold title="Stopt de opname op de achtergrond? (OnePlus)">
+        <Fold title="Stopt de opname op de achtergrond?">
           <T size={14} style={{ lineHeight: 21 }}>
-            OxygenOS stopt apps op de achtergrond om batterij te sparen. Zet in de app-instellingen van SkiTracker:
+            Android (vooral van sommige merken) stopt apps op de achtergrond om batterij te sparen. Zet in de app-instellingen van SkiTracker:
             {'\n'}• Batterij → Batterijgebruik: <T kind="semibold" size={14}>Onbeperkt</T>
             {'\n'}• Locatie: <T kind="semibold" size={14}>Altijd toestaan</T>, nauwkeurige locatie aan
             {'\n'}• Meldingen aan (de opnamemelding houdt de app in leven)
+            {'\n'}• Heeft je telefoon een eigen batterijbeheer (bijvoorbeeld 'Apps in slaapstand', 'Automatisch starten' of 'Achtergrondactiviteit'), sluit SkiTracker daar uit
             {'\n'}• Vergrendel de app eventueel in het recente-apps-overzicht
           </T>
           <View style={{ marginTop: 12 }}>
             <Btn title="Open app-instellingen" kind="secondary" onPress={() => Linking.openSettings()} />
           </View>
+          <T size={12} color={t.c.muted} style={{ marginTop: 10 }}>
+            Stappen per merk staan op dontkillmyapp.com.
+          </T>
         </Fold>
         <Fold title={`Over SkiTracker · ${Application.nativeApplicationVersion ?? ""}`}>
           <T size={14} color={t.c.muted} style={{ lineHeight: 19 }}>
