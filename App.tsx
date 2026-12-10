@@ -1512,7 +1512,7 @@ function PisteLine({ p, parts, size = 13 }: { p: PisteShare; parts?: PisteShare[
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
       <DiffDot diff={p.diff} size={size - 3} />
-      <T size={size} color={t.c.text} numberOfLines={1} style={{ flex: 1 }}>
+      <T size={size} color={t.c.text} numberOfLines={2} style={{ flex: 1 }}>
         {text}
       </T>
     </View>
@@ -2053,11 +2053,18 @@ function DayScreen({
           <Card>
             {perPiste.lifts.map((x, i) => (
               <View key={x.p.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
-                <T kind="semibold" size={15} numberOfLines={1} style={{ flex: 1 }}>
-                  {x.p.name}
-                </T>
-                <T size={13} color={t.c.muted}>
-                  {`${x.n}×${x.waits.length ? ` · gem. ${duration(x.waits.reduce((q, w) => q + w, 0) / x.waits.length)} wachten` : ''}`}
+                <View style={{ flex: 1 }}>
+                  <T kind="semibold" size={15} numberOfLines={2}>
+                    {x.p.name}
+                  </T>
+                  {x.waits.length > 0 && (
+                    <T size={12} color={t.c.muted}>
+                      {`gem. ${duration(x.waits.reduce((q, w) => q + w, 0) / x.waits.length)} wachten`}
+                    </T>
+                  )}
+                </View>
+                <T kind="semibold" size={15}>
+                  {`${x.n}×`}
                 </T>
               </View>
             ))}
@@ -2099,18 +2106,23 @@ function DayScreen({
                 <T kind="semibold" size={15}>
                   {`${isRun ? 'Afdaling' : 'Lift'} ${n} · ${clock(seg.startTime)}`}
                 </T>
-                <T size={12} color={t.c.muted}>
-                  {isRun
-                    ? `${int(seg.vertical)} m · ${km(seg.distance)} · ${duration(seg.duration)} · ${seg.avgSlope.toFixed(0)}°`
-                    : `${int(seg.vertical)} m omhoog · ${duration(seg.duration)}${seg.wait != null ? ` · ${duration(seg.wait)} wachten` : ''}`}
-                </T>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 }}>
+                  {(isRun
+                    ? [`${int(seg.vertical)} m`, km(seg.distance), duration(seg.duration), `${seg.avgSlope.toFixed(0)}°`]
+                    : [`${int(seg.vertical)} m omhoog`, duration(seg.duration), ...(seg.wait != null ? [`${duration(seg.wait)} wachten`] : [])]
+                  ).map((x, i) => (
+                    <T key={i} size={12} color={t.c.muted}>
+                      {x}
+                    </T>
+                  ))}
+                </View>
                 {(() => {
                   const mt = matches?.get(seg.startTime);
                   if (!mt?.primary) return null;
                   return isRun ? (
                     <PisteLine p={mt.primary} parts={mt.parts} size={12} />
                   ) : (
-                    <T size={12} color={t.c.text} numberOfLines={1}>
+                    <T size={12} color={t.c.text} numberOfLines={2}>
                       {mt.primary.name}
                     </T>
                   );

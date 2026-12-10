@@ -701,6 +701,10 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 ## Update: tabbalk even groot (nog niet gebouwd)
 - Tabs (Overzicht/Verhaal/Afdalingen/Kaart/Weer) gebruikten `adjustsFontSizeToFit`, waardoor "Afdalingen" kleiner werd dan de rest. Nu vaste 12 px, zonder themaschaal of systeemlettergrootte (`T` kreeg prop `allowFontScaling`).
 
+## Update: afgeknipte teksten op het Afdalingen-tabblad (nog niet gebouwd)
+- Per lift: naam mag 2 regels, wachttijd staat eronder, rechts alleen "N×".
+- Afdalingenlijst: kengetallen als losse stukjes die netjes doorlopen (geen breuk midden in "4m 23s"), pistenaam max. 2 regels.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
