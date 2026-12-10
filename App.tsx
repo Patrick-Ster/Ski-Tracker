@@ -449,6 +449,7 @@ function T({
   size = 15,
   numberOfLines,
   adjustsFontSizeToFit,
+  allowFontScaling,
 }: {
   children: ReactNode;
   style?: StyleProp<TextStyle>;
@@ -457,10 +458,12 @@ function T({
   size?: number;
   numberOfLines?: number;
   adjustsFontSizeToFit?: boolean;
+  allowFontScaling?: boolean;
 }) {
   const t = useTheme();
   return (
     <Text
+      allowFontScaling={allowFontScaling}
       numberOfLines={numberOfLines}
       adjustsFontSizeToFit={adjustsFontSizeToFit}
       style={[{ fontFamily: t.f[kind], fontSize: Math.round(size * (t.scale ?? 1)), color: color ?? t.c.text }, style]}
@@ -738,13 +741,14 @@ function TabBar<K extends string>({ tabs, value, onChange }: { tabs: [K, string]
               style={{
                 flex: 1,
                 minHeight: 40,
+                paddingHorizontal: 2,
                 alignItems: 'center',
                 justifyContent: 'center',
                 borderRadius: t.radius - 3,
                 backgroundColor: on ? t.c.primary : 'transparent',
               }}
             >
-              <T kind="semibold" size={13} color={on ? t.c.onPrimary : t.c.muted} numberOfLines={1} adjustsFontSizeToFit>
+              <T kind="semibold" size={12} color={on ? t.c.onPrimary : t.c.muted} numberOfLines={1} allowFontScaling={false} style={{ fontSize: 12 }}>
                 {txt}
               </T>
             </Pressable>

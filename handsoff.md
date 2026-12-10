@@ -698,6 +698,9 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - Fix: `Region.full` (naam, of gebied ≥ 13 km breed; auto-gebieden zijn 12 km, handmatige 14/20 km). Hint alleen bij `!region.full`. Werkt ook voor al gedownloade gebieden.
 - Auto-stop na lange stilstand: user wil dit niet.
 
+## Update: tabbalk even groot (nog niet gebouwd)
+- Tabs (Overzicht/Verhaal/Afdalingen/Kaart/Weer) gebruikten `adjustsFontSizeToFit`, waardoor "Afdalingen" kleiner werd dan de rest. Nu vaste 12 px, zonder themaschaal of systeemlettergrootte (`T` kreeg prop `allowFontScaling`).
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
