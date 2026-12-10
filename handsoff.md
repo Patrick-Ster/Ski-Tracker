@@ -712,7 +712,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - Seizoenskaart en deelkaart-chips gebruikten systeemfont met vet; nu `Sx` (themafont, schaalt niet mee met systeemlettergrootte). Kleinste teksten (9–10 px) naar 11.
 - Niet gedaan: onderrand-inset onder systeemnavigatie (geen safe-area lib; paddingBottom 48 blijft).
 
-## Update: ontwerp-opruimronde (nog niet gebouwd)
+## Update: ontwerp-opruimronde (build 30)
 - Onderrand: `react-native-safe-area-context` (~5.11.1, direct dependency); root-view krijgt `paddingBottom: insets.bottom` zodat lijsten niet onder de systeemnavigatie lopen; bovenrand gebruikt `insets.top`.
 - Typografie: tekstgroottes teruggebracht tot een schaal 12 / 14 / 16 / 18 / 20 / 22 / 24 (+ cijfers 30+); 10-11 → 12, 13 → 14, 15 → 16, 17 → 18 (106 plekken). Ghost-tabelkolommen 60 breed.
 - Afstanden: gap/margin/padding 6 → 8, 10 → 12, 14 → 16 (116 plekken).
