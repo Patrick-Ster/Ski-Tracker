@@ -654,19 +654,19 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **What failed + why:** niets. Tsc en de bundle-check slagen, maar de pagina is niet op een apparaat bekeken (geen schermafbeelding mogelijk in deze omgeving).
 - **Next step:** in de volgende build de pagina doorlopen in alle 3 de stijlen en in zonmodus. Let op de drie stijltegels op een smal scherm.
 
-## Update: webcamknop weg, open/dicht-knop opnieuw (nog niet gebouwd)
+## Update: webcamknop weg, open/dicht-knop opnieuw (build 29)
 - **What changed:** de knop "Webcams en sneeuw" is verwijderd op verzoek. De knop "Open / dicht vandaag" werd afgekapt ("Open / dich…") en kreeg de dikke witte rand van een secundaire knop. Nu een eigen rij over de volle breedte: 🚧, titel, een regel status ("N dicht gemeld, routes gaan eromheen", rode rand als er iets dicht is) en een pijltje.
 - **Files involved:** `App.tsx` (PisteMapScreen).
 - **What failed + why:** de tekst van twee knoppen naast elkaar paste niet op een smal scherm, en de rand van `Btn kind="secondary"` was te zwaar voor dit gebruik. Het webcams-punt uit de eerdere sectie is dus vervallen.
 - **Next step:** in de volgende build de rij en de lijst achter de rij bekijken.
 
-## Update: afgekapte knoppen (nog niet gebouwd)
+## Update: afgekapte knoppen (build 29)
 - **What changed:** `Btn` had een vaste hoogte en `numberOfLines={1}`, waardoor langere titels werden afgekapt ("Hotel opnieuw in…", "Back-up …", "Terugzett…", "Download het hele gebied (10 …"). Nu is de hoogte een minimum (`minHeight`), mag de titel op 2 regels, staat hij gecentreerd en is de zijmarge iets kleiner (14). Geldt voor alle knoppen in de app. Het zoekveld bij Pistes offline heeft een kortere hint ("Zoek een plaats").
 - **What failed + why:** de eerste versie van de instellingen (build 28) is niet op een telefoon bekeken. Op een scherm met grotere tekst (zonmodus of Android-lettergrootte) paste de titel van veel knoppen niet op één regel. Eerdere knoppen hadden dit probleem ook, maar het viel minder op.
 - **Files involved:** `App.tsx` (`Btn`, `OfflineSection`).
 - **Next step:** in de volgende build alle knoppen nalopen, ook in zonmodus: Instellingen, Pistekaart, Dagmenu.
 
-## Update: deelafbeelding met pistes, en past op het scherm (nog niet gebouwd)
+## Update: deelafbeelding met pistes, en past op het scherm (build 29)
 - **The goal:** de deelafbeelding zei weinig (route, 3 cijfers, geen pistes) en de popup viel half buiten beeld: de knoppen reikten voorbij de rechterrand en de onderkant van de kaart werd afgesneden.
 - **What changed:**
   - **Pistes op de kaart:** onder de cijfers staan de pistes van die dag, gesorteerd op aantal keren (5 op de kaart, 7 op de story, "+ N andere" als er meer zijn). Per piste een kleurpunt (groen/blauw/rood/zwart), de naam, het aantal keer en de topsnelheid op die piste. In de Met foto-variant staan de namen van de eerste 4 pistes onder de titel.
@@ -677,7 +677,7 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **What failed + why:** de eerste versie van de nieuwe tekstwrapper riep zichzelf aan (een zoek-en-vervang raakte ook de wrapper). tsc zag het niet; gevonden bij het nalezen. De indeling is gecontroleerd met een nagebouwde HTML-versie op dezelfde maten (past: kaart 531 van 540, story 626 van 640), niet op een telefoon.
 - **Next step:** in de volgende build een dag delen in alle drie de varianten en in zonmodus. Pistes verschijnen alleen als de pistes van de dag zijn gekoppeld.
 
-## Update: terug naar het hotel met de gondel naar beneden (nog niet gebouwd)
+## Update: terug naar het hotel met de gondel naar beneden (build 29)
 - **The goal:** "Naar mijn hotel" gaf op de Seiser Alm "Geen route naar je hotel. Kies een hogere moeilijkheid" (ook bij "Ook zwart"), en ook "Geen route naar stop 1 (Santner's)".
 - **Oorzaak (waarschijnlijk):** liften waren in de routegraaf eenrichtingsverkeer, alleen omhoog. De weg naar het hotel in Siusi loopt vanaf Compatsch via de Seiser Alm Bahn naar beneden; er is geen piste naar het dal. Zonder naar beneden rijden bestaat die route dus niet. Dit is niet aan echte kaartdata bevestigd.
 - **What changed:**
@@ -688,24 +688,24 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - **What failed + why:** de opgeslagen kaart ("Rond 46.54, 11.62: 94 pistes, 31 liften, 0,1 MB") kan onvolledig zijn; de pistekaart zei "Dit gebied komt alleen uit je eigen skidagen". Dat staat los van de eenrichting-liften; de nieuwe melding laat zien welke van de twee het is. Niet gecontroleerd of de Seiser Alm Bahn in OSM als `gondola` staat.
 - **Next step:** bouwen, dan vanaf Compatsch "Naar mijn hotel" proberen. Lukt het niet: noteer de nieuwe melding.
 
-## Update: versie-aanduiding in de app (nog niet gebouwd)
+## Update: versie-aanduiding in de app (build 29)
 - Instellingen → onderaan "SkiTracker versie 1.0.N (build N)", gelezen uit `expo-application` (nu directe dependency). CI zet N = run_number; in dev staat er 1.0.0 (build 1).
 - De Fold heet nu "Over SkiTracker · <versie>".
 - Melding "Welkom terug": die tekst bestaat nergens in onze code. Waarschijnlijk systeem/roaming-sms of andere app, of de ochtendmelding "Goedemorgen! Gaan we skiën?" die verdwijnt zodra auto-start een opname begint (`cancelMorning`). Titel/app nog niet bevestigd.
 
-## Update: "Download het hele gebied" verdween niet na downloaden (nog niet gebouwd)
+## Update: "Download het hele gebied" verdween niet na downloaden (build 29)
 - Oorzaak: de hint kwam terug zolang geen opgeslagen gebied een naam had; `downloadHere` bewaarde het gebied zonder naam.
 - Fix: `Region.full` (naam, of gebied ≥ 13 km breed; auto-gebieden zijn 12 km, handmatige 14/20 km). Hint alleen bij `!region.full`. Werkt ook voor al gedownloade gebieden.
 - Auto-stop na lange stilstand: user wil dit niet.
 
-## Update: tabbalk even groot (nog niet gebouwd)
+## Update: tabbalk even groot (build 29)
 - Tabs (Overzicht/Verhaal/Afdalingen/Kaart/Weer) gebruikten `adjustsFontSizeToFit`, waardoor "Afdalingen" kleiner werd dan de rest. Nu vaste 12 px, zonder themaschaal of systeemlettergrootte (`T` kreeg prop `allowFontScaling`).
 
-## Update: afgeknipte teksten op het Afdalingen-tabblad (nog niet gebouwd)
+## Update: afgeknipte teksten op het Afdalingen-tabblad (build 29)
 - Per lift: naam mag 2 regels, wachttijd staat eronder, rechts alleen "N×".
 - Afdalingenlijst: kengetallen als losse stukjes die netjes doorlopen (geen breuk midden in "4m 23s"), pistenaam max. 2 regels.
 
-## Update: UI-audit op inconsistenties (nog niet gebouwd)
+## Update: UI-audit op inconsistenties (build 29)
 - Namen in lijsten (pistes, liften, hutten, navigatie-aanwijzing, ghost-titel, schermtitel) mogen 2 regels in plaats van afknippen op 1.
 - Tekstvelden: één `inputStyle(t)` (hoogte 48, thema-radius, themafont, surface-achtergrond); eerder 44/46/48 hoog, radius 10 vs thema, sommige zonder themafont.
 - Chips/knoppen met vaste hoogte → `minHeight` (groeien mee bij grote tekst).
