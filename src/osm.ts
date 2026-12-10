@@ -328,7 +328,7 @@ export function allAreas(): AreaIn[] {
       a = row ? (JSON.parse(row.json) as OsmArea) : { pistes: [], lifts: [] };
       memo.set(r.id, a);
     }
-    return { id: r.id, name: r.name, lat: (r.s + r.n) / 2, lon: (r.w + r.e) / 2, area: a };
+    return { id: r.id, name: r.name, lat: (r.s + r.n) / 2, lon: (r.w + r.e) / 2, area: a, spanKm: (r.n - r.s) * 111.32 };
   });
 }
 

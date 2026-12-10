@@ -6,10 +6,11 @@
 import type { Difficulty, OsmArea, OsmHut, OsmLift, OsmPiste } from './pistes';
 import type { LiftRide } from './osm';
 
-export type AreaIn = { id: number; name: string | null; lat: number; lon: number; area: OsmArea };
+export type AreaIn = { id: number; name: string | null; lat: number; lon: number; area: OsmArea; spanKm?: number };
 export type Region = {
   key: string;
   name: string | null; // name of a downloaded area in it, if any
+  full: boolean; // contains a deliberate whole-area download (named, or at least 13 km wide)
   lat: number;
   lon: number;
   pistes: OsmPiste[]; // named, one per key
@@ -50,6 +51,7 @@ export function buildRegions(areas: AreaIn[], joinKm = 25): Region[] {
     return {
       key: `region:${Math.min(...g.map((a) => a.id))}`,
       name: g.find((a) => a.name)?.name ?? null,
+      full: g.some((a) => !!a.name || (a.spanKm ?? 0) >= 13),
       lat,
       lon,
       pistes: [...pistes.values()],

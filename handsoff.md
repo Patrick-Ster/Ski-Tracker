@@ -693,6 +693,11 @@ Strava en Health Connect zijn op verzoek van de gebruiker geparkeerd.
 - De Fold heet nu "Over SkiTracker · <versie>".
 - Melding "Welkom terug": die tekst bestaat nergens in onze code. Waarschijnlijk systeem/roaming-sms of andere app, of de ochtendmelding "Goedemorgen! Gaan we skiën?" die verdwijnt zodra auto-start een opname begint (`cancelMorning`). Titel/app nog niet bevestigd.
 
+## Update: "Download het hele gebied" verdween niet na downloaden (nog niet gebouwd)
+- Oorzaak: de hint kwam terug zolang geen opgeslagen gebied een naam had; `downloadHere` bewaarde het gebied zonder naam.
+- Fix: `Region.full` (naam, of gebied ≥ 13 km breed; auto-gebieden zijn 12 km, handmatige 14/20 km). Hint alleen bij `!region.full`. Werkt ook voor al gedownloade gebieden.
+- Auto-stop na lange stilstand: user wil dit niet.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

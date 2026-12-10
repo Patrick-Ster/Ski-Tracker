@@ -3129,7 +3129,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
         </View>
       </Modal>
 
-      {region && !region.name && (
+      {region && !region.full && (
         <View style={{ marginTop: 12 }}>
           <T size={12} color={t.c.muted}>
             Dit gebied komt alleen uit je eigen skidagen en is misschien niet compleet. Download het hele gebied voor complete routes.
