@@ -750,6 +750,9 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Pistedata: Overpass-queries via eigen cache/regio-extract; Nominatim vervangen of beperken.
 - Let op: voorwaarden van MET Norway zijn herzien (2026-11-05); actuele versie lezen voor gebruik.
 
+## Update: tabbalk laat lange labels niet meer afkappen (nog niet gebouwd)
+- "Afdalingen" werd in de smalle actieve tab afgekapt ("Afdaling…"). Tabbreedte volgt nu de lengte van het label (flexGrow = max(1, lengte/7)).
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

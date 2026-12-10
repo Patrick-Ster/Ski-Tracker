@@ -764,7 +764,8 @@ function TabBar<K extends string>({ tabs, value, onChange }: { tabs: [K, string]
                 onChange(k);
               }}
               style={{
-                flex: 1,
+                flexGrow: Math.max(1, txt.length / 7),
+                flexBasis: 0,
                 minHeight: 40,
                 paddingHorizontal: 2,
                 alignItems: 'center',
