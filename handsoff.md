@@ -753,6 +753,15 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 ## Update: tabbalk laat lange labels niet meer afkappen (nog niet gebouwd)
 - "Afdalingen" werd in de smalle actieve tab afgekapt ("Afdaling…"). Tabbreedte volgt nu de lengte van het label (flexGrow = max(1, lengte/7)).
 
+## Update: getekende AI-kaart via ComfyUI (nog niet gebouwd)
+- The goal: een getekende kaart per skigebied die klopt met GPS, gemaakt door een beeldmodel (ComfyUI) uit een eigen kale export; de skiresort-panoramaplaat is niet gebruikt (auteursrecht, niet gekoppeld aan GPS).
+- `src/aiMapCore.ts` (puur, getest in `scripts/aimap-test.ts`, CI-stap): `frameFor` (veelvoud van 64, lange kant 1536, bounds in Web Mercator uitgelijnd op beeldverhouding), `renderLines` (pistes in kleur, liften zwart met stationsbolletjes, hutten), `renderRelief` (hillshade uit `terrainHeight`, NW-licht), `encodePng` (fflate), `adjustedBounds` (dx/dy/schaal), `AI_PROMPT`.
+- `src/aiMap.ts`: `exportAiBase` (deelt `-lijnen.png` en `-relief.png`, bewaart frame in setting `aimap:<regio>`), `importAiDrawing` (kopieert naar documents/aimap), `getAiMap`, `setAiAdjust`, `removeAiMap`, `aiMapDataUrl`.
+- `src/pisteMapHtml.ts`: basislaag "Leeg", `setOverlayImage`/`setOverlayGeo` (imageOverlay in eigen pane onder de vectorlaag). `PisteMap` prop `overlay`.
+- `App.tsx`: kaartje "Getekende kaart (AI)" op de pistekaart: Exporteer basis, Prompt delen, Importeer tekening, uitlijnen (doorzichtigheid, links/rechts, omhoog/omlaag, grootte), herstel, verwijder.
+- Controle: export-PNG als overlay over de vectorpistes in Chromium: lijnen vallen samen. Test (22 checks) slaagt. Niet op toestel geprobeerd; ComfyUI-werkstroom in `docs/ai-kaart.md` is een suggestie, niet getest.
+- Niet gedaan: 4-hoeken slepen (nu stappen), tekening op de dagkaart, tekening opnemen in back-up (bestanden staan niet in de JSON-back-up), licentie van het gekozen model controleren (FLUX dev = niet commercieel).
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

@@ -24,6 +24,7 @@ export default function PisteMap({
   nav = false,
   hiLeg,
   fitTick,
+  overlay,
 }: {
   area: OsmArea;
   height: number;
@@ -33,6 +34,8 @@ export default function PisteMap({
   nav?: boolean;
   hiLeg?: number;
   fitTick?: number;
+  /** AI-drawn picture under the pistes: data URL (sent once) plus bounds and opacity (cheap to change) */
+  overlay?: { url: string; bounds: [number, number, number, number]; op: number } | null;
   focus: { i: number; n: number } | null;
   onDest?: (p: MapPick) => void;
   onStart?: (ll: [number, number]) => void;
@@ -66,6 +69,13 @@ export default function PisteMap({
   useEffect(() => {
     if (ready && hiLeg != null) js(`hiLeg(${hiLeg})`);
   }, [ready, hiLeg, route]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ovUrl = overlay?.url ?? null;
+  useEffect(() => {
+    if (ready) js(`setOverlayImage(${ovUrl ? JSON.stringify(ovUrl) : 'null'},${JSON.stringify(overlay?.bounds ?? [0, 0, 0, 0])},${overlay?.op ?? 1})`);
+  }, [ready, ovUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (ready && overlay) js(`setOverlayGeo(${JSON.stringify(overlay.bounds)},${overlay.op})`);
+  }, [ready, overlay?.bounds, overlay?.op]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (ready && fitTick) js('fitRoute()');
   }, [ready, fitTick]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -66,6 +66,8 @@ jobs:
         run: npx tsx scripts/records-test.ts
       - name: Test gondola down and no-route explanation
         run: npx tsx scripts/downlift-test.ts
+      - name: Test AI map base images
+        run: npx tsx scripts/aimap-test.ts
 
       - name: Set version
         run: |

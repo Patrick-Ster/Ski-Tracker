@@ -58,6 +58,12 @@ if(window.L){document.getElementById('off').remove();
 var m=L.map('m',{zoomControl:false,preferCanvas:true,attributionControl:true});
 m.attributionControl.setPrefix(false);
 ${BASES_JS}
+bases['Leeg']=L.layerGroup([]);
+// own drawing (AI-made trail map) under the pistes; the app pushes picture and bounds in
+var ov=null;
+window.setOverlayImage=function(url,b,op){if(ov){m.removeLayer(ov);ov=null}if(!url)return;if(!m.getPane('aimap')){m.createPane('aimap').style.zIndex=250}
+ ov=L.imageOverlay(url,[[b[0],b[1]],[b[2],b[3]]],{pane:'aimap',opacity:op,interactive:false}).addTo(m)};
+window.setOverlayGeo=function(b,op){if(!ov)return;ov.setBounds(L.latLngBounds([b[0],b[1]],[b[2],b[3]]));ov.setOpacity(op)};
 var all=[];d.pistes.forEach(function(p){p.l.forEach(function(g){g.forEach(function(x){all.push(x)})})});d.lifts.forEach(function(l){l.l.forEach(function(g){g.forEach(function(x){all.push(x)})})});
 var bounds=all.length?L.latLngBounds(all):null;
 if(bounds&&inST([bounds.getCenter().lat,bounds.getCenter().lng])) bases['Luchtfoto']=stOrtho();

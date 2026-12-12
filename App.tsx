@@ -14,6 +14,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   Switch,
   StatusBar as RNStatusBar,
   StyleProp,
@@ -37,6 +38,8 @@ import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
 import * as Network from 'expo-network';
 import * as Application from 'expo-application';
+import { aiMapDataUrl, AI_PROMPT, DEFAULT_ADJUST, exportAiBase, getAiMap, importAiDrawing, removeAiMap, setAiAdjust, type AiMap } from './src/aiMap';
+import { adjustedBounds, type Adjust } from './src/aiMapCore';
 import ShareCard, { CARD_W, cardHeight, ShareVariant, SharePiste } from './src/components/ShareCard';
 import { dayWeather, DayWeather, Tomorrow, tomorrowWeather } from './src/weather';
 import { groupTrips, mergeAnalyses, Trip, tripRange } from './src/trips';
@@ -2619,6 +2622,61 @@ function LegRow({ l, i, onPress }: { l: Leg; i: number; onPress: () => void }) {
 
 /** Piste map of a whole ski area with route planning from where you are. */
 /** Mark lifts and pistes as closed for today; routes (and the hotel navigation) then go around them. */
+/** Export a base picture for an image model, import the drawing and nudge it into place. */
+function AiMapCard({ regionKey, name, area, meta, adj, onAdj, onChange }: { regionKey: string; name: string; area: OsmArea; meta: AiMap | null; adj: Adjust; onAdj: (a: Adjust) => void; onChange: () => void }) {
+  const t = useTheme();
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (what: string, fn: () => Promise<void>) => {
+    setBusy(what);
+    try {
+      await fn();
+    } catch (e) {
+      Alert.alert('Mislukt', e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const step = (k: keyof Adjust, d: number, lo: number, hi: number) => onAdj({ ...adj, [k]: Math.min(hi, Math.max(lo, Math.round((adj[k] + d) * 100) / 100)) });
+  const Row = ({ label, k, d, lo, hi, fmt }: { label: string; k: keyof Adjust; d: number; lo: number; hi: number; fmt: (v: number) => string }) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
+      <T size={14} style={{ width: 96 }}>{label}</T>
+      <Btn title="−" kind="secondary" onPress={() => step(k, -d, lo, hi)} />
+      <T kind="semibold" size={14} style={{ minWidth: 56, textAlign: 'center' }}>{fmt(adj[k])}</T>
+      <Btn title="+" kind="secondary" onPress={() => step(k, d, lo, hi)} />
+    </View>
+  );
+  return (
+    <Card style={{ marginTop: 12 }}>
+      <T kind="semibold" size={16}>🎨 Getekende kaart (AI)</T>
+      <T size={12} color={t.c.muted} style={{ marginTop: 4 }}>
+        Exporteer een kale kaart van dit gebied, laat er in een beeldmodel (bijvoorbeeld FLUX in ComfyUI) een getekende kaart van maken en importeer het resultaat. De pistes, liften en je positie blijven er bovenop staan.
+      </T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+        <Btn title={busy === 'export' ? 'Bezig…' : '1. Exporteer basis'} kind="secondary" disabled={!!busy}
+          onPress={() => run('export', async () => { const r = await exportAiBase(regionKey, name, area); Alert.alert('Klaar', `Afbeelding van ${r.w}×${r.h} px gedeeld${r.relief ? ', plus een reliëfafbeelding' : ' (reliëf niet beschikbaar: download eerst de hoogtes in Instellingen → Pistes offline)'}.`); })} />
+        <Btn title="2. Prompt delen" kind="secondary" onPress={() => Share.share({ message: AI_PROMPT })} />
+        <Btn title={busy === 'import' ? 'Bezig…' : '3. Importeer tekening'} kind="secondary" disabled={!!busy}
+          onPress={() => run('import', async () => { if ((await importAiDrawing(regionKey, area)) === 'ok') onChange(); })} />
+      </View>
+      {meta && (
+        <>
+          <View style={{ height: 1, backgroundColor: t.c.divider, marginVertical: 12 }} />
+          <T kind="semibold" size={14}>Uitlijnen</T>
+          <T size={12} color={t.c.muted}>Zet de doorzichtigheid lager en schuif tot de tekening op de pistes past.</T>
+          <Row label="Doorzichtig" k="op" d={0.1} lo={0.1} hi={1} fmt={(v) => `${Math.round(v * 100)}%`} />
+          <Row label="Links/rechts" k="dx" d={0.5} lo={-30} hi={30} fmt={(v) => `${v}%`} />
+          <Row label="Omhoog/omlaag" k="dy" d={0.5} lo={-30} hi={30} fmt={(v) => `${v}%`} />
+          <Row label="Grootte" k="sc" d={0.01} lo={0.7} hi={1.4} fmt={(v) => `${Math.round(v * 100)}%`} />
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+            <Btn title="Herstel" kind="secondary" onPress={() => onAdj(DEFAULT_ADJUST)} flex />
+            <Btn title="Verwijder tekening" kind="secondary" onPress={() => { removeAiMap(regionKey); onChange(); }} flex />
+          </View>
+        </>
+      )}
+    </Card>
+  );
+}
+
 function ClosuresModal({ visible, area, onClose, onChange }: { visible: boolean; area: OsmArea; onClose: () => void; onChange: () => void }) {
   const t = useTheme();
   const [q, setQ] = useState('');
@@ -2865,6 +2923,25 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
     return out.slice(0, 8);
   }, [area, query]);
 
+  // AI-drawn picture of this area, shown under the pistes
+  const [aiRev, setAiRev] = useState(0);
+  const aiMeta = useMemo(() => (regionKey ? getAiMap(regionKey) : null), [regionKey, aiRev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [aiAdj, setAiAdj] = useState<Adjust>(DEFAULT_ADJUST);
+  const [aiUrl, setAiUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let off = false;
+    setAiAdj(aiMeta?.adj ?? DEFAULT_ADJUST);
+    setAiUrl(null);
+    if (regionKey && aiMeta) aiMapDataUrl(regionKey).then((u) => !off && setAiUrl(u)).catch(() => undefined);
+    return () => {
+      off = true;
+    };
+  }, [aiMeta, regionKey]);
+  const aiOverlay = useMemo(
+    () => (aiUrl && aiMeta ? { url: aiUrl, bounds: adjustedBounds(aiMeta.frame.bounds, aiAdj), op: aiAdj.op } : null),
+    [aiUrl, aiMeta, aiAdj],
+  );
+
   const downloadHere = async () => {
     const at = pos ?? (region ? { lat: region.lat, lon: region.lon } : null);
     if (!at) return Alert.alert('Geen positie', 'Zet je locatie aan, of download een gebied via Instellingen → Pistes offline.');
@@ -2924,6 +3001,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
             route={mapRoute}
             focus={focus}
             onDest={pick}
+            overlay={aiOverlay}
             onStart={(ll) => {
               setStart(ll);
               setStartLabel('gekozen punt');
@@ -3147,6 +3225,20 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
         </>
       )}
 
+      {area && regionKey && (
+        <AiMapCard
+          regionKey={regionKey}
+          name={region ? regionName(region, runs) : 'skigebied'}
+          area={area}
+          meta={aiMeta}
+          adj={aiAdj}
+          onAdj={(a) => {
+            setAiAdj(a);
+            setAiAdjust(regionKey, a);
+          }}
+          onChange={() => setAiRev((x) => x + 1)}
+        />
+      )}
       {area && <ClosuresModal visible={closuresOpen} area={area} onClose={() => setClosuresOpen(false)} onChange={() => setClosedRev((x) => x + 1)} />}
 
       <Modal visible={saving} transparent animationType="fade" onRequestClose={() => setSaving(false)}>
