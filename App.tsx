@@ -40,6 +40,7 @@ import * as Network from 'expo-network';
 import * as Application from 'expo-application';
 import { aiMapDataUrl, AI_PROMPT, DEFAULT_ADJUST, exportAiBase, getAiMap, importAiDrawing, removeAiMap, setAiAdjust, type AiMap } from './src/aiMap';
 import { adjustedBounds, type Adjust } from './src/aiMapCore';
+import { gpsHealth } from './src/gpsHealth';
 import ShareCard, { CARD_W, cardHeight, ShareVariant, SharePiste } from './src/components/ShareCard';
 import { dayWeather, DayWeather, Tomorrow, tomorrowWeather } from './src/weather';
 import { groupTrips, mergeAnalyses, Trip, tripRange } from './src/trips';
@@ -1099,6 +1100,8 @@ function HomeScreen({
         </View>
       </View>
 
+      {activeId != null && <GpsBanner />}
+
       {/* day strip: today and earlier days, then season & records */}
       <DayStrip sessions={sessions} shownId={shownId} activeId={activeId} onPick={(id) => pick(id)} onSeason={onSeason} onTrip={onTrip} />
 
@@ -1344,6 +1347,37 @@ function HomeScreen({
   );
 }
 
+/** Warns while recording when the phone throttles or stops the GPS in the background (shows as few points or a silent gap). */
+function GpsBanner() {
+  const t = useTheme();
+  const [h, setH] = useState<ReturnType<typeof gpsHealth> | null>(null);
+  useEffect(() => {
+    const load = () => {
+      const id = getActiveSessionId();
+      setH(id == null ? null : gpsHealth(getPointsSince(id, Date.now() - 20 * 60000), Date.now(), true));
+    };
+    load();
+    const d = setInterval(load, 10000);
+    return () => clearInterval(d);
+  }, []);
+  if (!h || h.level === 'ok') return null;
+  const min = Math.max(1, Math.round((h.ageSec ?? 0) / 60));
+  return (
+    <Card style={{ marginTop: 12, borderWidth: 1, borderColor: t.c.rec, gap: 6 }}>
+      <T kind="semibold" size={14} color={t.c.rec}>
+        {h.level === 'stale' ? `Al ${min} min geen GPS-punten` : `Weinig GPS-punten (om de ${Math.round(h.recentMedianSec ?? 0)} s)`}
+      </T>
+      <T size={12} color={t.c.muted}>
+        De telefoon beperkt SkiTracker op de achtergrond, daardoor missen afdalingen en hoogtemeters. Zet de batterij van SkiTracker op Onbeperkt en haal de app uit de slaapstand-lijsten (zie Instellingen → Hulp en info).
+      </T>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+        <Btn title="Batterij-instellingen" kind="secondary" onPress={() => Linking.sendIntent('android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS').catch(() => Linking.openSettings())} flex />
+        <Btn title="App-instellingen" kind="secondary" onPress={() => Linking.openSettings()} flex />
+      </View>
+    </Card>
+  );
+}
+
 // --- Live (big numbers, screen stays on) ------------------------------------------
 function LiveScreen({ onBack, onMap, onNav }: { onBack: () => void; onMap: () => void; onNav: () => void }) {
   useKeepAwake();
@@ -1397,6 +1431,7 @@ function LiveScreen({ onBack, onMap, onNav }: { onBack: () => void; onMap: () =>
           {clock(now)}
         </T>
       </View>
+      {id != null && <GpsBanner />}
       <View style={{ flex: 1, justifyContent: 'center' }}>
         <T size={16} color={t.c.muted} kind="semibold">
           km/u
@@ -1822,6 +1857,7 @@ function DayScreen({
   const [tab, setTab] = useState<'overzicht' | 'verhaal' | 'afdalingen' | 'kaart' | 'weer'>('overzicht');
   const breaks = useMemo(() => findBreaks(a, area?.huts ?? []), [a, area]);
   const gaps = useMemo(() => gpsGaps(points), [points]);
+  const gh = useMemo(() => gpsHealth(points, Date.now(), false), [points]);
   const pisteColor = useCallback(
     (sg: { startTime: number }) => {
       const d = matches?.get(sg.startTime)?.primary?.diff;
@@ -1942,6 +1978,11 @@ function DayScreen({
       />
       {tab === 'overzicht' && (
         <View>
+      {gh.n > 20 && (
+        <T size={12} color={t.c.muted} style={{ marginBottom: 8 }}>
+          {`GPS: ${gh.n} punten · meestal elke ${Math.round(gh.medianSec)} s${gh.gapCount ? ` · ${gh.gapCount} onderbrekingen, ${Math.round(gh.gapSec / 60)} min zonder GPS` : ' · geen onderbrekingen'}`}
+        </T>
+      )}
       {gaps.length > 0 && (
         <T size={12} color={t.c.muted} style={{ marginBottom: 8 }}>
           {`GPS-onderbreking: ${gaps
@@ -5702,6 +5743,7 @@ function SettingsScreen({
             {'\n'}• Locatie: <T kind="semibold" size={14}>Altijd toestaan</T>, nauwkeurige locatie aan
             {'\n'}• Meldingen aan (de opnamemelding houdt de app in leven)
             {'\n'}• Heeft je telefoon een eigen batterijbeheer (bijvoorbeeld 'Apps in slaapstand', 'Automatisch starten' of 'Achtergrondactiviteit'), sluit SkiTracker daar uit
+            {'\n'}• Samsung: Instellingen → Batterij → Achtergrondgebruiksbeperkingen → zet 'Ongebruikte apps in slaapstand' uit en voeg SkiTracker toe aan 'Nooit slapende apps'; en bij Apps → SkiTracker zet je 'Appactiviteit onderbreken als de app niet wordt gebruikt' uit
             {'\n'}• Vergrendel de app eventueel in het recente-apps-overzicht
           </T>
           <View style={{ marginTop: 12 }}>

@@ -762,6 +762,13 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Controle: export-PNG als overlay over de vectorpistes in Chromium: lijnen vallen samen. Test (22 checks) slaagt. Niet op toestel geprobeerd; ComfyUI-werkstroom in `docs/ai-kaart.md` is een suggestie, niet getest.
 - Niet gedaan: 4-hoeken slepen (nu stappen), tekening op de dagkaart, tekening opnemen in back-up (bestanden staan niet in de JSON-back-up), licentie van het gekozen model controleren (FLUX dev = niet commercieel).
 
+## Update: GPS-gezondheid bij beperkte achtergrondopname (Samsung) (nog niet gebouwd)
+- Aanleiding: op een Samsung toonde de live-weergave 3,5 uur opname met weinig afdalingen/snelheid (max 0,0 km/u), het hoogteprofiel had rechte stukken: Samsung beperkt de app op de achtergrond (batterij-instelling kon de gebruiker niet aanvinken). Locatie stond wel op 'Altijd toegestaan'; foto's niet toegestaan.
+- `src/gpsHealth.ts` (+ `scripts/gpshealth-test.ts`): aantal punten, mediaan, onderbrekingen, niveau `ok/sparse/stale` (stale = 90 s zonder punt, sparse = laatste 15 min mediaan > 20 s).
+- `GpsBanner` op Home en Live tijdens opname: waarschuwing met knoppen 'Batterij-instellingen' (Android IGNORE_BATTERY_OPTIMIZATION_SETTINGS) en 'App-instellingen'. Dagoverzicht toont 'GPS: N punten · meestal elke X s · onderbrekingen'.
+- Hulp en info: Samsung-stappen toegevoegd.
+- Niet bevestigd: of de oorzaak echt Samsung-batterijbeperking is; de dag-details laten nu zien hoeveel punten er echt zijn.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
