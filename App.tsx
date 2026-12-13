@@ -41,6 +41,7 @@ import * as Application from 'expo-application';
 import { aiMapDataUrl, AI_PROMPT, DEFAULT_ADJUST, exportAiBase, getAiMap, importAiDrawing, removeAiMap, setAiAdjust, type AiMap } from './src/aiMap';
 import { adjustedBounds, type Adjust } from './src/aiMapCore';
 import { gpsHealth } from './src/gpsHealth';
+import { batteryAsked, openBatteryList, requestUnrestricted } from './src/battery';
 import ShareCard, { CARD_W, cardHeight, ShareVariant, SharePiste } from './src/components/ShareCard';
 import { dayWeather, DayWeather, Tomorrow, tomorrowWeather } from './src/weather';
 import { groupTrips, mergeAnalyses, Trip, tripRange } from './src/trips';
@@ -973,6 +974,8 @@ function HomeScreen({
       }
       await startTracking();
       haptic.tap();
+      // first recording: ask Android once to leave the app alone in the background (system dialog)
+      if (!batteryAsked()) requestUnrestricted().catch(() => undefined);
       pickedRef.current = null;
       setPicked(null);
       await refresh();
@@ -1371,7 +1374,10 @@ function GpsBanner() {
         De telefoon beperkt SkiTracker op de achtergrond, daardoor missen afdalingen en hoogtemeters. Zet de batterij van SkiTracker op Onbeperkt en haal de app uit de slaapstand-lijsten (zie Instellingen → Hulp en info).
       </T>
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-        <Btn title="Batterij-instellingen" kind="secondary" onPress={() => Linking.sendIntent('android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS').catch(() => Linking.openSettings())} flex />
+        <Btn title="Sta altijd op achtergrond toe" onPress={() => requestUnrestricted().then((r) => r === 'error' && openBatteryList())} flex />
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Btn title="Batterijlijst" kind="secondary" onPress={openBatteryList} flex />
         <Btn title="App-instellingen" kind="secondary" onPress={() => Linking.openSettings()} flex />
       </View>
     </Card>
@@ -5747,6 +5753,9 @@ function SettingsScreen({
             {'\n'}• Vergrendel de app eventueel in het recente-apps-overzicht
           </T>
           <View style={{ marginTop: 12 }}>
+            <Btn title="Sta altijd op achtergrond toe" onPress={() => requestUnrestricted().then((r) => r === 'error' && openBatteryList())} />
+          </View>
+          <View style={{ marginTop: 8 }}>
             <Btn title="Open app-instellingen" kind="secondary" onPress={() => Linking.openSettings()} />
           </View>
           <T size={12} color={t.c.muted} style={{ marginTop: 10 }}>

@@ -769,6 +769,12 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Hulp en info: Samsung-stappen toegevoegd.
 - Niet bevestigd: of de oorzaak echt Samsung-batterijbeperking is; de dag-details laten nu zien hoeveel punten er echt zijn.
 
+## Update: systeemdialoog 'altijd op de achtergrond toestaan' (nog niet gebouwd)
+- Wat de Dolomiti-app doet is geen widget maar het Android-systeemdialoog `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` ('Toestaan dat SkiTracker altijd op de achtergrond draait?'). Nu gebouwd: `src/battery.ts` (`requestUnrestricted`, `openBatteryList`) met `expo-intent-launcher` (nieuwe dependency) en permissie `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` in app.json.
+- Verschijnt: (1) automatisch één keer bij de eerste opname, (2) knop in de GPS-waarschuwing (Home/Live), (3) knop in Instellingen → Hulp en info. Resultaat in settings `batteryAsked`/`batteryAllowed`. Fallback: lijst met batterij-optimalisatie of app-instellingen.
+- Let op Play Store: Google beperkt deze permissie tot apps waarvan de kernfunctie eronder lijdt; een GPS-tracker kan dat toelichten in het Play Console-formulier, maar het is een beoordelingsrisico. Alternatief bij afwijzing: permissie verwijderen en alleen `openBatteryList` gebruiken (geen permissie nodig).
+- Samsung kan de dialoog alsnog toelaten maar daarnaast 'Nooit slapende apps' houden; dan blijven de handmatige stappen nodig.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
