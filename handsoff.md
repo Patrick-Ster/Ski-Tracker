@@ -750,10 +750,10 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Pistedata: Overpass-queries via eigen cache/regio-extract; Nominatim vervangen of beperken.
 - Let op: voorwaarden van MET Norway zijn herzien (2026-11-05); actuele versie lezen voor gebruik.
 
-## Update: tabbalk laat lange labels niet meer afkappen (nog niet gebouwd)
+## Update: tabbalk laat lange labels niet meer afkappen (build 33)
 - "Afdalingen" werd in de smalle actieve tab afgekapt ("Afdaling…"). Tabbreedte volgt nu de lengte van het label (flexGrow = max(1, lengte/7)).
 
-## Update: getekende AI-kaart via ComfyUI (nog niet gebouwd)
+## Update: getekende AI-kaart via ComfyUI (build 33)
 - The goal: een getekende kaart per skigebied die klopt met GPS, gemaakt door een beeldmodel (ComfyUI) uit een eigen kale export; de skiresort-panoramaplaat is niet gebruikt (auteursrecht, niet gekoppeld aan GPS).
 - `src/aiMapCore.ts` (puur, getest in `scripts/aimap-test.ts`, CI-stap): `frameFor` (veelvoud van 64, lange kant 1536, bounds in Web Mercator uitgelijnd op beeldverhouding), `renderLines` (pistes in kleur, liften zwart met stationsbolletjes, hutten), `renderRelief` (hillshade uit `terrainHeight`, NW-licht), `encodePng` (fflate), `adjustedBounds` (dx/dy/schaal), `AI_PROMPT`.
 - `src/aiMap.ts`: `exportAiBase` (deelt `-lijnen.png` en `-relief.png`, bewaart frame in setting `aimap:<regio>`), `importAiDrawing` (kopieert naar documents/aimap), `getAiMap`, `setAiAdjust`, `removeAiMap`, `aiMapDataUrl`.
@@ -762,14 +762,14 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Controle: export-PNG als overlay over de vectorpistes in Chromium: lijnen vallen samen. Test (22 checks) slaagt. Niet op toestel geprobeerd; ComfyUI-werkstroom in `docs/ai-kaart.md` is een suggestie, niet getest.
 - Niet gedaan: 4-hoeken slepen (nu stappen), tekening op de dagkaart, tekening opnemen in back-up (bestanden staan niet in de JSON-back-up), licentie van het gekozen model controleren (FLUX dev = niet commercieel).
 
-## Update: GPS-gezondheid bij beperkte achtergrondopname (Samsung) (nog niet gebouwd)
+## Update: GPS-gezondheid bij beperkte achtergrondopname (Samsung) (build 33)
 - Aanleiding: op een Samsung toonde de live-weergave 3,5 uur opname met weinig afdalingen/snelheid (max 0,0 km/u), het hoogteprofiel had rechte stukken: Samsung beperkt de app op de achtergrond (batterij-instelling kon de gebruiker niet aanvinken). Locatie stond wel op 'Altijd toegestaan'; foto's niet toegestaan.
 - `src/gpsHealth.ts` (+ `scripts/gpshealth-test.ts`): aantal punten, mediaan, onderbrekingen, niveau `ok/sparse/stale` (stale = 90 s zonder punt, sparse = laatste 15 min mediaan > 20 s).
 - `GpsBanner` op Home en Live tijdens opname: waarschuwing met knoppen 'Batterij-instellingen' (Android IGNORE_BATTERY_OPTIMIZATION_SETTINGS) en 'App-instellingen'. Dagoverzicht toont 'GPS: N punten · meestal elke X s · onderbrekingen'.
 - Hulp en info: Samsung-stappen toegevoegd.
 - Niet bevestigd: of de oorzaak echt Samsung-batterijbeperking is; de dag-details laten nu zien hoeveel punten er echt zijn.
 
-## Update: systeemdialoog 'altijd op de achtergrond toestaan' (nog niet gebouwd)
+## Update: systeemdialoog 'altijd op de achtergrond toestaan' (build 33)
 - Wat de Dolomiti-app doet is geen widget maar het Android-systeemdialoog `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` ('Toestaan dat SkiTracker altijd op de achtergrond draait?'). Nu gebouwd: `src/battery.ts` (`requestUnrestricted`, `openBatteryList`) met `expo-intent-launcher` (nieuwe dependency) en permissie `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` in app.json.
 - Verschijnt: (1) automatisch één keer bij de eerste opname, (2) knop in de GPS-waarschuwing (Home/Live), (3) knop in Instellingen → Hulp en info. Resultaat in settings `batteryAsked`/`batteryAllowed`. Fallback: lijst met batterij-optimalisatie of app-instellingen.
 - Let op Play Store: Google beperkt deze permissie tot apps waarvan de kernfunctie eronder lijdt; een GPS-tracker kan dat toelichten in het Play Console-formulier, maar het is een beoordelingsrisico. Alternatief bij afwijzing: permissie verwijderen en alleen `openBatteryList` gebruiken (geen permissie nodig).
