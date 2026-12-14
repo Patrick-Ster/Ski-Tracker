@@ -775,7 +775,7 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Let op Play Store: Google beperkt deze permissie tot apps waarvan de kernfunctie eronder lijdt; een GPS-tracker kan dat toelichten in het Play Console-formulier, maar het is een beoordelingsrisico. Alternatief bij afwijzing: permissie verwijderen en alleen `openBatteryList` gebruiken (geen permissie nodig).
 - Samsung kan de dialoog alsnog toelaten maar daarnaast 'Nooit slapende apps' houden; dan blijven de handmatige stappen nodig.
 
-## Update: weer via MET Norway i.p.v. Open-Meteo (nog niet gebouwd)
+## Update: weer via MET Norway i.p.v. Open-Meteo (build 34)
 - Doel: Open-Meteo (alleen niet-commercieel) vervangen door MET Norway Locationforecast 2.0 (gratis commercieel, CC BY 4.0, geen sleutel). Echte API getest vanuit de sessie na toestemming voor host api.met.no (nieuwe persoonlijke omgeving "ski-tracker").
 - Wat MET NIET heeft (gemeten in een echt antwoord voor 46.54/11.64): geen historie, geen windstoten, geen sneeuwval, geen nulgradengrens, geen zicht. Wel: temperatuur (op opgegeven hoogte, 6,0 K/km), wind, neerslag/uur, symbooltekst, bewolking, mist, UV (helder weer); 60 uur per uur, daarna per 6 uur.
 - Oplossing in `src/weather.ts`: elke ophaalbeurt (max per 30 min per cel van 0,25°, bij mislukking pas na 5 min opnieuw) wordt in een uurarchief gemerged (`wxh:<cel>` in de state-tabel, 14 dagen). Temperatuur wordt als zeeniveau-equivalent (t0 = T + 0,006·hoogte) opgeslagen, zodat elke hoogte uit één aanvraag volgt. Sneeuw = neerslag × sneeuwfractie (regen > 2 °C, sneeuw < −1 °C) × verhouding 8–15; nulgradengrens = gem. t0 / 0,006. Opname roept `captureWeather` elke GPS-batch aan (gethrottled), dus de uren van de dag worden bewaard.
@@ -784,7 +784,7 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Cache-formaat v2: oude `weather:<id>` (v1) wordt genegeerd; dagen die al in v1 stonden worden opnieuw bepaald en tonen "geen weer" als er geen uren zijn opgeslagen.
 - Open: gebruiksvoorwaarden vragen een identificerende User-Agent (nu app + GitHub-repo-url), attributie (aanwezig) en geen overmatig gebruik (gethrottled). Kwaliteit in de Alpen: MET gebruikt daar een grof wereldmodel (~9 km); wind en neerslag in bergterrein zijn minder nauwkeurig dan Open-Meteo (ICON ~2 km). Vergelijk in de praktijk met een andere app.
 
-## Update: Play Store-voorbereiding in de app (nog niet gebouwd)
+## Update: Play Store-voorbereiding in de app (build 34)
 - Doel: alles wat zonder jouw keuzes kan, klaarzetten voor Google Play. Kaartbronnen vervangen is NIET gedaan (wacht op keuze leverancier/kosten).
 - Foto's: geen media-bibliotheek/READ_MEDIA_IMAGES meer (expo-media-library verwijderd). Nieuw: systeemfotokiezer (expo-image-picker, plugin met camera/mic uit). Per dag kies je foto's ("Foto's van deze dag op de kaart zetten"), kopie in documents/dayphotos, tijd uit EXIF; deelkaart "Met foto" en seizoenscollage laten je direct foto's kiezen. De automatische zoek-op-tijd is dus weg: foto's moeten nu per dag handmatig gekozen worden.
 - Locatie-uitleg (prominent disclosure): Alert vóór de systeemvraag bij de eerste opname (`LOCATION_DISCLOSURE` in src/legal.ts), instelling `locDisclosure`.
@@ -796,13 +796,13 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Let op: Play App Signing gebruikt een andere handtekening dan de huidige APK: wie nu de APK heeft moet eenmalig verwijderen + back-up terugzetten.
 - Open: kaartbronnen/Overpass/Nominatim vervangen, grafische assets (feature graphic, schermafbeeldingen), contactadres, privacy-URL controleren, account + gesloten test, evt. Play Billing.
 
-## Update: gratis-eerst strategie kaartbronnen (nog niet gebouwd)
+## Update: gratis-eerst strategie kaartbronnen (build 34)
 - Besluit gebruiker: eerst gratis app, later misschien betaald; geen $20-50/maand voor een kaartplan.
 - Gedaan: OpenSnowMap-tegels verwijderd (alleen een fallback; zonder pistedata wordt niets getekend); User-Agent voor Overpass/Nominatim identificeert nu app + GitHub-repo; vermeldingen in Over/notices/privacy aangepast.
 - Plan zonder maandkosten: (1) nu: huidige bronnen blijven voor een gratis app zonder reclame/inkomsten (kleine kans op blokkade bij veel gebruikers); (2) Esri-lagen (Topo, Satelliet): gratis ArcGIS Location Platform-sleutel (±2 mln tegels/maand gratis, referrer-beperkt) i.p.v. sleutelloze legacy-URL: jij maakt het gratis account/sleutel; (3) pistes/liften: GitHub Action haalt maandelijks per skigebied Overpass op en publiceert JSON op GitHub Pages; app leest dat eerst (gratis, snel, geen publieke Overpass-belasting); (4) Luchtfoto Zuid-Tirol en MET Norway blijven gratis commercieel; (5) betaalde fase: Open-Meteo niet nodig (MET), Esri blijft binnen gratis tier zolang < ±2 mln tegels, OpenTopoMap vervangen of weglaten.
 - Nog niet gedaan: Esri-sleutel, Action + Pages-cache.
 
-## Update: piste- en liftdata voor heel Europa via GitHub (nog niet gebouwd)
+## Update: piste- en liftdata voor heel Europa via GitHub (build 34)
 - Doel: Overpass niet meer rechtstreeks belasten en overal in Europa direct pistes/liften hebben, gratis.
 - Opzet: workflow `.github/workflows/areas.yml` (maandelijks op de 5e + handmatig, niet bij push) zoekt eerst alle cellen van 0,5° met pistes/liften in Europa (lat 34,5-72, lon -25-45; 4 blokken), bouwt dan per cel hetzelfde OsmArea-formaat als de app (parseOverpass) en publiceert `c_<lat*2>_<lon*2>.json.gz` + `index.json` als assets van release `areas` (8 shards, max 2 tegelijk, 8 s pauze per verzoek, gelijkmatig over drie Overpass-instanties). Faalt bij >5% mislukte cellen of <50 cellen; mislukte cellen staan in `unknown` zodat de app dan wel Overpass gebruikt.
 - App: `src/areaCache.ts` + `src/areaCells.ts`: `fetchArea` probeert eerst de cellen van de release (index 1x per dag), valt terug op Overpass bij geen index/mislukte cel. Geen pistes in een cel = lege uitkomst zonder Overpass.
