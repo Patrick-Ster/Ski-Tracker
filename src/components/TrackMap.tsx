@@ -7,7 +7,7 @@ import { buildMapHtml, CollectData } from '../mapHtml';
 import { useTheme } from '../theme';
 import type { OsmArea } from '../pistes';
 
-// Leaflet map. Map views (base layers): Topo, Satelliet, Licht, Donker; overlay: Pistes (OpenSnowMap).
+// Leaflet map. Map views (base layers): Topo, Satelliet, Licht, Donker; overlay: Pistes (own vector layer).
 // Track colouring: by kind (run/lift) or by speed. Choices are remembered inside the map page.
 // Leaflet is bundled and the piste layer comes from cached OSM data, so the map and pistes work
 // offline; background tiles come from the network, or from the WebView cache when seen before.

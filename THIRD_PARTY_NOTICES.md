@@ -28,6 +28,5 @@ The full license texts are included in each package under `node_modules/` after 
 | South Tyrol orthophoto 2023 (Luchtfoto) | © Autonome Provinz Bozen – Südtirol / Provincia Autonoma di Bolzano, CC BY 4.0 |
 | Weather: MET Norway Locationforecast 2.0 | CC BY 4.0 / NLOD – https://api.met.no/doc/License |
 | Avalanche bulletins: links only (EAWS, avalanche.report, SLF, lawis.at, LWD Bayern, Météo-France, AINEVA, Varsom, …) | content of the respective services |
-| OpenSnowMap piste tiles | © OpenSnowMap.org, data © OpenStreetMap contributors (ODbL) – https://www.opensnowmap.org |
 
 SkiTracker is an independent project and is not affiliated with or endorsed by Ski Tracks / Core Coders Ltd.

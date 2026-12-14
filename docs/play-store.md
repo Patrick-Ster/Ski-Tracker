@@ -50,6 +50,6 @@ Voor het formulier lever je aan:
 - Belasting: Nederlandse btw/KOR en ICP: BelastingTelefoon of accountant (zie handsoff.md).
 
 ## 7. Nog open in de app
-- Kaartbronnen met commercieel recht (Esri, OpenTopoMap, OpenSnowMap, Overpass, Nominatim): zie handsoff.md "licentiecheck".
+- Kaartbronnen met commercieel recht (Esri, OpenTopoMap, Overpass, Nominatim): zie handsoff.md "licentiecheck".
 - Betalen (Pro) via Google Play Billing, als je dat wilt.
 - (Gedaan) WebView-baseUrl wijst nu naar de GitHub-repo i.p.v. het niet-bezeten domein skitracker.app.

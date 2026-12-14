@@ -49,7 +49,7 @@ async function overpass(q: string): Promise<{ elements?: unknown[] }> {
       const timer = setTimeout(() => ctrl.abort(), 100_000);
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'SkiTracker/1 (personal Android app)' },
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'SkiTracker/1.0 (+https://github.com/Patrick-Ster/Ski-Tracker)' },
         body: `data=${encodeURIComponent(q)}`,
         signal: ctrl.signal,
       });
@@ -307,7 +307,7 @@ export function deleteArea(id: number): void {
 /** Place search (OpenStreetMap Nominatim), e.g. "St. Anton am Arlberg". */
 export async function findPlace(q: string): Promise<{ lat: number; lon: number; name: string } | null> {
   const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=nl&q=${encodeURIComponent(q)}`;
-  const res = await fetch(url, { headers: { 'User-Agent': 'SkiTracker/1 (personal Android app)' } });
+  const res = await fetch(url, { headers: { 'User-Agent': 'SkiTracker/1.0 (+https://github.com/Patrick-Ster/Ski-Tracker)' } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const j = (await res.json()) as { lat: string; lon: string; display_name: string }[];
   if (!j.length) return null;

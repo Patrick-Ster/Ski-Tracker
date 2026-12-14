@@ -166,7 +166,7 @@ function layoutLabels(){
   L.marker(it.ll,{interactive:false,keyboard:false,icon:L.divIcon({className:'plbl',html:'<div class="'+it.k+'"'+(it.c?' style="border-left-color:'+it.c+'"':'')+'>'+it.t.replace(/[&<>"]/g,'')+'</div>',iconSize:[0,0]})}).addTo(plabels);
  });
 }
-// Pistes: own vector layer from cached OpenStreetMap data (works offline), else OpenSnowMap tiles.
+// Pistes: own vector layer from cached OpenStreetMap data (works offline); without data nothing is drawn.
 var pistes;
 if(d.vec&&(d.vec.pistes.length||d.vec.lifts.length)){
  pistes=L.layerGroup();
@@ -186,7 +186,7 @@ if(d.vec&&(d.vec.pistes.length||d.vec.lifts.length)){
  d.vec.pistes.forEach(function(p){var g=p.l.slice().sort(function(a,b){return ln(b)-ln(a)})[0];if(g&&p.n)labelItems.push({ll:g[Math.floor(g.length/2)],t:p.n,k:'p',c:d.diff[p.d]||d.diff.unknown,w:ln(g)})});
  labelItems.sort(function(a,b){return b.w-a.w});
 }else{
- pistes=L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{maxZoom:18,zIndex:10,attribution:'© OpenSnowMap.org'});
+ pistes=L.layerGroup(); // no piste data for this area yet: nothing to draw (no third-party piste tiles)
 }
 if(inST(d.track[Math.floor(d.track.length/2)])) bases['Luchtfoto']=stOrtho();
 var base=store.get('base',d.defaultBase); if(!bases[base]) base=d.defaultBase;

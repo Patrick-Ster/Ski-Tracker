@@ -796,6 +796,12 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Let op: Play App Signing gebruikt een andere handtekening dan de huidige APK: wie nu de APK heeft moet eenmalig verwijderen + back-up terugzetten.
 - Open: kaartbronnen/Overpass/Nominatim vervangen, grafische assets (feature graphic, schermafbeeldingen), contactadres, privacy-URL controleren, account + gesloten test, evt. Play Billing.
 
+## Update: gratis-eerst strategie kaartbronnen (nog niet gebouwd)
+- Besluit gebruiker: eerst gratis app, later misschien betaald; geen $20-50/maand voor een kaartplan.
+- Gedaan: OpenSnowMap-tegels verwijderd (alleen een fallback; zonder pistedata wordt niets getekend); User-Agent voor Overpass/Nominatim identificeert nu app + GitHub-repo; vermeldingen in Over/notices/privacy aangepast.
+- Plan zonder maandkosten: (1) nu: huidige bronnen blijven voor een gratis app zonder reclame/inkomsten (kleine kans op blokkade bij veel gebruikers); (2) Esri-lagen (Topo, Satelliet): gratis ArcGIS Location Platform-sleutel (±2 mln tegels/maand gratis, referrer-beperkt) i.p.v. sleutelloze legacy-URL: jij maakt het gratis account/sleutel; (3) pistes/liften: GitHub Action haalt maandelijks per skigebied Overpass op en publiceert JSON op GitHub Pages; app leest dat eerst (gratis, snel, geen publieke Overpass-belasting); (4) Luchtfoto Zuid-Tirol en MET Norway blijven gratis commercieel; (5) betaalde fase: Open-Meteo niet nodig (MET), Esri blijft binnen gratis tier zolang < ±2 mln tegels, OpenTopoMap vervangen of weglaten.
+- Nog niet gedaan: Esri-sleutel, Action + Pages-cache.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

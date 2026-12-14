@@ -18,7 +18,7 @@ Laatst bijgewerkt / last updated: 2026-12-14
 De app vraagt voor kaarten, pistes, hoogtes en weer gegevens op bij derden. Daarbij gaan coördinaten van het gebied waar je bent (en je IP-adres, zoals bij elke internetverbinding) naar:
 - MET Norway (api.met.no): weersvoorspelling voor jouw positie.
 - OpenStreetMap-gebaseerde diensten (Overpass-servers, Nominatim): pistes, liften, namen voor een kaartgebied.
-- Kaarttegel-aanbieders (OpenTopoMap, CARTO, Esri, OpenSnowMap, Zuid-Tirol luchtfoto) en AWS Terrain Tiles: kaartbeelden en hoogtes voor het getoonde gebied.
+- Kaarttegel-aanbieders (OpenTopoMap, CARTO, Esri, Zuid-Tirol luchtfoto) en AWS Terrain Tiles: kaartbeelden en hoogtes voor het getoonde gebied.
 Je skidagen, tracks en foto's worden niet naar ons of naar deze diensten gestuurd. Het delen van een dag (afbeelding, GPX, back-up) gebeurt alleen als jij dat kiest, via het deelmenu van Android.
 
 ### Bewaren en verwijderen
@@ -38,7 +38,7 @@ Wijzigingen staan op deze pagina met een nieuwe datum.
 
 **Data processed:** location (position, altitude, speed, time), also in the background while a recording runs (a notification shows it); barometer and motion data if your phone has them; photos you choose yourself with the system photo picker (a copy is kept in the app; the app cannot read your gallery); settings, notes and body weight (for calories), all on your phone only.
 
-**What leaves your phone:** to show maps, pistes, heights and weather the app requests data from third parties and sends the coordinates of the area you are in (plus your IP address, as any internet request does) to MET Norway (weather), OpenStreetMap-based services (Overpass, Nominatim), map tile providers (OpenTopoMap, CARTO, Esri, OpenSnowMap, South Tyrol orthophoto) and AWS Terrain Tiles. Your days, tracks and photos are not sent anywhere. Sharing a day (image, GPX, backup) happens only when you choose it, through Android's share menu.
+**What leaves your phone:** to show maps, pistes, heights and weather the app requests data from third parties and sends the coordinates of the area you are in (plus your IP address, as any internet request does) to MET Norway (weather), OpenStreetMap-based services (Overpass, Nominatim), map tile providers (OpenTopoMap, CARTO, Esri, South Tyrol orthophoto) and AWS Terrain Tiles. Your days, tracks and photos are not sent anywhere. Sharing a day (image, GPX, backup) happens only when you choose it, through Android's share menu.
 
 **Retention and deletion:** everything is on your phone. Delete a day inside the day, or use Settings → Help and info → Privacy and data → Delete all data. Uninstalling the app removes the data (unless you kept a backup yourself).
 
