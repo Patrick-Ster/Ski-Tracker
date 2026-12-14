@@ -19,7 +19,17 @@ async function overpass(q: string, tries = 6): Promise<{ elements?: unknown[] }>
     const url = ENDPOINTS[k % ENDPOINTS.length];
     try {
       const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA }, body: `data=${encodeURIComponent(q)}` });
-      if (res.ok) return (await res.json()) as { elements?: unknown[] };
+      const text = await res.text();
+      if (res.ok) {
+        try {
+          return JSON.parse(text) as { elements?: unknown[] };
+        } catch {
+          last = `${url.split('/')[2]} not JSON: ${text.replace(/\s+/g, ' ').slice(0, 200)}`;
+          console.log(last);
+          await sleep(20_000);
+          continue;
+        }
+      }
       last = `${url.split('/')[2]} HTTP ${res.status}`;
       if (res.status === 429 || res.status >= 500) await sleep(30_000 * (k + 1));
     } catch (e) {
@@ -62,12 +72,23 @@ async function main() {
   const [cmd, ...args] = process.argv.slice(2);
   if (cmd === 'index') {
     const cells = new Set<string>();
-    for (const b of blocks()) {
-      const r = await overpass(indexQuery(...b));
-      for (const c of occupiedCells((r.elements ?? []) as Center[])) cells.add(c);
-      console.log(`block ${b.join(',')}: ${r.elements?.length ?? 0} elements, ${cells.size} cells so far`);
+    // a tile that fails is split in four (up to two levels) before we give up
+    const tile = async (b: [number, number, number, number], depth: number): Promise<void> => {
+      try {
+        const r = await overpass(indexQuery(...b), depth === 0 ? 3 : 4);
+        for (const c of occupiedCells((r.elements ?? []) as Center[])) cells.add(c);
+        console.log(`tile ${b.join(',')}: ${r.elements?.length ?? 0} elements, ${cells.size} cells so far`);
+      } catch (e) {
+        if (depth >= 2) throw e;
+        console.log(`tile ${b.join(',')} failed (${(e as Error).message}); splitting`);
+        const [s0, w0, n0, e0] = b;
+        const ms = (s0 + n0) / 2;
+        const mw = (w0 + e0) / 2;
+        for (const q of [[s0, w0, ms, mw], [s0, mw, ms, e0], [ms, w0, n0, mw], [ms, mw, n0, e0]] as [number, number, number, number][]) await tile(q, depth + 1);
+      }
       await sleep(8_000);
-    }
+    };
+    for (const b of blocks()) await tile(b, 0);
     writeFileSync(args[0], JSON.stringify([...cells].sort()));
   } else if (cmd === 'shard') {
     const cells = JSON.parse(readFileSync(args[0], 'utf8')) as string[];
