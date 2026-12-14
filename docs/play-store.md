@@ -53,3 +53,36 @@ Voor het formulier lever je aan:
 - Kaartbronnen met commercieel recht (Esri, OpenTopoMap, Overpass, Nominatim): zie handsoff.md "licentiecheck".
 - Betalen (Pro) via Google Play Billing, als je dat wilt.
 - (Gedaan) WebView-baseUrl wijst nu naar de GitHub-repo i.p.v. het niet-bezeten domein skitracker.app.
+
+## 8. Engelse vermelding (concept)
+**Title:** SkiTracker – ski day recorder
+**Short description (80):** Record your ski day: runs, lifts, speed and vertical metres. Offline, private.
+**Full description:**
+SkiTracker records your ski day with your phone's GPS, even with the screen off. Afterwards you see speed, vertical drop, distance and time per run, the queue time per lift, and which pistes you skied on the map.
+• Automatic detection of runs and lifts
+• Named pistes and lifts (OpenStreetMap), downloadable for offline use
+• Day story, medals, season overview and records
+• Weather and tomorrow's forecast
+• Route planner on the piste map, plan and follow tours
+• Everything stays on your phone: no account, no ads
+• Backup, GPX import and export
+Location is used in the background while a recording is running.
+
+## 9. Grafische bestanden (in `store/`)
+- `store/icon-512.png` (512×512) en `store/feature-graphic-1024x500.png`: klaar. Gemaakt met `store/make-graphics.js.txt` (Playwright; hernoem naar .js).
+- **Schermafbeeldingen moet jij maken** met een echte opname op je telefoon (Google wil echte schermen, geen verzonnen). Minimaal 2, liefst 6–8, staand. Voorstel: dagoverzicht, kaart met track, afdalingen, pistekaart met namen, live-scherm, seizoensoverzicht, deelkaart. Maak ze bij voorkeur met testdata (geen privélocatie zichtbaar: zoom uit of gebruik een dag die je wilt tonen).
+
+## 10. Stappenplan (volgorde)
+1. **Naam en pakketnaam vastleggen** (zie handsoff.md): vóór de eerste upload; de pakketnaam is daarna niet meer te wijzigen.
+2. Ontwikkelaarsaccount aanmaken, identiteit verifiëren ($25 eenmalig).
+3. App aanmaken in de Play Console: gratis, Nederlands standaard, Engels erbij.
+4. Winkelvermelding invullen (sectie 3 en 8), grafische bestanden uploaden, privacy-URL invullen.
+5. Formulieren: Data safety (sectie 4), content rating, doelgroep, advertenties nee, achtergrondlocatie + foreground service `location` (sectie 5, met demovideo).
+6. Release → Testen → **Gesloten test**: upload `SkiTracker-play-<N>.aab`; nodig minstens 12 testers uit (e-mailadressen van Google-accounts of een Google-groep) en laat ze deelnemen; 14 dagen laten lopen. (Alleen voor persoonlijke accounts na 13-11-2023.)
+7. Na 14 dagen: productie aanvragen, beoordeling door Google (dagen tot weken, vooral door achtergrondlocatie).
+8. Daarna elke versie: nieuwe `.aab` van een nieuwe build (versionCode loopt automatisch op).
+
+## 11. Wat ik nog kan doen
+- Naam/pakketnaam aanpassen zodra jij kiest.
+- Play Billing inbouwen als je Pro wilt.
+- Kaartlagen op Esri-sleutel zetten zodra je de sleutel hebt.
