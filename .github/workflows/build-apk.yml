@@ -36,7 +36,7 @@ jobs:
         run: npx tsx scripts/altitude-test.ts
       - name: Test adaptive GPS rate
         run: npx tsx scripts/gpsmode-test.ts
-      - name: Test import, calories, weather summary and avalanche links
+      - name: Test import, calories and avalanche links
         run: npx tsx scripts/round4-test.ts
       - name: Test holidays, piste collection and hotel auto-stop
         run: npx tsx scripts/round6-test.ts
@@ -66,6 +66,8 @@ jobs:
         run: npx tsx scripts/records-test.ts
       - name: Test gondola down and no-route explanation
         run: npx tsx scripts/downlift-test.ts
+      - name: Test MET Norway weather (parsing, hour store, snow estimate)
+        run: npx tsx scripts/weather-test.ts
       - name: Test AI map base images
         run: npx tsx scripts/aimap-test.ts
       - name: Test GPS health

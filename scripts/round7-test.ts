@@ -4,7 +4,6 @@
 // Run: npx tsx scripts/round7-test.ts
 import { findBreaks, parseOverpass, OsmHut } from '../src/pistes';
 import { buildRegions, liftWaits, nearbyTodo } from '../src/collect';
-import { summarizeTomorrow, OpenMeteoPoint } from '../src/weather';
 import { placePhotos } from '../src/photos';
 
 let ok = true;
@@ -64,29 +63,6 @@ const waits = liftWaits([
 ]);
 check('lifts with 2+ rides', waits.length === 1 && waits[0].n === 3, waits.map((w) => `${w.name} ${w.n}×`).join(', '));
 check('per hour', waits[0].byHour.map((h) => `${h.hour}:${h.avg}`).join(' ') === '9:90 11:480', waits[0].byHour.map((h) => `${h.hour}h ${h.avg}s`).join(', '));
-
-// --- tomorrow ------------------------------------------------------------------------------
-const now = Date.parse('2026-12-10T18:00:00Z');
-const hours: string[] = [];
-for (let d = 9; d <= 12; d++) for (let h = 0; h < 24; h++) hours.push(`2026-12-${String(d).padStart(2, '0')}T${String(h).padStart(2, '0')}:00`);
-const mk = (base: number, snowOn11: number): OpenMeteoPoint & { hourly: Record<string, unknown> } => ({
-  utc_offset_seconds: 3600,
-  hourly: {
-    time: hours,
-    temperature_2m: hours.map((h) => base + (h.startsWith('2026-12-11') ? 2 : 0)),
-    wind_speed_10m: hours.map(() => 15),
-    wind_gusts_10m: hours.map(() => 30),
-    snowfall: hours.map((h) => (h.startsWith('2026-12-10T2') ? snowOn11 : 0)),
-    weather_code: hours.map(() => 0),
-    freezing_level_height: hours.map(() => 1800),
-    cloud_cover: hours.map(() => 10),
-    visibility: hours.map(() => 24000),
-  },
-});
-const tm = summarizeTomorrow(mk(-10, 2), mk(-3, 0), 2500, 1240, now);
-check('tomorrow date', tm?.date === '2026-12-11', tm?.date ?? 'none');
-check('tomorrow numbers', !!tm && tm.w.tempTop.avg === -8 && tm.w.freshSnow48h === 8 && tm.visibilityKm === 24 && tm.w.sky === 'Zonnig',
-  tm ? `${tm.w.tempTop.avg}°, ${tm.w.freshSnow48h} cm vers, zicht ${tm.visibilityKm} km, ${tm.w.sky}` : 'none');
 
 // --- photos on the track ----------------------------------------------------------------------
 const placed = placePhotos(

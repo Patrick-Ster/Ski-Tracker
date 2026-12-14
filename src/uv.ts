@@ -1,6 +1,10 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
-// UV index for today (Open-Meteo, no key) and the sunscreen reminder plan. Pure except uvToday().
+// UV index for today (MET Norway clear-sky forecast, no key) and the sunscreen reminder plan. Pure except uvToday().
 // On snow at altitude the real UV load is higher than the index says (snow reflects up to ~80 %).
+
+import { HOUR, refreshHours } from './weather';
+import type { Hour } from './weather';
+type Cache = { get: (k: string) => string | null; set: (k: string, v: string) => void };
 
 export const UV_REMIND_FROM = 6; // "high" and up
 
@@ -8,27 +12,21 @@ export function uvWord(uv: number): string {
   return uv < 3 ? 'laag' : uv < 6 ? 'matig' : uv < 8 ? 'hoog' : uv < 11 ? 'zeer hoog' : 'extreem';
 }
 
-export function uvUrl(lat: number, lon: number): string {
-  return `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=uv_index&daily=uv_index_max&timezone=auto&forecast_days=1`;
-}
-
 export type UvDay = { max: number; peakHour: number | null };
 
-/** Parses the Open-Meteo answer: today's max and the hour it peaks. */
-export function parseUv(json: { daily?: { uv_index_max?: (number | null)[] }; hourly?: { time?: string[]; uv_index?: (number | null)[] } }): UvDay | null {
-  const max = json.daily?.uv_index_max?.[0];
-  if (max == null || !Number.isFinite(max)) return null;
-  const v = json.hourly?.uv_index ?? [];
-  const tm = json.hourly?.time ?? [];
+/** Today's clear-sky UV max (phone's local day) and the hour it peaks, from the stored MET Norway hours. */
+export function uvFromHours(hours: Hour[], now: Date): UvDay | null {
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  let max: number | null = null;
   let peak: number | null = null;
-  let best = -1;
-  v.forEach((x, i) => {
-    if (x != null && x > best && tm[i]) {
-      best = x;
-      peak = Number(tm[i].slice(11, 13));
+  for (const h of hours) {
+    if (h.uv == null || h.t < day || h.t >= day + 24 * HOUR) continue;
+    if (max == null || h.uv > max) {
+      max = h.uv;
+      peak = new Date(h.t).getHours();
     }
-  });
-  return { max, peakHour: peak };
+  }
+  return max == null ? null : { max, peakHour: peak };
 }
 
 /** What to tell you: a message now, and (when still ahead) a reminder to put on more at 12:30. */
@@ -48,8 +46,6 @@ export function uvPlan(uv: UvDay, now: Date): { now: { title: string; body: stri
   };
 }
 
-export async function uvToday(lat: number, lon: number): Promise<UvDay | null> {
-  const r = await fetch(uvUrl(lat, lon));
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return parseUv(await r.json());
+export async function uvToday(lat: number, lon: number, cache: Cache): Promise<UvDay | null> {
+  return uvFromHours(await refreshHours(lat, lon, cache), new Date());
 }

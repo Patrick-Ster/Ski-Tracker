@@ -1,10 +1,9 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
-// Checks GPX/KML import, calories, the weather summary and the avalanche bulletin lookup.
+// Checks GPX/KML import, calories and the avalanche bulletin lookup.
 // Run: npx tsx scripts/round4-test.ts
 import { analyse, kcal, Point } from '../src/analysis';
 import { parseTrackFile } from '../src/importTrack';
 import { geoidHeight } from '../src/geoid';
-import { summarize, OpenMeteoPoint } from '../src/weather';
 import { bulletinsFor } from '../src/avalanche';
 import { synthDay } from './synthDay';
 
@@ -71,27 +70,6 @@ const hi = 75 * ((orig.runTime / 3600) * 6.8 + ((orig.totalTime - orig.runTime) 
 check('Calories (MET)', kc >= lo - 1 && kc <= hi + 1, `${kc} kcal for ${hours.toFixed(1)} h (${(orig.runTime / 60).toFixed(0)} min skiing) at 75 kg; range ${lo.toFixed(0)}-${hi.toFixed(0)}`);
 const hourRun = kcal({ ...orig, metHours: 5.3 }, 75);
 check('Calories one hour moderate skiing', hourRun === 398, `${hourRun} kcal (5.3 MET × 75 kg)`);
-
-// --- weather summary (Open-Meteo format: local times + utc_offset_seconds, one object per location) --
-const mk = (base: number): OpenMeteoPoint => {
-  const time: string[] = [];
-  const temp: number[] = [];
-  const snow: number[] = [];
-  const code: number[] = [];
-  for (let d = 5; d <= 7; d++)
-    for (let h = 0; h < 24; h++) {
-      time.push(`2026-12-0${d}T${String(h).padStart(2, '0')}:00`);
-      temp.push(base + (h >= 10 && h <= 14 ? 3 : 0));
-      snow.push(d === 6 && h < 12 ? 1.0 : 0); // 12 cm the day before
-      code.push(d === 7 ? 0 : 73);
-    }
-  return { utc_offset_seconds: 3600, hourly: { time, temperature_2m: temp, snowfall: snow, weather_code: code, wind_speed_10m: time.map(() => 20), wind_gusts_10m: time.map(() => 45), freezing_level_height: time.map(() => 1500) } };
-};
-const start = Date.parse('2026-12-07T08:30:00Z'); // 09:30 local
-const end = Date.parse('2026-12-07T15:00:00Z'); // 16:00 local
-const w = summarize(mk(-9), mk(-2), start, end, 2400, 1300, true)!;
-check('Weather temps', w.tempTop.min === -9 && w.tempTop.max === -6 && w.tempBottom.max === 1, `top ${w.tempTop.min}..${w.tempTop.max} °C, dal ${w.tempBottom.min}..${w.tempBottom.max} °C`);
-check('Weather fresh snow / sky', Math.abs(w.freshSnow48h - 12) < 0.01 && w.sky === 'Zonnig' && w.gustTop === 45, `${w.freshSnow48h} cm vers, ${w.sky}, windstoten ${w.gustTop} km/u`);
 
 // --- avalanche bulletins ---------------------------------------------------------------------------
 const stAnton = bulletinsFor(47.13, 10.27).map((b) => b.name);

@@ -136,7 +136,7 @@ export async function uvCheck(lat: number, lon: number): Promise<void> {
   if (getSetting('uvDay') === today) return;
   uvBusy = true;
   try {
-    const uv = await uvToday(lat, lon);
+    const uv = await uvToday(lat, lon, { get: getSetting, set: setSetting });
     if (!uv) return;
     setSetting('uvDay', today);
     setSetting('uvToday', JSON.stringify({ day: today, ...uv }));

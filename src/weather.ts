@@ -1,190 +1,240 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
-// Weather for a ski day from Open-Meteo (free, no key; data CC BY 4.0). Two points: the top and the
-// bottom of the day (same place, different elevation). Cached per day in the state table.
+// Weather for a ski day from MET Norway Locationforecast 2.0 (free for commercial use, CC BY 4.0, no key;
+// requires an identifying User-Agent, our own caching and attribution). It is a FORECAST service: no history,
+// no gusts, no snowfall, no freezing level. So we (1) store every hourly forecast we fetch per ~25 km cell and
+// merge them, so hours that are already over keep the value predicted earlier that day; (2) estimate snow from
+// precipitation + temperature; (3) derive the temperature at any altitude and the freezing level from one
+// sea-level-equivalent temperature (MET itself uses 6.0 K/km). Cached per day in the state table.
 import type { Analysis } from './analysis';
 
 export type DayWeather = {
-  v: 1;
+  v: 2;
   fetched: number;
   topAlt: number;
   bottomAlt: number;
   tempTop: { min: number; avg: number; max: number };
   tempBottom: { min: number; avg: number; max: number };
-  windTop: number; // km/h, max of hourly means
-  gustTop: number; // km/h
-  freshSnow48h: number; // cm before the start of the day
-  snowDuring: number; // cm during the ski hours
+  windTop: number; // km/h, max of the hourly means
+  gustTop: number | null; // MET has no gusts
+  freshSnow48h: number | null; // cm before the start of the day; null without stored hours
+  snowDuring: number; // cm during the ski hours (estimate)
   freezingLevel: number | null; // m, average
   sky: string; // most frequent weather type during the day
   final: boolean; // false for today: may still change
 };
 
-type Hourly = {
-  time: string[];
-  temperature_2m: (number | null)[];
-  wind_speed_10m?: (number | null)[];
-  wind_gusts_10m?: (number | null)[];
-  snowfall?: (number | null)[];
-  weather_code?: (number | null)[];
-  freezing_level_height?: (number | null)[];
-};
-export type OpenMeteoPoint = { utc_offset_seconds: number; hourly: Hourly };
+/** One forecast hour. t0 = temperature reduced to sea level (T + LAPSE·alt). */
+export type Hour = { t: number; t0: number; wind: number; precip: number; sym: string; cloud: number | null; fog: number | null; uv: number | null };
 
-export function skyWord(code: number): string {
-  if (code === 0) return 'Zonnig';
-  if (code <= 2) return 'Licht bewolkt';
-  if (code === 3) return 'Bewolkt';
-  if (code === 45 || code === 48) return 'Mist';
-  if (code >= 51 && code <= 57) return 'Motregen';
-  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return 'Regen';
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'Sneeuw';
-  if (code >= 95) return 'Onweer';
+export const LAPSE = 0.006; // K per m, as MET uses for the altitude parameter
+export const HOUR = 3600000;
+export const MET_UA = 'SkiTracker/1.0 (+https://github.com/Patrick-Ster/Ski-Tracker)';
+
+export function skyFromSymbol(sym: string): string {
+  const s = sym.replace(/_(day|night|polartwilight)$/, '');
+  if (s.includes('thunder')) return 'Onweer';
+  if (s.includes('sleet')) return 'Natte sneeuw';
+  if (s.includes('snow')) return 'Sneeuw';
+  if (s.includes('drizzle')) return 'Motregen';
+  if (s.includes('rain')) return 'Regen';
+  if (s === 'fog') return 'Mist';
+  if (s === 'clearsky') return 'Zonnig';
+  if (s === 'fair' || s === 'partlycloudy') return 'Licht bewolkt';
+  if (s === 'cloudy') return 'Bewolkt';
   return 'Wisselend';
 }
 
-const isoDay = (ms: number, offsetSec: number) => new Date(ms + offsetSec * 1000).toISOString().slice(0, 10);
+/** Snow depth in cm from precipitation (mm) at temperature c (°C): rain above +2, snow below −1, drier snow when colder. */
+export function snowCm(precipMm: number, c: number): number {
+  if (!(precipMm > 0)) return 0;
+  const f = Math.min(1, Math.max(0, (2 - c) / 3));
+  const ratio = c <= -8 ? 15 : c <= -3 ? 12 : c <= 0 ? 10 : 8;
+  return precipMm * f * ratio * 0.1;
+}
 
-/** Summary over the ski hours [start, end] (ms). Pure, testable. */
-export function summarize(top: OpenMeteoPoint, bottom: OpenMeteoPoint, start: number, end: number, topAlt: number, bottomAlt: number, final: boolean): DayWeather | null {
-  const epoch = (p: OpenMeteoPoint, i: number) => Date.parse(`${p.hourly.time[i]}:00Z`) - p.utc_offset_seconds * 1000;
-  const during = (p: OpenMeteoPoint) => p.hourly.time.map((_, i) => i).filter((i) => epoch(p, i) >= start - 3600000 && epoch(p, i) <= end);
-  const vals = (p: OpenMeteoPoint, key: keyof Hourly, idx: number[]) =>
-    idx.map((i) => (p.hourly[key] as (number | null)[] | undefined)?.[i]).filter((x): x is number => x != null && Number.isFinite(x));
+type MetEntry = {
+  time: string;
+  data: {
+    instant: { details: Record<string, number | undefined> };
+    next_1_hours?: { summary?: { symbol_code?: string }; details?: { precipitation_amount?: number } };
+  };
+};
+export type MetAnswer = { properties?: { timeseries?: MetEntry[] } };
+
+/** Hourly entries of a Locationforecast answer requested at altitude `alt`. The later 6-hourly part is skipped. */
+export function parseMet(json: MetAnswer, alt: number): Hour[] {
+  const out: Hour[] = [];
+  for (const e of json.properties?.timeseries ?? []) {
+    const n = e.data?.next_1_hours;
+    const d = e.data?.instant?.details;
+    const t = Date.parse(e.time);
+    if (!n || !d || !Number.isFinite(t) || d.air_temperature == null || d.wind_speed == null) continue;
+    out.push({
+      t,
+      t0: d.air_temperature + LAPSE * alt,
+      wind: d.wind_speed * 3.6,
+      precip: n.details?.precipitation_amount ?? 0,
+      sym: n.summary?.symbol_code ?? '',
+      cloud: d.cloud_area_fraction ?? null,
+      fog: d.fog_area_fraction ?? null,
+      uv: d.ultraviolet_index_clear_sky ?? null,
+    });
+  }
+  return out;
+}
+
+/** Merge new hours into the stored ones (new wins), drop what is older than `keepDays`. Sorted by time. */
+export function mergeHours(old: Hour[], add: Hour[], now: number, keepDays = 14): Hour[] {
+  const m = new Map<number, Hour>();
+  for (const h of old) m.set(h.t, h);
+  for (const h of add) m.set(h.t, h);
+  return [...m.values()].filter((h) => h.t >= now - keepDays * 24 * HOUR).sort((a, b) => a.t - b.t);
+}
+
+type Cache = { get: (k: string) => string | null; set: (k: string, v: string) => void };
+const cell = (lat: number, lon: number) => `${(Math.round(lat * 4) / 4).toFixed(2)},${(Math.round(lon * 4) / 4).toFixed(2)}`;
+
+export function loadHours(lat: number, lon: number, cache: Cache): Hour[] {
+  try {
+    return JSON.parse(cache.get(`wxh:${cell(lat, lon)}`) ?? '[]') as Hour[];
+  } catch {
+    return [];
+  }
+}
+
+const inflight = new Map<string, Promise<Hour[]>>();
+
+/**
+ * Fetches the forecast (at most every 30 min per cell, MET asks for restraint) and merges it into the store.
+ * Returns the stored hours; on failure the old ones. force=false returns the store when it is fresh enough.
+ */
+export function refreshHours(lat: number, lon: number, cache: Cache, now = Date.now()): Promise<Hour[]> {
+  const c = cell(lat, lon);
+  const have = loadHours(lat, lon, cache);
+  const last = Number(cache.get(`wxf:${c}`) ?? 0);
+  if (now - last < 30 * 60000) return Promise.resolve(have);
+  const hit = inflight.get(c);
+  if (hit) return hit;
+  const alt = 1500; // any altitude works: temperatures are stored sea-level-equivalent
+  const url = `https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&altitude=${alt}`;
+  const p = (async () => {
+    try {
+      const res = await fetch(url, { headers: { 'User-Agent': MET_UA, Accept: 'application/json' } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const add = parseMet((await res.json()) as MetAnswer, alt);
+      if (!add.length) throw new Error('unexpected answer');
+      const merged = mergeHours(have, add, now);
+      cache.set(`wxh:${c}`, JSON.stringify(merged));
+      cache.set(`wxf:${c}`, String(now));
+      return merged;
+    } catch {
+      cache.set(`wxf:${c}`, String(now - 25 * 60000)); // offline or refused: try again in 5 min, not at every GPS batch
+      return have;
+    } finally {
+      inflight.delete(c);
+    }
+  })();
+  inflight.set(c, p);
+  return p;
+}
+
+const tempAt = (h: Hour, alt: number) => h.t0 - LAPSE * alt;
+
+/** Summary over the ski hours [start, end] (ms) from stored hours. Null when too few hours cover the day. Pure, testable. */
+export function summarize(hours: Hour[], start: number, end: number, topAlt: number, bottomAlt: number, final: boolean, now = Date.now()): DayWeather | null {
+  const during = hours.filter((h) => h.t >= start - HOUR && h.t <= end);
+  const wanted = Math.max(1, Math.ceil((end - start) / HOUR));
+  if (during.length < Math.min(wanted, Math.ceil(wanted / 2)) || !during.length) return null;
   const stat = (xs: number[]) => ({ min: Math.min(...xs), avg: xs.reduce((a, b) => a + b, 0) / xs.length, max: Math.max(...xs) });
-  const it = during(top);
-  const ib = during(bottom);
-  const tt = vals(top, 'temperature_2m', it);
-  const tb = vals(bottom, 'temperature_2m', ib);
-  if (!tt.length || !tb.length) return null;
-  const before = top.hourly.time.map((_, i) => i).filter((i) => epoch(top, i) < start && epoch(top, i) >= start - 48 * 3600000);
-  const codes = vals(top, 'weather_code', it).map(skyWord);
+  const before = hours.filter((h) => h.t < start - HOUR && h.t >= start - 49 * HOUR);
   const count = new Map<string, number>();
-  codes.forEach((c) => count.set(c, (count.get(c) ?? 0) + 1));
-  const fl = vals(top, 'freezing_level_height', it);
+  for (const h of during) {
+    const w = skyFromSymbol(h.sym);
+    count.set(w, (count.get(w) ?? 0) + 1);
+  }
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const snow = (hs: Hour[]) => sum(hs.map((h) => snowCm(h.precip, tempAt(h, topAlt))));
+  const fl = sum(during.map((h) => h.t0)) / during.length / LAPSE;
   return {
-    v: 1,
-    fetched: Date.now(),
+    v: 2,
+    fetched: now,
     topAlt,
     bottomAlt,
-    tempTop: stat(tt),
-    tempBottom: stat(tb),
-    windTop: Math.max(0, ...vals(top, 'wind_speed_10m', it)),
-    gustTop: Math.max(0, ...vals(top, 'wind_gusts_10m', it)),
-    freshSnow48h: sum(vals(top, 'snowfall', before)),
-    snowDuring: sum(vals(top, 'snowfall', it)),
-    freezingLevel: fl.length ? fl.reduce((a, b) => a + b, 0) / fl.length : null,
+    tempTop: stat(during.map((h) => tempAt(h, topAlt))),
+    tempBottom: stat(during.map((h) => tempAt(h, bottomAlt))),
+    windTop: Math.max(...during.map((h) => h.wind)),
+    gustTop: null,
+    freshSnow48h: before.length >= 24 ? snow(before) : null,
+    snowDuring: snow(during),
+    freezingLevel: Number.isFinite(fl) ? fl : null,
     sky: [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '–',
     final,
   };
 }
 
-const HOURLY = 'temperature_2m,wind_speed_10m,wind_gusts_10m,snowfall,weather_code,freezing_level_height';
-
-/** Open-Meteo request for the day: forecast API (covers the last ~3 months), else the archive. */
-export function weatherUrl(lat: number, lon: number, topAlt: number, bottomAlt: number, start: number, end: number): string {
-  const ageDays = (Date.now() - start) / 86400000;
-  const from = isoDay(start - 2 * 86400000, 0);
-  const to = isoDay(end, 0);
-  const base = ageDays > 85 ? 'https://archive-api.open-meteo.com/v1/archive' : 'https://api.open-meteo.com/v1/forecast';
-  const hourly = ageDays > 85 ? HOURLY.replace(',freezing_level_height', '') : HOURLY;
-  const ll = (x: number) => x.toFixed(4);
-  return (
-    `${base}?latitude=${ll(lat)},${ll(lat)}&longitude=${ll(lon)},${ll(lon)}` +
-    `&elevation=${Math.round(topAlt)},${Math.round(bottomAlt)}&hourly=${hourly}&timezone=auto` +
-    `&start_date=${from}&end_date=${to}&wind_speed_unit=kmh`
-  );
-}
-
-/** Weather for this day, from the cache or Open-Meteo. Null without points or internet. */
-export async function dayWeather(
-  sessionId: number,
-  a: Analysis,
-  live: boolean,
-  cache: { get: (k: string) => string | null; set: (k: string, v: string) => void },
-): Promise<DayWeather | null> {
+/** Weather for this day, from the cache or MET Norway. Null without points, internet or stored hours. */
+export async function dayWeather(sessionId: number, a: Analysis, live: boolean, cache: Cache): Promise<DayWeather | null> {
   const key = `weather:${sessionId}`;
-  const old = cache.get(key);
-  if (old) {
-    const w = JSON.parse(old) as DayWeather;
-    if (w.v === 1 && (w.final || Date.now() - w.fetched < 30 * 60000)) return w;
-  }
+  const raw = cache.get(key);
+  const old = raw ? (JSON.parse(raw) as DayWeather) : null;
+  const cached = old && old.v === 2 ? old : null;
+  if (cached && (cached.final || Date.now() - cached.fetched < 30 * 60000)) return cached;
   const s = a.stats;
-  if (a.points.length < 2 || s.maxAlt == null || s.minAlt == null) return old ? (JSON.parse(old) as DayWeather) : null;
+  if (a.points.length < 2 || s.maxAlt == null || s.minAlt == null) return cached;
   const run = a.segments.find((x) => x.kind === 'run') ?? null;
   const p = run ? a.points[run.start] : a.points[Math.floor(a.points.length / 2)];
   const start = a.points[0].t;
   const end = a.points[a.points.length - 1].t;
-  try {
-    const res = await fetch(weatherUrl(p.lat, p.lon, s.maxAlt, s.minAlt, start, end));
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = (await res.json()) as OpenMeteoPoint[];
-    if (!Array.isArray(json) || json.length < 2) throw new Error('unexpected answer');
-    const final = !live && Date.now() - end > 3 * 3600000;
-    const w = summarize(json[0], json[1], start, end, s.maxAlt, s.minAlt, final);
-    if (w) cache.set(key, JSON.stringify(w));
+  // a day that is over only needs the network when we have not stored it yet
+  const hours = Date.now() - end > 3 * HOUR && loadHours(p.lat, p.lon, cache).length ? loadHours(p.lat, p.lon, cache) : await refreshHours(p.lat, p.lon, cache);
+  const final = !live && Date.now() - end > 3 * HOUR;
+  const w = summarize(hours, start, end, s.maxAlt, s.minAlt, final);
+  if (w) {
+    cache.set(key, JSON.stringify(w));
     return w;
-  } catch {
-    return old ? (JSON.parse(old) as DayWeather) : null;
   }
+  return cached;
+}
+
+/** Called when a recording starts: stores the forecast so the hours of the day are kept. */
+export function captureWeather(lat: number, lon: number, cache: Cache, now = Date.now()): void {
+  if (now - Number(cache.get(`wxf:${cell(lat, lon)}`) ?? 0) < 30 * 60000) return; // cheap check before parsing the store
+  void refreshHours(lat, lon, cache, now);
 }
 
 // --- tomorrow at the top -----------------------------------------------------------------
-export type Tomorrow = { v: 1; fetched: number; date: string; w: DayWeather; cloud: number | null; visibilityKm: number | null };
+export type Tomorrow = { v: 2; fetched: number; date: string; w: DayWeather; cloud: number | null; fog: number | null };
 
-/** Forecast request: yesterday until the day after tomorrow, top and bottom of the area. */
-export function forecastUrl(lat: number, lon: number, topAlt: number, bottomAlt: number): string {
-  const ll = (x: number) => x.toFixed(4);
-  return (
-    `https://api.open-meteo.com/v1/forecast?latitude=${ll(lat)},${ll(lat)}&longitude=${ll(lon)},${ll(lon)}` +
-    `&elevation=${Math.round(topAlt)},${Math.round(bottomAlt)}&hourly=${HOURLY},cloud_cover,visibility&timezone=auto` +
-    `&past_days=2&forecast_days=3&wind_speed_unit=kmh`
-  );
-}
+const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-/** Tomorrow 9:00–16:00 local time at the place of the forecast. Pure, testable. */
-export function summarizeTomorrow(top: OpenMeteoPoint, bottom: OpenMeteoPoint, topAlt: number, bottomAlt: number, now = Date.now()): Tomorrow | null {
-  const off = top.utc_offset_seconds;
-  const date = isoDay(now + 86400000, off);
-  const start = Date.parse(`${date}T09:00:00Z`) - off * 1000;
-  const end = Date.parse(`${date}T16:00:00Z`) - off * 1000;
-  const w = summarize(top, bottom, start, end, topAlt, bottomAlt, false);
+/** Tomorrow 9:00–16:00 (phone's local time, so at the ski area). Pure, testable. */
+export function summarizeTomorrow(hours: Hour[], topAlt: number, bottomAlt: number, now = Date.now()): Tomorrow | null {
+  const d = new Date(now);
+  d.setDate(d.getDate() + 1);
+  const date = localDate(d);
+  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9).getTime();
+  const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 16).getTime();
+  const w = summarize(hours, start, end, topAlt, bottomAlt, false, now);
   if (!w) return null;
-  const h = top.hourly as Hourly & { cloud_cover?: (number | null)[]; visibility?: (number | null)[] };
-  const idx = h.time.map((_, i) => i).filter((i) => {
-    const t = Date.parse(`${h.time[i]}:00Z`) - off * 1000;
-    return t >= start && t <= end;
-  });
-  const avg = (xs: (number | null)[] | undefined) => {
-    const v = idx.map((i) => xs?.[i]).filter((x): x is number => x != null && Number.isFinite(x));
+  const idx = hours.filter((h) => h.t >= start && h.t <= end);
+  const avg = (xs: (number | null)[]) => {
+    const v = xs.filter((x): x is number => x != null && Number.isFinite(x));
     return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
   };
-  const vis = avg(h.visibility);
-  return { v: 1, fetched: now, date, w, cloud: avg(h.cloud_cover), visibilityKm: vis != null ? vis / 1000 : null };
+  return { v: 2, fetched: now, date, w, cloud: avg(idx.map((h) => h.cloud)), fog: avg(idx.map((h) => h.fog)) };
 }
 
-/** Tomorrow's weather for the ski area of a recent day; cached for an hour. */
-export async function tomorrowWeather(
-  p: { lat: number; lon: number },
-  topAlt: number,
-  bottomAlt: number,
-  cache: { get: (k: string) => string | null; set: (k: string, v: string) => void },
-): Promise<Tomorrow | null> {
-  const key = `tomorrow:${p.lat.toFixed(2)},${p.lon.toFixed(2)}`;
+/** Tomorrow's weather for the ski area of a recent day; the forecast is refreshed at most every 30 min. */
+export async function tomorrowWeather(p: { lat: number; lon: number }, topAlt: number, bottomAlt: number, cache: Cache): Promise<Tomorrow | null> {
+  const key = `tomorrow2:${cell(p.lat, p.lon)}`;
   const old = cache.get(key);
   const prev = old ? (JSON.parse(old) as Tomorrow) : null;
-  const tomorrowDate = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-  if (prev && prev.v === 1 && Date.now() - prev.fetched < 3600000) return prev;
-  try {
-    const res = await fetch(forecastUrl(p.lat, p.lon, topAlt, bottomAlt));
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = (await res.json()) as OpenMeteoPoint[];
-    if (!Array.isArray(json) || json.length < 2) throw new Error('unexpected answer');
-    const t = summarizeTomorrow(json[0], json[1], topAlt, bottomAlt);
-    if (t) cache.set(key, JSON.stringify(t));
+  const hours = await refreshHours(p.lat, p.lon, cache);
+  const t = summarizeTomorrow(hours, topAlt, bottomAlt);
+  if (t) {
+    cache.set(key, JSON.stringify(t));
     return t;
-  } catch {
-    // offline: an older forecast for the same date is still useful
-    return prev && prev.date >= tomorrowDate.slice(0, 10) ? prev : null;
   }
+  // offline: an older forecast for a date that is still ahead is still useful
+  return prev && prev.v === 2 && prev.date >= localDate(new Date(Date.now() + 86400000)) ? prev : null;
 }

@@ -13,6 +13,7 @@ import { decideMode, GPS_INTERVAL, GpsMode } from './gpsMode';
 import { DEFAULT_THEME, THEMES, ThemeId } from './theme';
 import { ensureTerrainAround } from './dem';
 import { ensureAreaAround } from './osm';
+import { captureWeather } from './weather';
 
 export const LOCATION_TASK = 'ski-location-task';
 
@@ -141,6 +142,8 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, 
   } catch {
     // never let a storage or notification error kill the location service
   }
+  // weather hours of the day (at most every 30 min), so the day's weather can be shown afterwards
+  captureWeather(fresh[fresh.length - 1].lat, fresh[fresh.length - 1].lon, { get: getSetting, set: setSetting });
   // UV index once per day, with a sunscreen reminder
   uvCheck(fresh[fresh.length - 1].lat, fresh[fresh.length - 1].lon).catch(() => undefined);
   // pistes and lifts around you, for names and the piste map (once per area; retries after a failure)

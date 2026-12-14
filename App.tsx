@@ -1631,7 +1631,8 @@ function PartChips({ parts, selected, onSelect }: { parts: DayPart[]; selected: 
 function useWeather(id: number, full: Analysis, live: boolean) {
   const [state, setState] = useState<{ w: DayWeather | null; status: 'loading' | 'ok' | 'offline' }>(() => {
     const c = getSetting(`weather:${id}`);
-    return { w: c ? (JSON.parse(c) as DayWeather) : null, status: c ? 'ok' : 'loading' };
+    const w = c ? (JSON.parse(c) as DayWeather) : null;
+    return w && w.v === 2 ? { w, status: 'ok' } : { w: null, status: 'loading' };
   });
   useEffect(() => {
     let alive = true;
@@ -1653,7 +1654,7 @@ function WeatherCard({ w, status }: { w: DayWeather | null; status: string; firs
       <SectionTitle>Weer</SectionTitle>
       {!w ? (
         <T size={14} color={t.c.muted}>
-          {status === 'loading' ? 'Weer laden…' : 'Weer volgt zodra je internet hebt.'}
+          {status === 'loading' ? 'Weer laden…' : 'Geen weer beschikbaar voor deze dag. Het weer wordt opgeslagen terwijl je opneemt met internet.'}
         </T>
       ) : (
         <Card>
@@ -1671,8 +1672,10 @@ function WeatherCard({ w, status }: { w: DayWeather | null; status: string; firs
             [
               [`Boven (${int(w.topAlt)} m)`, `${deg(w.tempTop.min)} … ${deg(w.tempTop.max)} C`],
               [`Dal (${int(w.bottomAlt)} m)`, `${deg(w.tempBottom.min)} … ${deg(w.tempBottom.max)} C`],
-              ['Wind boven', `${Math.round(w.windTop)} km/u, stoten ${Math.round(w.gustTop)}`],
-              ['Verse sneeuw (48 u ervoor)', `${nl1(w.freshSnow48h)} cm${w.snowDuring >= 0.5 ? ` · ${nl1(w.snowDuring)} cm tijdens` : ''}`],
+              ['Wind boven', `${Math.round(w.windTop)} km/u${w.gustTop != null ? `, stoten ${Math.round(w.gustTop)}` : ''}`],
+              ...(w.freshSnow48h != null || w.snowDuring >= 0.5
+                ? [['Sneeuw (geschat)', [w.freshSnow48h != null ? `${nl1(w.freshSnow48h)} cm in 48 u ervoor` : null, w.snowDuring >= 0.5 ? `${nl1(w.snowDuring)} cm tijdens` : null].filter(Boolean).join(' · ')]]
+                : []),
               ...(w.freezingLevel != null ? [['Nulgradengrens', `${int(Math.round(w.freezingLevel / 50) * 50)} m`]] : []),
             ] as [string, string][]
           ).map(([k, v], i) => (
@@ -1686,7 +1689,7 @@ function WeatherCard({ w, status }: { w: DayWeather | null; status: string; firs
             </View>
           ))}
           <T size={12} color={t.c.muted} style={{ marginTop: 4 }}>
-            Modeldata Open-Meteo.com (CC BY 4.0), op de hoogte van je hoogste en laagste punt.
+            Voorspelling van MET Norway (CC BY 4.0), omgerekend naar de hoogte van je hoogste en laagste punt. Sneeuw en nulgradengrens zijn schattingen.
           </T>
         </Card>
       )}
@@ -4972,16 +4975,16 @@ function TomorrowCard({ day }: { day: Analysis }) {
         <T size={14} color={t.c.muted}>
           {[
             `${Math.round(x.tempTop.min)}° tot ${Math.round(x.tempTop.max)}° boven, ${Math.round(x.tempBottom.avg)}° in het dal`,
-            `wind ${Math.round(x.windTop)} km/u (stoten ${Math.round(x.gustTop)})`,
-            x.freshSnow48h >= 1 ? `${Math.round(x.freshSnow48h)} cm verse sneeuw` : null,
+            `wind ${Math.round(x.windTop)} km/u${x.gustTop != null ? ` (stoten ${Math.round(x.gustTop)})` : ''}`,
+            x.freshSnow48h != null && x.freshSnow48h >= 1 ? `${Math.round(x.freshSnow48h)} cm verse sneeuw` : null,
             x.snowDuring >= 1 ? `${Math.round(x.snowDuring)} cm sneeuw overdag` : null,
-            w.visibilityKm != null ? `zicht ${w.visibilityKm < 1 ? 'slecht (<1 km)' : `${Math.round(w.visibilityKm)} km`}` : null,
+            w.fog != null && w.fog >= 20 ? `kans op mist (${Math.round(w.fog)}%)` : null,
             x.freezingLevel != null ? `nulgradengrens ${int(Math.round(x.freezingLevel / 100) * 100)} m` : null,
           ]
             .filter(Boolean)
             .join(' · ')}
         </T>
-        <T size={12} color={t.c.muted}>9:00–16:00 · Open-Meteo</T>
+        <T size={12} color={t.c.muted}>9:00–16:00 · MET Norway</T>
       </Card>
     </>
   );
@@ -5764,7 +5767,7 @@ function SettingsScreen({
         </Fold>
         <Fold title={`Over SkiTracker · ${Application.nativeApplicationVersion ?? ""}`}>
           <T size={14} color={t.c.muted} style={{ lineHeight: 19 }}>
-            © 2026 Patrick-Ster. Alle rechten voorbehouden.{'\n\n'}Kaartdata © OpenStreetMap-bijdragers (ODbL), kaart © OpenTopoMap (CC-BY-SA), CARTO, satellietbeelden © Esri/Maxar, pistes © OpenSnowMap.org, piste- en liftnamen via Overpass API, weer © Open-Meteo.com (CC BY 4.0), hoogtes © AWS Terrain Tiles. Kaartbibliotheek Leaflet (BSD-2). Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open Font License).
+            © 2026 Patrick-Ster. Alle rechten voorbehouden.{'\n\n'}Kaartdata © OpenStreetMap-bijdragers (ODbL), kaart © OpenTopoMap (CC-BY-SA), CARTO, satellietbeelden © Esri/Maxar, pistes © OpenSnowMap.org, piste- en liftnamen via Overpass API, weer © MET Norway (CC BY 4.0), hoogtes © AWS Terrain Tiles. Kaartbibliotheek Leaflet (BSD-2). Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open Font License).
           </T>
         </Fold>
         <T size={12} color={t.c.muted} style={{ textAlign: 'center', marginTop: 8 }}>
