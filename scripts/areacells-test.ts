@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Cells of the pre-built piste data. Run: npx tsx scripts/areacells-test.ts
 import { cellBbox, cellId, cellIndexOf, cellsFor, mergeCells } from '../src/areaCells';
-import { indexQuery, occupiedCells } from './areas-build';
+import { blocks, indexQuery, occupiedCells } from './areas-build';
 import type { OsmArea } from '../src/pistes';
 
 let ok = true;
@@ -30,5 +30,7 @@ const occ = occupiedCells([{ center: { lat: 46.54, lon: 11.64 } }, { center: { l
 check('occupied cells', occ.join() === 'c_93_23,c_94_24', occ.join());
 const q = indexQuery(34.5, -25, 55, 10);
 check('index query', q.includes('piste:type') && q.includes('chair_lift') && q.includes('out center') && q.includes('34.5,-25,55,10'), q.slice(0, 80));
+const bl = blocks();
+check('index tiles cover Europe', bl.length === 56 && bl[0].join() === '34,-25,39,-15' && Math.max(...bl.map((x) => x[2])) === 72 && Math.max(...bl.map((x) => x[3])) === 45, `${bl.length} tiles`);
 console.log(ok ? 'PASS' : 'FAIL');
 process.exit(ok ? 0 : 1);

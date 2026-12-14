@@ -34,7 +34,7 @@ async function overpass(q: string, tries = 6): Promise<{ elements?: unknown[] }>
 export function indexQuery(s: number, w: number, n: number, e: number): string {
   const bb = `${s},${w},${n},${e}`;
   const lifts = [...LIFT_TYPES].join('|');
-  return `[out:json][timeout:600][maxsize:2147483648];(way["piste:type"="downhill"](${bb});relation["piste:type"="downhill"](${bb});way["aerialway"~"^(${lifts})$"](${bb}););out center qt;`;
+  return `[out:json][timeout:180];(way["piste:type"="downhill"](${bb});relation["piste:type"="downhill"](${bb});way["aerialway"~"^(${lifts})$"](${bb}););out center qt;`;
 }
 
 type Center = { center?: { lat: number; lon: number }; lat?: number; lon?: number };
@@ -51,19 +51,22 @@ export function occupiedCells(els: Center[]): string[] {
   return [...set].sort();
 }
 
-const BLOCKS: [number, number, number, number][] = [
-  [34.5, -25, 55, 10], [34.5, 10, 55, 45], [55, -25, 72, 10], [55, 10, 72, 45],
-];
+/** Europe in tiles of 5° x 10°: the east/Alps block of one big query was too heavy for the public servers. */
+export function blocks(): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  for (let s = 34; s < 72; s += 5) for (let w = -25; w < 45; w += 10) out.push([s, w, Math.min(72, s + 5), w + 10]);
+  return out;
+}
 
 async function main() {
   const [cmd, ...args] = process.argv.slice(2);
   if (cmd === 'index') {
     const cells = new Set<string>();
-    for (const b of BLOCKS) {
+    for (const b of blocks()) {
       const r = await overpass(indexQuery(...b));
       for (const c of occupiedCells((r.elements ?? []) as Center[])) cells.add(c);
       console.log(`block ${b.join(',')}: ${r.elements?.length ?? 0} elements, ${cells.size} cells so far`);
-      await sleep(20_000);
+      await sleep(8_000);
     }
     writeFileSync(args[0], JSON.stringify([...cells].sort()));
   } else if (cmd === 'shard') {
