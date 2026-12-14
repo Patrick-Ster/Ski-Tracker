@@ -89,7 +89,7 @@ export default function PisteMap({
         ref={ref}
         key={html.length}
         originWhitelist={['*']}
-        source={{ html, baseUrl: 'https://skitracker.app/' }}
+        source={{ html, baseUrl: 'https://github.com/Patrick-Ster/Ski-Tracker/' }}
         style={{ flex: 1, backgroundColor: 'transparent' }}
         domStorageEnabled
         cacheEnabled

@@ -205,6 +205,15 @@ export function deleteSession(id: number): void {
     d.runSync('DELETE FROM state WHERE key = ?', `setting:pisteDone:${id}`);
     d.runSync('DELETE FROM state WHERE key = ?', `setting:weather:${id}`);
     d.runSync('DELETE FROM state WHERE key = ?', `setting:note:${id}`);
+    d.runSync('DELETE FROM state WHERE key = ?', `setting:dayphotos:${id}`);
+  });
+}
+
+/** Removes everything the app stored: days, points, settings, caches. */
+export function wipeAll(): void {
+  const d = getDb();
+  d.withTransactionSync(() => {
+    for (const t of ['points', 'sessions', 'summaries', 'osm_areas', 'run_piste', 'piste_done', 'state']) d.runSync(`DELETE FROM ${t}`);
   });
 }
 

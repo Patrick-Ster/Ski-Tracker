@@ -4,7 +4,7 @@
 // Run: npx tsx scripts/round7-test.ts
 import { findBreaks, parseOverpass, OsmHut } from '../src/pistes';
 import { buildRegions, liftWaits, nearbyTodo } from '../src/collect';
-import { placePhotos } from '../src/photos';
+import { exifTime, placePhotos } from '../src/photos';
 
 let ok = true;
 const check = (name: string, cond: boolean, info: string) => {
@@ -63,6 +63,10 @@ const waits = liftWaits([
 ]);
 check('lifts with 2+ rides', waits.length === 1 && waits[0].n === 3, waits.map((w) => `${w.name} ${w.n}×`).join(', '));
 check('per hour', waits[0].byHour.map((h) => `${h.hour}:${h.avg}`).join(' ') === '9:90 11:480', waits[0].byHour.map((h) => `${h.hour}h ${h.avg}s`).join(', '));
+
+// --- photo time from EXIF (system picker) ---------------------------------------------------------
+check('exif time', exifTime({ DateTimeOriginal: '2026:12:07 10:42:11' }) === new Date(2026, 11, 7, 10, 42, 11).getTime(), 'DateTimeOriginal local');
+check('exif fallback + junk', exifTime({ DateTime: '2026:12:07 08:00:00' }) !== null && exifTime({}) === null && exifTime(null) === null && exifTime({ DateTimeOriginal: 'x' }) === null, 'ok');
 
 // --- photos on the track ----------------------------------------------------------------------
 const placed = placePhotos(

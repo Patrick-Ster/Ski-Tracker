@@ -49,6 +49,7 @@ import { buildRegions, DiffCount, liftWaits, nearbyTodo, NearbyTodo, Region, reg
 import { bulletinsFor } from './src/avalanche';
 import {
   deleteSession,
+  wipeAll,
   mergeSessions,
   sameDayOthers,
   getActiveSessionId,
@@ -107,7 +108,8 @@ import PisteMap, { MapPick } from './src/components/PisteMap';
 import * as Speech from 'expo-speech';
 import { announcements, buildManeuvers, Maneuver, nextManeuver } from './src/guidance';
 import { follow as followRoute, NavInfo, NavState, newTourId, planTour, stopsLeft, Tour, TourLeg, TourPlan, TourStop, trackOf } from './src/tour';
-import { photosBetween } from './src/photoLibrary';
+import { addDayPhotos, pickPhotos, removeAllFiles, removeDayPhotos, storedPhotos } from './src/photoLibrary';
+import { LOCATION_DISCLOSURE, PRIVACY_URL } from './src/legal';
 import { allSummaries, DaySummary, getSummary, invalidateSummary, newRecordsFor, records, RecordItem, seasonOf, seasonTotals } from './src/season';
 import TrackMap from './src/components/TrackMap';
 import AltitudeProfile from './src/components/AltitudeProfile';
@@ -964,6 +966,17 @@ function HomeScreen({
   const start = async () => {
     setBusy(true);
     try {
+      // Google Play: show what the location is for BEFORE the system permission question
+      if (getSetting('locDisclosure') !== '1') {
+        const yes = await new Promise<boolean>((resolve) =>
+          Alert.alert(LOCATION_DISCLOSURE.title, LOCATION_DISCLOSURE.body, [
+            { text: LOCATION_DISCLOSURE.decline, style: 'cancel', onPress: () => resolve(false) },
+            { text: LOCATION_DISCLOSURE.accept, onPress: () => resolve(true) },
+          ], { cancelable: false }),
+        );
+        if (!yes) return;
+        setSetting('locDisclosure', '1');
+      }
       const perm = await requestPermissions();
       if (!perm.ok) {
         Alert.alert('Geen toestemming', perm.message ?? '', [
@@ -1749,17 +1762,15 @@ function ShareModal({ visible, onClose, analysis, title, subtitle, pistes }: { v
   const ref = useRef<any>(null);
   const [busy, setBusy] = useState(false);
   const [variant, setVariant] = useState<ShareVariant>('kaart');
-  const [photos, setPhotos] = useState<string[] | 'denied' | null>(null);
+  const [photos, setPhotos] = useState<string[] | null>(null);
   const [pi, setPi] = useState(0);
   const pickPhoto = async () => {
     setVariant('foto');
-    if (photos && photos !== 'denied') return;
-    const pts = analysis.points;
-    if (pts.length < 2) return setPhotos([]);
-    const res = await photosBetween(pts[0].t - 600000, pts[pts.length - 1].t + 600000, true).catch(() => [] as const);
-    setPhotos(res === 'denied' ? 'denied' : res.map((p) => p.uri));
+    if (photos && photos.length) return;
+    const res = await pickPhotos(10).catch(() => []);
+    setPhotos(res.map((p) => p.uri));
   };
-  const list = photos && photos !== 'denied' ? photos : [];
+  const list = photos ?? [];
   const share = async () => {
     setBusy(true);
     try {
@@ -1809,18 +1820,13 @@ function ShareModal({ visible, onClose, analysis, title, subtitle, pistes }: { v
         </View>
         {variant === 'foto' && (
           <Text style={{ color: '#DDD', marginTop: 8, fontSize: 12, textAlign: 'center' }}>
-            {photos === null
-              ? "Foto's zoeken…"
-              : photos === 'denied'
-                ? "Geen toegang tot je foto's (Android-instellingen → Apps → SkiTracker)."
-                : list.length === 0
-                  ? "Geen foto's van tijdens deze dag gevonden."
-                  : `Foto ${(pi % list.length) + 1} van ${list.length}`}
+            {list.length === 0 ? "Je hebt geen foto gekozen. Tik op 'Foto kiezen'." : `Foto ${(pi % list.length) + 1} van ${list.length}`}
           </Text>
         )}
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 12, width: rowW }}>
           <Btn title="Sluiten" kind="secondary" flex onPress={onClose} />
           {variant === 'foto' && list.length > 1 && <Btn title="Andere foto" kind="secondary" flex onPress={() => setPi((x) => x + 1)} />}
+          {variant === 'foto' && list.length <= 1 && <Btn title="Foto kiezen" kind="secondary" flex onPress={() => { setPhotos(null); pickPhoto(); }} />}
           <Btn title={busy ? 'Bezig…' : 'Delen'} flex onPress={share} disabled={busy || (variant === 'foto' && !list.length)} />
         </View>
         <T size={12} color="#D0D0D0" style={{ marginTop: 8 }}>
@@ -1875,7 +1881,7 @@ function DayScreen({
     [matches, t],
   );
   const profileMarkers = useMemo(() => breaks.filter((b) => b.lunch).map((b) => ({ t: (b.start + b.end) / 2, label: '🍽️' })), [breaks]);
-  const photos = useDayPhotos(full, tab === 'kaart' || tab === 'verhaal');
+  const photos = useDayPhotos(id, full, tab === 'kaart' || tab === 'verhaal');
   const perPiste = useMemo(() => {
     const g = new Map<string, { p: PisteShare; n: number; top: number; avg: number; vert: number; waits: number[] }>();
     if (!matches) return { runs: [], lifts: [] };
@@ -1915,6 +1921,7 @@ function DayScreen({
         text: 'Verwijderen',
         style: 'destructive',
         onPress: () => {
+          removeDayPhotos(id);
           deleteSession(id);
           onBack();
         },
@@ -3724,7 +3731,7 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
   }, [from, to]);
   const trips = useMemo(() => currentTrips().filter((tr) => tr.days.some((d) => d.start >= from && d.start < to)), [from, to]);
   const [hut, setHut] = useState<ReturnType<typeof favouriteHut> | 'busy'>('busy');
-  const [photos, setPhotos] = useState<string[] | 'denied' | 'busy' | null>(null);
+  const [photos, setPhotos] = useState<string[] | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ref = useRef<any>(null);
   const [sharing, setSharing] = useState(false);
@@ -3754,23 +3761,15 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
     };
   }, [days]);
 
-  const loadPhotos = useCallback(
-    async (ask: boolean) => {
-      setPhotos('busy');
-      const perDay: { uri: string; t: number }[][] = [];
-      for (const d of days) {
-        const res = await photosBetween(d.start, d.end ?? d.start + 12 * 3600000, ask).catch(() => [] as const);
-        if (res === 'denied') return setPhotos(ask ? 'denied' : null);
-        perDay.push(res.map((x) => ({ uri: x.uri, t: x.t })));
-        ask = false;
-      }
-      setPhotos(pickCollage(perDay, 12).map((x) => x.uri));
-    },
-    [days],
-  );
+  // photos you added to your ski days; otherwise you pick some for the collage yourself
   useEffect(() => {
-    if (getSetting('photosOn') !== '0') loadPhotos(false);
-  }, [loadPhotos]);
+    const perDay = days.map((d) => storedPhotos(d.id).map((x) => ({ uri: x.uri, t: x.t }))).filter((x) => x.length);
+    if (perDay.length) setPhotos(pickCollage(perDay, 12).map((x) => x.uri));
+  }, [days]);
+  const choosePhotos = async () => {
+    const res = await pickPhotos(12).catch(() => []);
+    if (res.length) setPhotos(res.map((x) => x.uri));
+  };
 
   const share = async () => {
     setSharing(true);
@@ -3851,26 +3850,9 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
         </View>
       </View>
 
-      {photos === null && (
-        <View style={{ marginTop: 12 }}>
-          <Btn title="Foto's toevoegen aan collage" kind="secondary" onPress={() => loadPhotos(true)} />
-        </View>
-      )}
-      {photos === 'busy' && (
-        <T size={14} color={t.c.muted} style={{ marginTop: 12, textAlign: 'center' }}>
-          Foto's zoeken…
-        </T>
-      )}
-      {photos === 'denied' && (
-        <T size={14} color={t.c.muted} style={{ marginTop: 12 }}>
-          Geen toegang tot je foto's. Geef toegang in Android-instellingen om een collage te maken.
-        </T>
-      )}
-      {Array.isArray(photos) && photos.length === 0 && (
-        <T size={14} color={t.c.muted} style={{ marginTop: 12 }}>
-          Geen foto's gevonden op je skidagen.
-        </T>
-      )}
+      <View style={{ marginTop: 12 }}>
+        <Btn title={photos?.length ? "Andere foto's voor de collage" : "Foto's kiezen voor de collage"} kind="secondary" onPress={choosePhotos} />
+      </View>
       <View style={{ marginTop: 12 }}>
         <Btn title={sharing ? 'Bezig…' : 'Deel seizoensoverzicht'} onPress={share} disabled={sharing} />
       </View>
@@ -4520,6 +4502,7 @@ function BreaksCard({ breaks }: { breaks: ReturnType<typeof findBreaks> }) {
 // --- Photos of the day ---------------------------------------------------------------
 type PhotoState = {
   status: 'off' | 'loading' | 'ok' | 'denied' | 'none';
+  more: boolean;
   list: DayPhoto[];
   pins: [number, number][] | undefined;
   load: () => void;
@@ -4528,34 +4511,28 @@ type PhotoState = {
   close: () => void;
 };
 
-/** Loads the gallery photos of this day when the map tab opens (only after the first "yes"). */
-function useDayPhotos(full: Analysis, active: boolean): PhotoState {
+/** Photos you added to this day (system photo picker; no gallery permission). */
+function useDayPhotos(id: number, full: Analysis, _active: boolean): PhotoState {
   const [status, setStatus] = useState<PhotoState['status']>('off');
   const [list, setList] = useState<DayPhoto[]>([]);
   const [shown, setShown] = useState<number | null>(null);
-  const run = useCallback(
-    async (ask: boolean) => {
-      const pts = full.points;
-      if (pts.length < 2) return setStatus('none');
-      setStatus('loading');
-      try {
-        const res = await photosBetween(pts[0].t - 600000, pts[pts.length - 1].t + 600000, ask);
-        if (res === 'denied') return setStatus(ask ? 'denied' : 'off');
-        setSetting('photosOn', '1');
-        const placed = placePhotos(res, pts);
-        setList(placed);
-        setStatus(placed.length ? 'ok' : 'none');
-      } catch {
-        setStatus('off');
-      }
-    },
-    [full],
-  );
+  const [rev, setRev] = useState(0);
   useEffect(() => {
-    if (active && status === 'off' && getSetting('photosOn') === '1') run(false);
-  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+    const placed = placePhotos(storedPhotos(id), full.points);
+    setList(placed);
+    setStatus(placed.length ? 'ok' : rev > 0 ? 'none' : 'off');
+  }, [id, full, rev]);
+  const add = useCallback(async () => {
+    try {
+      const r = await addDayPhotos(id);
+      if (r.noTime) Alert.alert("Foto's zonder tijd", `${r.noTime} foto('s) hebben geen opnametijd en zijn overgeslagen.`);
+    } catch (e) {
+      Alert.alert("Foto's toevoegen mislukt", e instanceof Error ? e.message : String(e));
+    }
+    setRev((x) => x + 1);
+  }, [id]);
   const pins = useMemo(() => (list.length ? list.map((p) => [p.lat, p.lon] as [number, number]) : undefined), [list]);
-  return { status, list, pins, load: () => run(true), open: setShown, shown, close: () => setShown(null) };
+  return { status, more: list.length > 0, list, pins, load: add, open: setShown, shown, close: () => setShown(null) };
 }
 
 function PhotoStrip({ state, numbers, segments }: { state: PhotoState; numbers: Map<number, number>; segments: Analysis['segments'] }) {
@@ -4569,11 +4546,14 @@ function PhotoStrip({ state, numbers, segments }: { state: PhotoState; numbers: 
   return (
     <View style={{ marginTop: 12 }}>
       {status === 'off' || status === 'denied' ? (
-        <Btn title="Foto's van deze dag op de kaart" kind="secondary" height={44} onPress={state.load} />
+        <Btn title="Foto's van deze dag op de kaart zetten" kind="secondary" height={44} onPress={state.load} />
       ) : status === 'loading' ? (
-        <T size={14} color={t.c.muted}>Foto's zoeken…</T>
+        <T size={14} color={t.c.muted}>Foto's laden…</T>
       ) : status === 'none' ? (
-        <T size={14} color={t.c.muted}>Geen foto's gevonden van tijdens deze dag.</T>
+        <>
+          <T size={14} color={t.c.muted} style={{ marginBottom: 8 }}>Geen gekozen foto is van tijdens deze dag (binnen 3 minuten van je track).</T>
+          <Btn title="Andere foto's kiezen" kind="secondary" height={44} onPress={state.load} />
+        </>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {list.map((p, i) => (
@@ -4586,10 +4566,10 @@ function PhotoStrip({ state, numbers, segments }: { state: PhotoState; numbers: 
           ))}
         </ScrollView>
       )}
-      {status === 'denied' && (
-        <T size={12} color={t.c.rec} style={{ marginTop: 8 }}>
-          Geen toegang tot je foto's. Geef SkiTracker toegang in Android-instellingen → Apps → SkiTracker → Toestemmingen.
-        </T>
+      {status === 'ok' && (
+        <Pressable onPress={state.load} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}>
+          <T size={14} color={t.c.accent} kind="semibold">Meer foto's toevoegen</T>
+        </Pressable>
       )}
       <Modal visible={cur != null} transparent animationType="fade" onRequestClose={state.close}>
         <Pressable onPress={state.close} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center' }}>
@@ -5764,6 +5744,38 @@ function SettingsScreen({
           <T size={12} color={t.c.muted} style={{ marginTop: 10 }}>
             Stappen per merk staan op dontkillmyapp.com.
           </T>
+        </Fold>
+        <Fold title="Privacy en gegevens">
+          <T size={14} style={{ lineHeight: 21 }}>
+            Je skidagen, locaties en instellingen staan alleen op deze telefoon. Er is geen account, geen reclame en geen analyse. Alleen voor weer, pistes, hoogtes en kaarten gaan coördinaten van je skigebied naar de aanbieders daarvan.
+          </T>
+          <View style={{ marginTop: 12 }}>
+            <Btn title="Privacybeleid lezen" kind="secondary" onPress={() => Linking.openURL(PRIVACY_URL)} />
+          </View>
+          <View style={{ marginTop: 8 }}>
+            <Btn
+              title="Alle gegevens wissen"
+              kind="secondary"
+              onPress={() =>
+                Alert.alert('Alle gegevens wissen?', 'Alle dagen, foto-kopieën, kaarten en instellingen op deze telefoon worden verwijderd. Maak eerst een back-up als je ze wilt bewaren. Dit kan niet ongedaan worden gemaakt.', [
+                  { text: 'Annuleren', style: 'cancel' },
+                  {
+                    text: 'Alles wissen',
+                    style: 'destructive',
+                    onPress: async () => {
+                      if (getActiveSessionId() != null) {
+                        Alert.alert('Opname loopt', 'Stop eerst de opname.');
+                        return;
+                      }
+                      removeAllFiles();
+                      wipeAll();
+                      Alert.alert('Gewist', 'De app sluit nu. Open hem opnieuw om opnieuw te beginnen.', [{ text: 'OK', onPress: () => BackHandler.exitApp() }], { cancelable: false });
+                    },
+                  },
+                ])
+              }
+            />
+          </View>
         </Fold>
         <Fold title={`Over SkiTracker · ${Application.nativeApplicationVersion ?? ""}`}>
           <T size={14} color={t.c.muted} style={{ lineHeight: 19 }}>

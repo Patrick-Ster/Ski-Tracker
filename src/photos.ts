@@ -4,6 +4,15 @@
 export type PhotoIn = { id: string; uri: string; t: number; width: number; height: number };
 export type DayPhoto = PhotoIn & { lat: number; lon: number; pointIndex: number };
 
+/** "2026:12:07 10:42:11" (EXIF, local time of the phone) → ms, or null. */
+export function exifTime(exif: Record<string, unknown> | null | undefined): number | null {
+  const s = (exif?.DateTimeOriginal ?? exif?.DateTimeDigitized ?? exif?.DateTime) as string | undefined;
+  const m = typeof s === 'string' ? /^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(s) : null;
+  if (!m) return null;
+  const t = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+  return Number.isFinite(t) ? t : null;
+}
+
 export function placePhotos(photos: PhotoIn[], points: { t: number; lat: number; lon: number }[], maxGapMs = 180000): DayPhoto[] {
   if (!points.length) return [];
   const out: DayPhoto[] = [];

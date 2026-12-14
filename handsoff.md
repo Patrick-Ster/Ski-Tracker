@@ -784,6 +784,18 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Cache-formaat v2: oude `weather:<id>` (v1) wordt genegeerd; dagen die al in v1 stonden worden opnieuw bepaald en tonen "geen weer" als er geen uren zijn opgeslagen.
 - Open: gebruiksvoorwaarden vragen een identificerende User-Agent (nu app + GitHub-repo-url), attributie (aanwezig) en geen overmatig gebruik (gethrottled). Kwaliteit in de Alpen: MET gebruikt daar een grof wereldmodel (~9 km); wind en neerslag in bergterrein zijn minder nauwkeurig dan Open-Meteo (ICON ~2 km). Vergelijk in de praktijk met een andere app.
 
+## Update: Play Store-voorbereiding in de app (nog niet gebouwd)
+- Doel: alles wat zonder jouw keuzes kan, klaarzetten voor Google Play. Kaartbronnen vervangen is NIET gedaan (wacht op keuze leverancier/kosten).
+- Foto's: geen media-bibliotheek/READ_MEDIA_IMAGES meer (expo-media-library verwijderd). Nieuw: systeemfotokiezer (expo-image-picker, plugin met camera/mic uit). Per dag kies je foto's ("Foto's van deze dag op de kaart zetten"), kopie in documents/dayphotos, tijd uit EXIF; deelkaart "Met foto" en seizoenscollage laten je direct foto's kiezen. De automatische zoek-op-tijd is dus weg: foto's moeten nu per dag handmatig gekozen worden.
+- Locatie-uitleg (prominent disclosure): Alert vóór de systeemvraag bij de eerste opname (`LOCATION_DISCLOSURE` in src/legal.ts), instelling `locDisclosure`.
+- Privacy: PRIVACY.md (NL+EN, GitHub-URL als privacy-URL; contactadres nog invullen, TODO in het bestand), Instellingen → Hulp → "Privacy en gegevens" met link en "Alle gegevens wissen" (wipeAll + bestanden, sluit de app). Dag verwijderen wist ook de foto-kopieën.
+- Batterijpermissie: in de Play-build uit (extra.play); knop opent dan de batterijlijst. Geblokkeerde permissies in app.json: SYSTEM_ALERT_WINDOW, READ/WRITE_EXTERNAL_STORAGE, RECORD_AUDIO, CAMERA. Lokaal gecontroleerd met `expo prebuild` dat de manifest klopt (geen READ_MEDIA, targetSdk 36, minSdk 24).
+- CI: extra stap bouwt `SkiTracker-play-<N>.aab` (aparte prebuild zonder batterijpermissie, bundleRelease, arm64-v8a) en hangt hem aan de release; faalt als de permissie er toch in zit. Niet in CI uitgeprobeerd (kost extra bouwtijd, eerste run kan nog fouten tonen).
+- WebView-baseUrl: GitHub-repo i.p.v. skitracker.app (domein niet van ons).
+- docs/play-store.md: kosten ($25 eenmalig, geen jaarlijkse kosten), accounttypes, winkelteksten, Data safety-antwoorden, achtergrondlocatie-formulier + demovideo-script, overige formulieren.
+- Let op: Play App Signing gebruikt een andere handtekening dan de huidige APK: wie nu de APK heeft moet eenmalig verwijderen + back-up terugzetten.
+- Open: kaartbronnen/Overpass/Nominatim vervangen, grafische assets (feature graphic, schermafbeeldingen), contactadres, privacy-URL controleren, account + gesloten test, evt. Play Billing.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

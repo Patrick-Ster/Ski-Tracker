@@ -101,6 +101,21 @@ jobs:
       - name: Rename APK
         run: cp android/app/build/outputs/apk/release/app-release.apk SkiTracker-${{ github.run_number }}.apk
 
+      # Google Play build: no battery-exemption permission (extra.play), an app bundle instead of an APK.
+      # Signed with the same key; in the Play Console this is the upload key (Google re-signs for users).
+      - name: Build Play Store bundle (AAB)
+        env:
+          KEYSTORE_PASSPHRASE: ${{ secrets.KEYSTORE_PASSPHRASE }}
+        run: |
+          jq '.expo.android.permissions -= ["REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"] | .expo.extra.play = true' app.json > app.tmp && mv app.tmp app.json
+          CI=1 npx expo prebuild --platform android --no-install --clean
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in credentials/skitracker.keystore.enc -out android/app/debug.keystore \
+            -pass env:KEYSTORE_PASSPHRASE
+          cd android && ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+          cd .. && cp android/app/build/outputs/bundle/release/app-release.aab SkiTracker-play-${{ github.run_number }}.aab
+          if unzip -p SkiTracker-play-${{ github.run_number }}.aab base/manifest/AndroidManifest.xml | strings | grep -q REQUEST_IGNORE_BATTERY; then echo "::error::battery permission still in the bundle"; exit 1; fi
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
@@ -109,5 +124,7 @@ jobs:
           body: |
             Open deze pagina op je telefoon, tik op het .apk-bestand hieronder en installeer.
             Commit: ${{ github.sha }}
-          files: SkiTracker-${{ github.run_number }}.apk
+          files: |
+            SkiTracker-${{ github.run_number }}.apk
+            SkiTracker-play-${{ github.run_number }}.aab
           make_latest: true

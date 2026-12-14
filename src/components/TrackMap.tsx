@@ -44,7 +44,7 @@ export default function TrackMap({
     >
       <WebView
         originWhitelist={['*']}
-        source={{ html, baseUrl: 'https://skitracker.app/' }}
+        source={{ html, baseUrl: 'https://github.com/Patrick-Ster/Ski-Tracker/' }}
         style={{ flex: 1, backgroundColor: 'transparent' }}
         domStorageEnabled
         cacheEnabled
