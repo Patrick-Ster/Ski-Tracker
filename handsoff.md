@@ -810,6 +810,11 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Licentie: ODbL, bronvermelding in app en releasebeschrijving; afgeleide database is hier ook ODbL.
 - Open: eerste run controleren (duur, assets < 990, grootte), in de app testen of gebieden sneller laden; hut/restaurant-filter per cel (alleen nabij pistes in dezelfde cel).
 
+## Update: besluiten voor de Play-release
+- Winkeltitel: "SkiTracker – skidag opnemen" (27 tekens; launchernaam blijft "SkiTracker"). Pakketnaam blijft nl.skitracker.app (definitief na eerste upload).
+- 12-testers-regel geldt alleen voor persoonlijke ontwikkelaarsaccounts (aangemaakt na 13-11-2023); organisatieaccounts zijn vrijgesteld maar vragen een D-U-N-S-nummer. De Play Console toont zelf welke eisen gelden.
+- Klaar in repo: store/icon-512.png, store/feature-graphic-1024x500.png, docs/play-store.md (NL+EN teksten, stappenplan). Nog van gebruiker: account, echte schermafbeeldingen, formulieren, demovideo, gesloten test.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
