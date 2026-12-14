@@ -1,0 +1,96 @@
+// Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
+// Builds the pre-made piste/lift data per 0.5° cell from OpenStreetMap (Overpass). Used by .github/workflows/areas.yml.
+//   npx tsx scripts/areas-build.ts index <out.json>              which cells hold pistes/lifts in Europe
+//   npx tsx scripts/areas-build.ts shard <cells.json> <i> <n> <outdir>   build the cells with position % n == i (gzip)
+// Data © OpenStreetMap contributors, ODbL 1.0. Polite use: one request at a time, a pause between requests.
+/// <reference types="node" />
+import { gzipSync } from 'fflate';
+import { mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { cellBbox, cellIndexOf, cellId } from '../src/areaCells';
+import { LIFT_TYPES, overpassQuery, parseOverpass } from '../src/pistes';
+
+const UA = 'SkiTracker-areabuild/1.0 (+https://github.com/Patrick-Ster/Ski-Tracker)';
+const ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function overpass(q: string, tries = 6): Promise<{ elements?: unknown[] }> {
+  let last = '';
+  for (let k = 0; k < tries; k++) {
+    const url = ENDPOINTS[k % ENDPOINTS.length];
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA }, body: `data=${encodeURIComponent(q)}` });
+      if (res.ok) return (await res.json()) as { elements?: unknown[] };
+      last = `${url.split('/')[2]} HTTP ${res.status}`;
+      if (res.status === 429 || res.status >= 500) await sleep(30_000 * (k + 1));
+    } catch (e) {
+      last = `${url.split('/')[2]} ${(e as Error).message}`;
+      await sleep(15_000);
+    }
+  }
+  throw new Error(`Overpass failed: ${last}`);
+}
+
+/** Centre of every piste/lift of Europe, in four blocks so no single query is huge. */
+export function indexQuery(s: number, w: number, n: number, e: number): string {
+  const bb = `${s},${w},${n},${e}`;
+  const lifts = [...LIFT_TYPES].join('|');
+  return `[out:json][timeout:600][maxsize:2147483648];(way["piste:type"="downhill"](${bb});relation["piste:type"="downhill"](${bb});way["aerialway"~"^(${lifts})$"](${bb}););out center qt;`;
+}
+
+type Center = { center?: { lat: number; lon: number }; lat?: number; lon?: number };
+/** Cell ids that have at least one element. */
+export function occupiedCells(els: Center[]): string[] {
+  const set = new Set<string>();
+  for (const el of els) {
+    const lat = el.center?.lat ?? el.lat;
+    const lon = el.center?.lon ?? el.lon;
+    if (lat == null || lon == null) continue;
+    const [i, j] = cellIndexOf(lat, lon);
+    set.add(cellId(i, j));
+  }
+  return [...set].sort();
+}
+
+const BLOCKS: [number, number, number, number][] = [
+  [34.5, -25, 55, 10], [34.5, 10, 55, 45], [55, -25, 72, 10], [55, 10, 72, 45],
+];
+
+async function main() {
+  const [cmd, ...args] = process.argv.slice(2);
+  if (cmd === 'index') {
+    const cells = new Set<string>();
+    for (const b of BLOCKS) {
+      const r = await overpass(indexQuery(...b));
+      for (const c of occupiedCells((r.elements ?? []) as Center[])) cells.add(c);
+      console.log(`block ${b.join(',')}: ${r.elements?.length ?? 0} elements, ${cells.size} cells so far`);
+      await sleep(20_000);
+    }
+    writeFileSync(args[0], JSON.stringify([...cells].sort()));
+  } else if (cmd === 'shard') {
+    const cells = JSON.parse(readFileSync(args[0], 'utf8')) as string[];
+    const i = Number(args[1]);
+    const n = Number(args[2]);
+    const dir = args[3];
+    mkdirSync(dir, { recursive: true });
+    const mine = cells.filter((_, k) => k % n === i);
+    const failed: string[] = [];
+    for (const id of mine) {
+      try {
+        const area = parseOverpass((await overpass(overpassQuery(cellBbox(id)))) as Parameters<typeof parseOverpass>[0]);
+        if (area.pistes.length + area.lifts.length === 0) {
+          console.log(`${id}: empty`);
+        } else {
+          writeFileSync(`${dir}/${id}.json.gz`, gzipSync(new TextEncoder().encode(JSON.stringify(area)), { level: 9 }));
+          console.log(`${id}: ${area.pistes.length} pistes, ${area.lifts.length} lifts`);
+        }
+      } catch (e) {
+        console.log(`${id}: FAILED ${(e as Error).message}`);
+        failed.push(id);
+      }
+      await sleep(8_000);
+    }
+    if (failed.length) writeFileSync(`${dir}/failed-${i}.txt`, failed.join('\n'));
+  } else throw new Error('usage: index <out> | shard <cells> <i> <n> <dir>');
+}
+
+if (process.argv[1]?.endsWith('areas-build.ts')) main().catch((e) => { console.error(e); process.exit(1); });

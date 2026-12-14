@@ -21,7 +21,7 @@ export type PisteShare = { key: string; name: string; diff: Difficulty | null; s
 export type SegMatch = { primary: PisteShare | null; parts: PisteShare[]; coverage: number };
 
 const DIFFS: Difficulty[] = ['novice', 'easy', 'intermediate', 'advanced', 'expert', 'freeride', 'extreme'];
-const LIFT_TYPES = new Set([
+export const LIFT_TYPES = new Set([
   'cable_car', 'gondola', 'mixed_lift', 'chair_lift', 'drag_lift', 't-bar', 'j-bar', 'platter', 'rope_tow', 'magic_carpet', 'funicular',
 ]);
 const LIFT_WORD: Record<string, string> = {

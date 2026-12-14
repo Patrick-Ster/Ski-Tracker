@@ -68,6 +68,8 @@ jobs:
         run: npx tsx scripts/downlift-test.ts
       - name: Test MET Norway weather (parsing, hour store, snow estimate)
         run: npx tsx scripts/weather-test.ts
+      - name: Test piste data cells
+        run: npx tsx scripts/areacells-test.ts
       - name: Test AI map base images
         run: npx tsx scripts/aimap-test.ts
       - name: Test GPS health

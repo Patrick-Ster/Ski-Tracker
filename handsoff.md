@@ -802,6 +802,14 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Plan zonder maandkosten: (1) nu: huidige bronnen blijven voor een gratis app zonder reclame/inkomsten (kleine kans op blokkade bij veel gebruikers); (2) Esri-lagen (Topo, Satelliet): gratis ArcGIS Location Platform-sleutel (±2 mln tegels/maand gratis, referrer-beperkt) i.p.v. sleutelloze legacy-URL: jij maakt het gratis account/sleutel; (3) pistes/liften: GitHub Action haalt maandelijks per skigebied Overpass op en publiceert JSON op GitHub Pages; app leest dat eerst (gratis, snel, geen publieke Overpass-belasting); (4) Luchtfoto Zuid-Tirol en MET Norway blijven gratis commercieel; (5) betaalde fase: Open-Meteo niet nodig (MET), Esri blijft binnen gratis tier zolang < ±2 mln tegels, OpenTopoMap vervangen of weglaten.
 - Nog niet gedaan: Esri-sleutel, Action + Pages-cache.
 
+## Update: piste- en liftdata voor heel Europa via GitHub (nog niet gebouwd)
+- Doel: Overpass niet meer rechtstreeks belasten en overal in Europa direct pistes/liften hebben, gratis.
+- Opzet: workflow `.github/workflows/areas.yml` (maandelijks op de 5e + handmatig, niet bij push) zoekt eerst alle cellen van 0,5° met pistes/liften in Europa (lat 34,5-72, lon -25-45; 4 blokken), bouwt dan per cel hetzelfde OsmArea-formaat als de app (parseOverpass) en publiceert `c_<lat*2>_<lon*2>.json.gz` + `index.json` als assets van release `areas` (8 shards, max 2 tegelijk, 8 s pauze per verzoek, gelijkmatig over drie Overpass-instanties). Faalt bij >5% mislukte cellen of <50 cellen; mislukte cellen staan in `unknown` zodat de app dan wel Overpass gebruikt.
+- App: `src/areaCache.ts` + `src/areaCells.ts`: `fetchArea` probeert eerst de cellen van de release (index 1x per dag), valt terug op Overpass bij geen index/mislukte cel. Geen pistes in een cel = lege uitkomst zonder Overpass.
+- Tests: scripts/areacells-test.ts (10 checks, CI). Netwerk niet getest vanuit de sessie (Overpass en releasedownload niet bereikbaar/niet bestaand tot de eerste run).
+- Licentie: ODbL, bronvermelding in app en releasebeschrijving; afgeleide database is hier ook ODbL.
+- Open: eerste run controleren (duur, assets < 990, grootte), in de app testen of gebieden sneller laden; hut/restaurant-filter per cel (alleen nabij pistes in dezelfde cel).
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

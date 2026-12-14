@@ -8,6 +8,7 @@ import { analyse, Analysis, haversine, setStationHeights } from './analysis';
 import { getDb, getPoints, getSetting, listSessions, setSetting } from './db';
 import { hutsQuery, matchDay, OsmArea, overpassQuery, parseHuts, parseOverpass, SegMatch, skiBbox } from './pistes';
 import type { AreaIn } from './collect';
+import { cachedAreaFromRelease } from './areaCache';
 import { mergeAreas } from './route';
 import { ensureTerrain, ensureTerrainAround } from './dem';
 
@@ -124,6 +125,9 @@ export async function ensureAreaAround(lat: number, lon: number): Promise<void> 
 }
 
 async function fetchArea(b: [number, number, number, number]): Promise<OsmArea> {
+  // first the pre-built data from GitHub (all of Europe, monthly), then the public Overpass servers
+  const pre = await cachedAreaFromRelease(b).catch(() => null);
+  if (pre) return pre;
   return parseOverpass((await overpass(overpassQuery(b))) as Parameters<typeof parseOverpass>[0]);
 }
 

@@ -1,0 +1,90 @@
+name: Build piste data (Europe)
+
+# Monthly: pistes, lifts, stations and huts from OpenStreetMap (Overpass), split in 0.5° cells and published as
+# assets of the release "areas". The app downloads the cells it needs from there (see src/areaCache.ts).
+# Data © OpenStreetMap contributors, ODbL 1.0. Not triggered by pushes, so it never starts an APK build.
+on:
+  schedule:
+    - cron: '17 3 5 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/areas-build.ts index cells.json
+      - run: echo "cells $(jq length cells.json)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cells
+          path: cells.json
+
+  shard:
+    needs: index
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: cells
+      - run: npx tsx scripts/areas-build.ts shard cells.json ${{ matrix.shard }} 8 out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shard-${{ matrix.shard }}
+          path: out
+          if-no-files-found: ignore
+
+  publish:
+    needs: shard
+    if: always() && needs.index.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          path: parts
+          merge-multiple: true
+      - name: Index
+        run: |
+          mkdir -p up
+          cp parts/*.json.gz up/ 2>/dev/null || true
+          cat parts/failed-*.txt 2>/dev/null | sort -u > failed.txt || true
+          ls up | sed 's/\.json\.gz$//' | sort > have.txt
+          jq -n --arg g "$(date -u +%FT%TZ)" --rawfile have have.txt --rawfile bad failed.txt \
+            '{v:1, generated:$g, cells:($have|split("\n")|map(select(length>0))), unknown:($bad|split("\n")|map(select(length>0)))}' > up/index.json
+          echo "cells with data: $(jq '.cells|length' up/index.json), unknown (failed): $(jq '.unknown|length' up/index.json)"
+          if [ "$(ls up | wc -l)" -gt 990 ]; then echo "::error::more than 990 assets: use bigger cells"; exit 1; fi
+          if [ "$(jq '.cells|length' up/index.json)" -lt 50 ]; then echo "::error::suspiciously few cells, not publishing"; exit 1; fi
+          if [ "$(jq '.unknown|length' up/index.json)" -gt "$(( $(jq '.cells|length' up/index.json) / 20 ))" ]; then echo "::error::more than 5% of the cells failed, not publishing"; exit 1; fi
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view areas >/dev/null 2>&1 || gh release create areas --title "Piste data (OpenStreetMap, ODbL)" --notes "Pre-built piste and lift data per 0.5° cell, rebuilt monthly. Data © OpenStreetMap contributors, ODbL 1.0. Used by the SkiTracker app." --latest=false
+          cd up
+          ls *.json.gz | xargs -n 80 gh release upload areas --clobber
+          gh release upload areas index.json --clobber
