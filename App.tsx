@@ -1223,7 +1223,7 @@ function HomeScreen({
           {t.id === 'gletsjer' ? 'SkiTracker' : 'SKITRACKER'}
         </T>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <IconButton onPress={() => onSeason('cijfers')} label="Seizoen, medailles en records">
+        <IconButton onPress={() => onSeason('medailles')} label="Medailles, seizoen en records">
           <T size={22}>🏅</T>
         </IconButton>
         <IconButton onPress={onMap} label="Pistekaart en routeplanner">
