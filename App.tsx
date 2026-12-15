@@ -124,13 +124,13 @@ import { FONTS } from './src/fonts';
 import { DEFAULT_THEME, label, sunMode, Theme, ThemeContext, ThemeId, THEMES, Tone, toneColor, toneTint, useTheme } from './src/theme';
 import { isNight } from './src/sun';
 
+type SeasonTab = 'cijfers' | 'gebieden' | 'medailles';
 type Route =
   | { name: 'home' }
   | { name: 'day'; id: number; part: number; dir?: 1 | -1; rev?: number }
   | { name: 'run'; id: number; seg: number; part: number }
   | { name: 'settings' }
-  | { name: 'season' }
-  | { name: 'medals' }
+  | { name: 'season'; tab?: SeasonTab }
   | { name: 'live' }
   | { name: 'collect'; key: string }
   | { name: 'trip'; key: string }
@@ -371,7 +371,7 @@ function AppRoot() {
         route.name === 'run'
           ? { name: 'day', id: route.id, part: route.part }
           : route.name === 'collect' || route.name === 'recap'
-            ? { name: 'season' }
+            ? { name: 'season', tab: route.name === 'collect' ? 'gebieden' : 'cijfers' }
             : route.name === 'nav'
               ? { name: 'pistemap' }
               : { name: 'home' },
@@ -412,8 +412,7 @@ function AppRoot() {
           <HomeScreen
             onOpen={(id) => setRoute({ name: 'day', id, part: -1 })}
             onSettings={() => setRoute({ name: 'settings' })}
-            onSeason={() => setRoute({ name: 'season' })}
-            onMedals={() => setRoute({ name: 'medals' })}
+            onSeason={(tab) => setRoute({ name: 'season', tab })}
             onLive={() => setRoute({ name: 'live' })}
             onTrip={(key) => setRoute({ name: 'trip', key })}
             onMap={() => setRoute({ name: 'pistemap' })}
@@ -459,17 +458,13 @@ function AppRoot() {
         )}
         {route.name === 'season' && (
           <SeasonScreen
+            initialTab={route.tab ?? 'cijfers'}
             onBack={home}
             onOpen={(id) => setRoute({ name: 'day', id, part: -1 })}
             onCollect={(key) => setRoute({ name: 'collect', key })}
             onTrip={(key) => setRoute({ name: 'trip', key })}
             onRecap={(season) => setRoute({ name: 'recap', season })}
           />
-        )}
-        {route.name === 'medals' && (
-          <Deferred>
-            <MedalsScreen onBack={home} onOpen={(id) => setRoute({ name: 'day', id, part: -1 })} onSeason={() => setRoute({ name: 'season' })} />
-          </Deferred>
         )}
         {route.name === 'recap' && (
           <Deferred>
@@ -478,7 +473,7 @@ function AppRoot() {
         )}
         {route.name === 'collect' && (
           <Deferred>
-            <CollectScreen regionKey={route.key} onBack={() => setRoute({ name: 'season' })} />
+            <CollectScreen regionKey={route.key} onBack={() => setRoute({ name: 'season', tab: 'gebieden' })} />
           </Deferred>
         )}
         {route.name === 'trip' && (
@@ -1006,7 +1001,6 @@ function HomeScreen({
   onOpen,
   onSettings,
   onSeason,
-  onMedals,
   onLive,
   onTrip,
   onMap,
@@ -1014,8 +1008,7 @@ function HomeScreen({
 }: {
   onOpen: (id: number) => void;
   onSettings: () => void;
-  onSeason: () => void;
-  onMedals: () => void;
+  onSeason: (tab?: SeasonTab) => void;
   onLive: () => void;
   onTrip: (key: string) => void;
   onMap: () => void;
@@ -1230,10 +1223,10 @@ function HomeScreen({
           {t.id === 'gletsjer' ? 'SkiTracker' : 'SKITRACKER'}
         </T>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <IconButton onPress={onMedals} label="Medailles">
+        <IconButton onPress={() => onSeason('cijfers')} label="Seizoen, medailles en records">
           <T size={22}>🏅</T>
         </IconButton>
-        <IconButton onPress={onMap} label="Pistekaart">
+        <IconButton onPress={onMap} label="Pistekaart en routeplanner">
           <MapIcon color={t.c.text} />
         </IconButton>
         <IconButton onPress={onSettings} label={unsavedBackup >= 2 ? 'Instellingen, back-up aanbevolen' : 'Instellingen'}>
@@ -1389,9 +1382,13 @@ function HomeScreen({
         </Card>
       )}
 
-      {!live && shownId != null && data && (
-        <View style={{ marginTop: 12 }}>
-          <Btn title="Details van deze dag" kind="secondary" onPress={() => onOpen(shownId)} />
+      {!live && (
+        <View style={{ marginTop: 12, gap: 8 }}>
+          {shownId != null && data && <Btn title="Details van deze dag" kind="secondary" onPress={() => onOpen(shownId)} />}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Btn title="Pistekaart en route" kind="secondary" flex onPress={onMap} />
+            {!!getSetting('hotel') && <Btn title="Naar mijn hotel" kind="secondary" flex onPress={() => hotelTour() && onNav()} />}
+          </View>
         </View>
       )}
 
@@ -1471,7 +1468,7 @@ function HomeScreen({
         </T>
       )}
 
-      {data && data.points.length > 1 && (
+      {live && data && data.points.length > 1 && (
         <>
           <SectionTitle tone="height">Hoogteprofiel</SectionTitle>
           <Card style={{ paddingHorizontal: 8 }}>
@@ -4121,12 +4118,14 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
 }
 
 function SeasonScreen({
+  initialTab,
   onBack,
   onOpen,
   onCollect,
   onTrip,
   onRecap,
 }: {
+  initialTab: SeasonTab;
   onBack: () => void;
   onOpen: (id: number) => void;
   onCollect: (key: string) => void;
@@ -4134,6 +4133,7 @@ function SeasonScreen({
   onRecap: (season: string) => void;
 }) {
   const t = useTheme();
+  const [tab, setTab] = useState<SeasonTab>(initialTab);
   const days = useMemo(() => allSummaries(), []);
   const medals = useMemo(() => {
     try {
@@ -4167,7 +4167,19 @@ function SeasonScreen({
         </T>
       )}
 
-      {current && (
+      <View style={{ marginTop: 8 }}>
+        <TabBar
+          tabs={[
+            ['cijfers', 'Cijfers'],
+            ['gebieden', 'Gebieden'],
+            ['medailles', 'Medailles'],
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+      </View>
+
+      {tab === 'cijfers' && current && (
         <>
           <SectionTitle>{`Seizoen ${current.season}`}</SectionTitle>
           <StatGrid
@@ -4190,7 +4202,7 @@ function SeasonScreen({
         </>
       )}
 
-      {current && (() => {
+      {tab === 'cijfers' && current && (() => {
         const last = Math.max(...days.filter((d) => seasonOf(d.start) === current.season).map((d) => d.end ?? d.start));
         const over = seasonOver(last);
         return (
@@ -4222,15 +4234,19 @@ function SeasonScreen({
         );
       })()}
 
-      {medals.length > 0 && days.length > 0 && (
+      {tab === 'medailles' && medals.length === 0 && <T color={t.c.muted}>Nog geen medailles. Na je eerste skidag verschijnen ze hier.</T>}
+      {tab === 'medailles' && medals.length > 0 && days.length > 0 && (
         <>
           <SectionTitle>{`Medailles · ${medals.filter((m) => m.earned).length}/${medals.length}`}</SectionTitle>
           <MedalGrid medals={medals} onOpen={onOpen} />
         </>
       )}
 
-      {trips.length > 0 && <SectionTitle>Vakanties</SectionTitle>}
-      {trips.map((tr) => (
+      {tab === 'gebieden' && trips.length === 0 && regionsList.length === 0 && (
+        <T color={t.c.muted}>Nog geen gebieden. Na je eerste skidag met internet verschijnen hier je skigebieden, vakanties en je voortgang per piste.</T>
+      )}
+      {tab === 'gebieden' && trips.length > 0 && <SectionTitle>Vakanties</SectionTitle>}
+      {(tab === 'gebieden' ? trips : []).map((tr) => (
         <Pressable key={tr.key} onPress={() => onTrip(tr.key)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, marginBottom: 8 })}>
           <Card>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -4251,8 +4267,8 @@ function SeasonScreen({
         </Pressable>
       ))}
 
-      {regionsList.length > 0 && <SectionTitle>Pistes verzamelen</SectionTitle>}
-      {regionsList.map((r) => (
+      {tab === 'gebieden' && regionsList.length > 0 && <SectionTitle>Pistes en uitdagingen per gebied</SectionTitle>}
+      {(tab === 'gebieden' ? regionsList : []).map((r) => (
         <Pressable key={r.region.key} onPress={() => onCollect(r.region.key)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, marginBottom: 8 })}>
           <Card>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -4274,7 +4290,7 @@ function SeasonScreen({
         </Pressable>
       ))}
 
-      {waits.length > 0 && (
+      {tab === 'gebieden' && waits.length > 0 && (
         <>
           <SectionTitle>Wachttijd per lift</SectionTitle>
           <Card>
@@ -4311,9 +4327,9 @@ function SeasonScreen({
         </>
       )}
 
-      {recs.length > 0 && <SectionTitle>Persoonlijke records</SectionTitle>}
+      {tab === 'cijfers' && recs.length > 0 && <SectionTitle>Persoonlijke records</SectionTitle>}
       <View style={t.id === 'pistebord' ? { borderTopWidth: 3, borderColor: t.c.text } : { gap: 8 }}>
-        {recs.map((r) => {
+        {(tab === 'cijfers' ? recs : []).map((r) => {
           const row = (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={{ flex: 1 }}>
@@ -4342,7 +4358,7 @@ function SeasonScreen({
         })}
       </View>
 
-      {favourites.length > 0 && (
+      {tab === 'cijfers' && favourites.length > 0 && (
         <>
           <SectionTitle>Meest gereden pistes</SectionTitle>
           <Card>
@@ -4363,7 +4379,7 @@ function SeasonScreen({
         </>
       )}
 
-      {totals.length > 1 && (
+      {tab === 'cijfers' && totals.length > 1 && (
         <>
           <SectionTitle>Eerdere seizoenen</SectionTitle>
           {totals
@@ -4395,7 +4411,7 @@ function DayStrip({
   shownId: number | null;
   activeId: number | null;
   onPick: (id: number) => void;
-  onSeason: () => void;
+  onSeason: (tab?: SeasonTab) => void;
   onTrip: (key: string) => void;
 }) {
   const t = useTheme();
@@ -4437,24 +4453,6 @@ function DayStrip({
         : new Date(x.start).toLocaleDateString(LOCALE(), { weekday: 'short', day: 'numeric', month: 'short' });
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12, marginHorizontal: -20 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
-      {trip && (
-        <Pressable onPress={() => onTrip(trip.key)} accessibilityRole="button" style={({ pressed }) => [chip(false), { borderColor: t.c.accent, opacity: pressed ? 0.7 : 1 }]}>
-          <T kind="semibold" size={14} color={t.c.accent} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
-            Vakantie
-          </T>
-          <T size={12} color={t.c.muted}>
-            {`${trip.days.length} dagen · ${int(trip.stats.descent)} m`}
-          </T>
-        </Pressable>
-      )}
-      <Pressable onPress={onSeason} accessibilityRole="button" style={({ pressed }) => [chip(false), { borderColor: t.c.accent, opacity: pressed ? 0.7 : 1 }]}>
-        <T kind="semibold" size={14} color={t.c.accent} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
-          Seizoen
-        </T>
-        <T size={12} color={t.c.muted}>
-          totalen en records
-        </T>
-      </Pressable>
       {sessions.map((x) => {
         const on = x.id === shownId;
         const running = x.id === activeId;
@@ -4971,35 +4969,6 @@ function MedalGrid({ medals, onOpen }: { medals: Medal[]; onOpen: (dayId: number
         </Pressable>
       ))}
     </View>
-  );
-}
-
-/** All medals on one screen, reachable from the home screen. */
-function MedalsScreen({ onBack, onOpen, onSeason }: { onBack: () => void; onOpen: (id: number) => void; onSeason: () => void }) {
-  const t = useTheme();
-  const medals = useMemo(() => {
-    try {
-      return medalsNow();
-    } catch {
-      return [];
-    }
-  }, []);
-  const got = medals.filter((m) => m.earned).length;
-  return (
-    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
-      <ScreenHeader title={`Medailles · ${got}/${medals.length}`} onBack={onBack} />
-      <T size={14} color={t.c.muted} style={{ marginTop: 8, marginBottom: 12 }}>
-        Tik op een behaalde medaille om de dag te openen.
-      </T>
-      {medals.length === 0 ? (
-        <T color={t.c.muted}>Nog geen skidagen. Na je eerste dag verschijnen hier je medailles.</T>
-      ) : (
-        <MedalGrid medals={medals} onOpen={onOpen} />
-      )}
-      <View style={{ marginTop: 16 }}>
-        <Btn title="Seizoen en records" kind="secondary" onPress={onSeason} />
-      </View>
-    </ScrollView>
   );
 }
 
@@ -5812,6 +5781,25 @@ function GroupTitle({ icon, title, sub }: { icon: string; title: string; sub?: s
   );
 }
 
+/** A settings group that folds away; the first one (Opnemen) starts open. */
+function Group({ icon, title, sub, open: startOpen, children }: { icon: string; title: string; sub?: string; open?: boolean; children: ReactNode }) {
+  const t = useTheme();
+  const [open, setOpen] = useState(!!startOpen);
+  return (
+    <View>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((o) => !o)}>
+        <View pointerEvents="none">
+          <GroupTitle icon={icon} title={title} sub={open ? sub : undefined} />
+        </View>
+        <T size={12} color={t.c.muted} style={{ position: 'absolute', right: 4, top: 32 }}>
+          {open ? '▲' : '▼'}
+        </T>
+      </Pressable>
+      {open && children}
+    </View>
+  );
+}
+
 const Hair = () => {
   const t = useTheme();
   return <View style={{ height: 1, backgroundColor: t.c.divider }} />;
@@ -5901,10 +5889,11 @@ function SettingsScreen({
         </T>
       </View>
 
-      <GroupTitle icon="⏺️" title="Opnemen" sub="Starten, stoppen en GPS." />
+      <Group icon="⏺️" title="Opnemen" sub="Starten, stoppen en GPS." open>
       <RecordingSection />
+      </Group>
 
-      <GroupTitle icon="🎨" title="Weergave" sub="Hoe de app eruitziet." />
+      <Group icon="🎨" title="Weergave" sub="Hoe de app eruitziet.">
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {(Object.keys(THEMES) as ThemeId[]).map((id) => (
           <ThemeTile key={id} theme={THEMES[id]} selected={id === current} onPress={() => onChoose(id)} />
@@ -5928,8 +5917,9 @@ function SettingsScreen({
         />
       </Card>
       <LanguagePicker onChange={onLang} />
+      </Group>
 
-      <GroupTitle icon="🔔" title="Meldingen" />
+      <Group icon="🔔" title="Meldingen">
       <Card>
         <SettingSwitch
           title="Herinnering om te stoppen"
@@ -5959,17 +5949,21 @@ function SettingsScreen({
           def={false}
         />
       </Card>
+      </Group>
 
-      <GroupTitle icon="👤" title="Profiel" />
+      <Group icon="👤" title="Profiel">
       <WeightSetting />
+      </Group>
 
-      <GroupTitle icon="🗺️" title="Pistes offline" sub="Pistes en hoogtes vooraf downloaden voor gebruik zonder bereik." />
+      <Group icon="🗺️" title="Pistes offline" sub="Pistes en hoogtes vooraf downloaden voor gebruik zonder bereik.">
       <OfflineSection />
+      </Group>
 
-      <GroupTitle icon="💾" title="Back-up en import" sub="Je skidagen veilig bewaren of overzetten." />
+      <Group icon="💾" title="Back-up en import" sub="Je skidagen veilig bewaren of overzetten.">
       <BackupSection />
+      </Group>
 
-      <GroupTitle icon="❓" title="Hulp en info" />
+      <Group icon="❓" title="Hulp en info">
       <View style={{ gap: 8 }}>
         <Fold title="Stopt de opname op de achtergrond?">
           <T size={14} style={{ lineHeight: 21 }}>
@@ -6035,6 +6029,7 @@ function SettingsScreen({
           {versionLabel()}
         </T>
       </View>
+      </Group>
     </ScrollView>
   );
 }

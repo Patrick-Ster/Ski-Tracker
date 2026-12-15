@@ -842,14 +842,21 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - **Engels**: taalkeuze Automatisch / Nederlands / English (Instellingen → Weergave). Automatisch volgt de telefoontaal (nl → Nederlands, rest → Engels). Aanpak: de tekst in de code blijft Nederlands; `t()` in `src/i18n.ts` vertaalt bij het tonen via `src/en.ts` (sleutel = Nederlandse tekst, ±560 exact + ±170 patronen met {0}/{1}). Tekst zonder vertaling blijft Nederlands. Toegepast op T/Sx (alle tekst), knoppen, placeholders, Alert (via `src/i18nNative.ts`), meldingen, gesproken navigatie, deelkaart, grafieklabels en de drie kaartpagina's (`src/enHtml.ts`). Datums en getallen volgen `LOCALE()` (en-GB / nl-NL). Taalwissel hertekent de hele app. Test: `scripts/i18n-test.ts` (in CI).
 - Geverifieerd: tsc, alle scripts/*-test (ook round8/closures na kleine aanpassing), `expo export`, syntaxcheck van de drie WebView-pagina's. Niet op een toestel geprobeerd.
 
-## Update: medailles-scherm vanaf het homescreen (nog niet gebouwd)
+## Update: medailles-scherm vanaf het homescreen (build 36)
 - Op het homescreen staat bovenin een 🏅-knop (naast pistekaart en instellingen) die een eigen medailles-scherm opent (`MedalsScreen`, route `medals`), met knop door naar 'Seizoen en records'.
 - Medaillegrid in 2 kolommen (was 3) zonder `numberOfLines`-afkapping: titels als '10.000 hoogtemeters' en 'Brons · Gebied bij …' passen nu volledig. Zelfde grid in het seizoensscherm.
 - Niet op een toestel bekeken.
 
-## Update: audit op overzichtelijkheid (nog niet gebouwd)
+## Update: audit op overzichtelijkheid (build 36)
 Gedaan: (1) Seizoen- en Vakantie-chips staan nu vooraan in de dagbalk (stonden helemaal achteraan, na alle dagen); (2) 'Details van deze dag' staat direct onder de dagkop i.p.v. onderaan de lange statistiekpagina; (3) zichtbare 📤-deelknop op het dagscherm (zat alleen in het ⋯-menu); (4) Instellingen: Opnemen staat nu bovenaan, met een rij 'Betrouwbaar opnemen' + knop zolang de batterij-toestemming niet via de app is gegeven; (5) de welkomsttekst verwees naar 'Instellingen → Betrouwbaar opnemen', dat bestond niet meer: nu 'Instellingen → Opnemen'.
 Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen' en Uitdagingen een eigen ingang, routeplanner/navigatie zichtbaarder, instellingenpagina inklapbaar, dubbele hoogte-/snelheidsgrafieken op home en dagscherm samenvoegen.
+
+## Update: overzichtelijkheid, vervolg (build 36)
+- Seizoensscherm heeft 3 tabs: Cijfers (seizoen, seizoensoverzicht, records, favorieten, eerdere seizoenen), Gebieden (vakanties, pistes en uitdagingen per gebied, wachttijd per lift) en Medailles. Route `season` heeft een optionele `tab`; terug uit een gebied komt weer op Gebieden.
+- De dagbalk op home bevat alleen nog dagen; de 🏅-knop bovenin opent het seizoensscherm. Het aparte medailles-scherm en de Seizoen/Vakantie/Pistes-chips zijn weg (de chips verdrongen 'Vandaag' uit beeld).
+- Homescreen: hoogte- en snelheidsprofiel alleen nog tijdens een opname (staan op het dagscherm); knoppen 'Pistekaart en route' en 'Naar mijn hotel' (als hotel is ingesteld) staan nu ook buiten een opname onder de dagkop.
+- Instellingen: groepen zijn inklapbaar, alleen Opnemen staat open.
+- Niet op een toestel bekeken; let op de positie van het ▲▼-pijltje in de groepskop.
 
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.

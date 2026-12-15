@@ -567,7 +567,12 @@ export const EN: Record<string, string> = {
  "Nog geen skidagen. Na je eerste dag verschijnen hier je medailles.": "No ski days yet. After your first day your medals appear here.",
  "Tip: zet de batterij van SkiTracker op Onbeperkt, dan stopt Android de opname niet. Je vindt dit onder Instellingen → Opnemen.": "Tip: set SkiTracker's battery to Unrestricted so Android doesn't stop the recording. You will find this under Settings → Recording.",
  "Betrouwbaar opnemen": "Reliable recording",
- "Staat de batterij van SkiTracker op Onbeperkt? Dan kun je dit overslaan. Anders kan je telefoon de opname midden op de piste stoppen.": "Is SkiTracker's battery set to Unrestricted? Then you can skip this. Otherwise your phone may stop the recording in the middle of the piste."
+ "Staat de batterij van SkiTracker op Onbeperkt? Dan kun je dit overslaan. Anders kan je telefoon de opname midden op de piste stoppen.": "Is SkiTracker's battery set to Unrestricted? Then you can skip this. Otherwise your phone may stop the recording in the middle of the piste.",
+ "Gebieden": "Areas",
+ "Nog geen medailles. Na je eerste skidag verschijnen ze hier.": "No medals yet. After your first ski day they appear here.",
+ "Nog geen gebieden. Na je eerste skidag met internet verschijnen hier je skigebieden, vakanties en je voortgang per piste.": "No areas yet. After your first ski day with internet your ski areas, holidays and your progress per piste appear here.",
+ "Pistes en uitdagingen per gebied": "Pistes and challenges per area",
+ "Pistekaart en route": "Piste map and route"
 };
 export const EN_PATTERNS: [string, string][] = [
  [
