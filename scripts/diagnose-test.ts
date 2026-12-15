@@ -1,0 +1,11 @@
+import { diagText, issueUrl } from '../src/diagnose';
+let fails = 0;
+const ok = (c: boolean, m: string) => { if (!c) { fails++; console.log('FAIL', m); } };
+const d = { version: '1.0.35', android: '15 (SDK 35)', device: 'samsung SM-S911B', battery: 'onbeperkt', gps: '2615 punten', lang: 'nl' };
+const u = issueUrl(d);
+ok(u.startsWith('https://github.com/Patrick-Ster/Ski-Tracker/issues/new?'), 'url');
+ok(decodeURIComponent(u).includes('samsung SM-S911B') && decodeURIComponent(u).includes('1.0.35'), 'diag in body');
+ok(!/@/.test(diagText(d)), 'no email addresses');
+ok(u.length < 2000, 'short enough');
+console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+process.exit(fails ? 1 : 0);

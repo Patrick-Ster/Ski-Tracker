@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Two runs over the same piste played at the same time ("ghost"): where you gained or lost time.
 // Pure function returning a Leaflet page; the app shows it in a WebView.
+import { htmlDict, t as trs } from './i18n';
 import type { Theme } from './theme';
 import { BASES_JS } from './mapHtml';
 import { LEAFLET_CSS, LEAFLET_JS } from './leafletAsset';
@@ -23,7 +24,9 @@ export function buildGhostHtml(me: GhostRun, ghost: GhostRun, t: Theme): string 
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <style>${LEAFLET_CSS}</style>
-<script>${LEAFLET_JS}</script>
+<script>
+var TRD=${JSON.stringify(htmlDict())};function tr(s){return TRD.hasOwnProperty(s)?TRD[s]:s}
+${LEAFLET_JS}</script>
 <style>
 html,body,#m{margin:0;height:100%;background:${t.c.surface};font-family:sans-serif}
 #hud{position:absolute;z-index:1000;left:8px;right:8px;bottom:22px;background:${t.c.surface};border:1px solid ${t.c.divider};border-radius:12px;padding:8px 10px;color:${t.c.text};font-size:13px}
@@ -58,8 +61,8 @@ var T=Math.max(D.me.T,D.ghost.T),t=0,speed=4,playing=false,last=0;
 function fmt(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+('0'+s%60).slice(-2)}
 function draw(){var a=at(D.me,t),b=at(D.ghost,t);m1.setLatLng(a.ll);m2.setLatLng(b.ll);
  var fr=Math.min(1,a.d/(D.me.L||1));var gt=timeAtFrac(D.ghost,fr);var mt=Math.min(t,D.me.T);
- var g=gt-mt;var txt=t<1?'Start':(Math.abs(g)<0.5?'Gelijk':(g>0?'+'+g.toFixed(1).replace('.',',')+' s voor':''+(-g).toFixed(1).replace('.',',')+' s achter'));
- if(t>=D.me.T){var fin=D.ghost.T-D.me.T;txt='Finish: '+(fin>=0?fin.toFixed(1).replace('.',',')+' s sneller':(-fin).toFixed(1).replace('.',',')+' s langzamer')}
+ var g=gt-mt;var txt=t<1?tr('Start'):(Math.abs(g)<0.5?tr('Gelijk'):(g>0?'+'+g.toFixed(1).replace('.',tr(','))+tr(' s voor'):''+(-g).toFixed(1).replace('.',tr(','))+tr(' s achter')));
+ if(t>=D.me.T){var fin=D.ghost.T-D.me.T;txt='Finish: '+(fin>=0?fin.toFixed(1).replace('.',tr(','))+' s sneller':(-fin).toFixed(1).replace('.',tr(','))+' s langzamer')}
  document.getElementById('gap').textContent=txt;document.getElementById('tm').textContent=' · '+fmt(t)+' / '+fmt(T);
  document.getElementById('sl').value=Math.round(t/T*1000)}
 function loop(ts){if(!playing)return;if(last)t=Math.min(T,t+(ts-last)/1000*speed);last=ts;draw();if(t>=T){playing=false;document.getElementById('play').textContent='↺';return}requestAnimationFrame(loop)}

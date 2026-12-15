@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Background GPS tracking. Imported from index.ts so the task is defined at module scope,
 // also when Android starts the JS runtime headless for a location update.
+import { t } from './i18n';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Barometer } from 'expo-sensors';
@@ -59,8 +60,8 @@ function locationOptions(mode: GpsMode): Location.LocationTaskOptions {
     activityType: Location.LocationActivityType.Fitness,
     showsBackgroundLocationIndicator: true,
     foregroundService: {
-      notificationTitle: 'SkiTracker neemt op',
-      notificationBody: 'Je dag wordt bijgehouden. Open de app om te stoppen.',
+      notificationTitle: t('SkiTracker neemt op'),
+      notificationBody: t('Je dag wordt bijgehouden. Open de app om te stoppen.'),
       notificationColor: THEMES[(getSetting('theme') as ThemeId | null) ?? DEFAULT_THEME]?.c.rec ?? '#D7262E',
       killServiceOnDestroy: false,
     },

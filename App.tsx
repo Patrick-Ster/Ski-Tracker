@@ -1,6 +1,10 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
+import { t as tx, tc, LOCALE, langSetting, setLang, LangSetting } from './src/i18n';
+import { patchAlert } from './src/i18nNative';
+patchAlert();
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   ActivityIndicator,
   Alert,
   Image,
@@ -31,7 +35,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { useKeepAwake } from 'expo-keep-awake';
 import { useFonts } from 'expo-font';
 import Svg, { Path } from 'react-native-svg';
-import { analyse, Analysis, clock, DayPart, dayParts, gpsGaps, Segment, duration, kcal, km, sliceAnalysis, speedProfile } from './src/analysis';
+import { analyse, Analysis, clock, DayPart, dayParts, Segment, duration, kcal, km, sliceAnalysis, speedProfile } from './src/analysis';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import * as Haptics from 'expo-haptics';
@@ -40,8 +44,9 @@ import * as Network from 'expo-network';
 import * as Application from 'expo-application';
 import { aiMapDataUrl, AI_PROMPT, DEFAULT_ADJUST, exportAiBase, getAiMap, importAiDrawing, removeAiMap, setAiAdjust, type AiMap } from './src/aiMap';
 import { adjustedBounds, type Adjust } from './src/aiMapCore';
-import { gpsHealth } from './src/gpsHealth';
-import { batteryAsked, openBatteryList, requestUnrestricted } from './src/battery';
+import { classifyGaps, gpsHealth } from './src/gpsHealth';
+import { Diag, diagText, issueUrl } from './src/diagnose';
+import { batteryAllowed, batteryAsked, openBatteryList, requestUnrestricted } from './src/battery';
 import ShareCard, { CARD_W, cardHeight, ShareVariant, SharePiste } from './src/components/ShareCard';
 import { dayWeather, DayWeather, Tomorrow, tomorrowWeather } from './src/weather';
 import { groupTrips, mergeAnalyses, Trip, tripRange } from './src/trips';
@@ -132,9 +137,9 @@ type Route =
   | { name: 'pistemap' }
   | { name: 'nav' };
 
-const nl1 = (n: number) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const nl1 = (n: number) => n.toLocaleString(LOCALE(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const kmhNum = (ms: number) => nl1(ms * 3.6);
-const int = (n: number) => Math.round(n).toLocaleString('nl-NL');
+const int = (n: number) => Math.round(n).toLocaleString(LOCALE());
 const hm = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}`;
 const hms = (sec: number) =>
   `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
@@ -269,7 +274,7 @@ const weightKg = () => {
   return v >= 30 && v <= 200 ? v : 75;
 };
 const dayLabel = (s: Session) =>
-  s.name || new Date(s.start).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+  s.name || new Date(s.start).toLocaleDateString(LOCALE(), { weekday: 'long', day: 'numeric', month: 'long' });
 
 export default function App() {
   return (
@@ -287,6 +292,15 @@ function AppRoot() {
     return saved && THEMES[saved] ? saved : DEFAULT_THEME;
   });
   const [route, setRoute] = useState<Route>({ name: 'home' });
+  const [intro, setIntro] = useState(() => {
+    if (getSetting('onboarded')) return false;
+    if (listSessions().length) {
+      setSetting('onboarded', '1'); // existing user: no intro
+      return false;
+    }
+    return true;
+  });
+  const [langTick, setLangTick] = useState(0); // bumped when the language changes: redraws everything
   const [styleTick, setStyleTick] = useState(0); // bumped when sun mode / auto dark change
   const [night, setNight] = useState(false);
   useEffect(() => {
@@ -374,9 +388,23 @@ function AppRoot() {
     );
 
   const home = () => setRoute({ name: 'home' });
+  if (intro)
+    return (
+      <ThemeContext.Provider value={theme}>
+        <View key={langTick} style={{ flex: 1, backgroundColor: theme.c.bg, paddingTop: insets.top || (RNStatusBar.currentHeight ?? 24), paddingBottom: insets.bottom }}>
+          <StatusBar style={theme.dark ? 'light' : 'dark'} />
+          <Intro
+            onDone={() => {
+              setSetting('onboarded', '1');
+              setIntro(false);
+            }}
+          />
+        </View>
+      </ThemeContext.Provider>
+    );
   return (
     <ThemeContext.Provider value={theme}>
-      <View style={{ flex: 1, backgroundColor: theme.c.bg, paddingTop: insets.top || (RNStatusBar.currentHeight ?? 24), paddingBottom: insets.bottom }}>
+      <View key={langTick} style={{ flex: 1, backgroundColor: theme.c.bg, paddingTop: insets.top || (RNStatusBar.currentHeight ?? 24), paddingBottom: insets.bottom }}>
         <StatusBar style={theme.dark ? 'light' : 'dark'} />
         <ScreenIn key={routeKey(route)} back={route.name === 'home' || (route.name === 'day' && route.dir === -1)}>
         {route.name === 'home' && (
@@ -425,7 +453,7 @@ function AppRoot() {
           </Deferred>
         )}
         {route.name === 'settings' && (
-          <SettingsScreen onBack={home} current={themeId} onChoose={chooseTheme} onStyle={() => setStyleTick((x) => x + 1)} />
+          <SettingsScreen onBack={home} current={themeId} onChoose={chooseTheme} onStyle={() => setStyleTick((x) => x + 1)} onLang={() => setLangTick((x) => x + 1)} />
         )}
         {route.name === 'season' && (
           <SeasonScreen
@@ -457,6 +485,95 @@ function AppRoot() {
   );
 }
 
+function collectDiag(): Diag {
+  const c = (Platform.constants ?? {}) as { Release?: string; Brand?: string; Model?: string; Manufacturer?: string };
+  let gps = '';
+  try {
+    const last = listSessions().find((x) => x.points > 20);
+    if (last) {
+      const gh = gpsHealth(getPointsSince(last.id, 0), Date.now(), false);
+      gps = `${gh.n} punten, mediaan ${Math.round(gh.medianSec)} s, ${gh.gapCount} onderbrekingen (${Math.round(gh.gapSec / 60)} min)`;
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    version: `${Application.nativeApplicationVersion ?? '?'} (${Application.nativeBuildVersion ?? '?'})`,
+    android: `${c.Release ?? '?'} (SDK ${Platform.Version})`,
+    device: `${c.Manufacturer ?? c.Brand ?? '?'} ${c.Model ?? ''}`.trim(),
+    battery: batteryAllowed() ? 'onbeperkt (gevraagd en toegestaan)' : batteryAsked() ? 'gevraagd, niet toegestaan' : 'niet ingesteld',
+    gps,
+    lang: getSetting('lang') ?? 'auto',
+  };
+}
+
+/** Two buttons: open a prefilled GitHub issue, or share the diagnosis text (no locations, no personal data). */
+function ReportProblem() {
+  const t = useTheme();
+  return (
+    <View>
+      <T size={14} style={{ lineHeight: 21 }}>
+        Werkt iets niet, of mis je iets? Meld het. In je melding komen alleen appversie, Android-versie, toestelmodel en de batterij- en GPS-status; nooit je locaties of dagen.
+      </T>
+      <View style={{ marginTop: 12 }}>
+        <Btn title="Meld op GitHub" onPress={() => Linking.openURL(issueUrl(collectDiag()))} />
+      </View>
+      <View style={{ marginTop: 8 }}>
+        <Btn title="Deel diagnose" kind="secondary" onPress={() => Share.share({ message: `SkiTracker diagnose\n${diagText(collectDiag())}` })} />
+      </View>
+      <T size={12} color={t.c.muted} style={{ marginTop: 8 }}>
+        Een GitHub-account is nodig om op GitHub te melden. Zonder account: deel de diagnose.
+      </T>
+    </View>
+  );
+}
+
+const INTRO_PAGES: { emoji: string; title: string; body: string }[] = [
+  {
+    emoji: '⛷️',
+    title: 'Je skidag, vanzelf bijgehouden',
+    body: 'Tik op Start bij de eerste lift en stop de telefoon weg. Afdalingen, liften, wachttijden en pistenamen worden vanzelf herkend. Alles blijft op je telefoon; er is geen account.',
+  },
+  {
+    emoji: '📍',
+    title: 'Locatie op de achtergrond',
+    body: 'Met het scherm uit of de app op de achtergrond moet SkiTracker je locatie blijven volgen, anders mist je dag stukken. Kies straks in het Android-scherm "Altijd toestaan". De locatie gaat nooit naar een server van ons.',
+  },
+  {
+    emoji: '🔋',
+    title: 'Batterij op Onbeperkt',
+    body: 'Sommige telefoons (Samsung, Xiaomi, OnePlus) zetten apps stil om batterij te sparen. Zet SkiTracker op Onbeperkt, dan stopt de opname niet midden op de piste.',
+  },
+];
+
+function Intro({ onDone }: { onDone: () => void }) {
+  const t = useTheme();
+  const [i, setI] = useState(0);
+  const pg = INTRO_PAGES[i];
+  const last = i === INTRO_PAGES.length - 1;
+  return (
+    <View style={{ flex: 1, backgroundColor: t.c.bg, padding: 24, justifyContent: 'center' }}>
+      <T style={{ fontSize: 64, textAlign: 'center' }}>{pg.emoji}</T>
+      <T kind="heading" size={24} style={{ textAlign: 'center', marginTop: 16 }}>
+        {pg.title}
+      </T>
+      <T size={16} color={t.c.muted} style={{ textAlign: 'center', marginTop: 12, lineHeight: 24 }}>
+        {pg.body}
+      </T>
+      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 24 }}>
+        {INTRO_PAGES.map((_, k) => (
+          <View key={k} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: k === i ? t.c.accent : t.c.border }} />
+        ))}
+      </View>
+      <View style={{ marginTop: 28, gap: 8 }}>
+        {last && <Btn title="Batterij instellen" kind="secondary" onPress={() => requestUnrestricted().then((r) => r === 'error' && openBatteryList())} />}
+        <Btn title={last ? 'Aan de slag' : 'Volgende'} onPress={() => (last ? onDone() : setI(i + 1))} />
+        {!last && <Btn title="Overslaan" kind="secondary" onPress={onDone} />}
+      </View>
+    </View>
+  );
+}
+
 // --- building blocks --------------------------------------------------------
 function T({
   children,
@@ -485,7 +602,7 @@ function T({
       adjustsFontSizeToFit={adjustsFontSizeToFit}
       style={[{ fontFamily: t.f[kind], fontSize: Math.round(size * (t.scale ?? 1)), color: color ?? t.c.text }, style]}
     >
-      {children}
+      {tc(children)}
     </Text>
   );
 }
@@ -495,7 +612,7 @@ function Sx({ k = 'body', style, children, numberOfLines }: { k?: 'body' | 'medi
   const t = useTheme();
   return (
     <Text allowFontScaling={false} numberOfLines={numberOfLines} style={[{ fontFamily: t.f[k] }, style]}>
-      {children}
+      {tc(children)}
     </Text>
   );
 }
@@ -1075,7 +1192,7 @@ function HomeScreen({
     ? 'Vandaag'
     : shown
       ? shown.name ||
-        (isToday(shown.start) ? 'Vandaag' : new Date(shown.start).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }))
+        (isToday(shown.start) ? 'Vandaag' : new Date(shown.start).toLocaleDateString(LOCALE(), { weekday: 'long', day: 'numeric', month: 'long' }))
       : 'Nog geen skidag';
   const unsavedBackup = useMemo(() => {
     const lb = lastBackupTime();
@@ -1820,7 +1937,7 @@ function ShareModal({ visible, onClose, analysis, title, subtitle, pistes }: { v
         </View>
         {variant === 'foto' && (
           <Text style={{ color: '#DDD', marginTop: 8, fontSize: 12, textAlign: 'center' }}>
-            {list.length === 0 ? "Je hebt geen foto gekozen. Tik op 'Foto kiezen'." : `Foto ${(pi % list.length) + 1} van ${list.length}`}
+            {tx(list.length === 0 ? "Je hebt geen foto gekozen. Tik op 'Foto kiezen'." : `Foto ${(pi % list.length) + 1} van ${list.length}`)}
           </Text>
         )}
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 12, width: rowW }}>
@@ -1871,7 +1988,7 @@ function DayScreen({
   const [menu, setMenu] = useState(false);
   const [tab, setTab] = useState<'overzicht' | 'verhaal' | 'afdalingen' | 'kaart' | 'weer'>('overzicht');
   const breaks = useMemo(() => findBreaks(a, area?.huts ?? []), [a, area]);
-  const gaps = useMemo(() => gpsGaps(points), [points]);
+  const gaps = useMemo(() => classifyGaps(points), [points]);
   const gh = useMemo(() => gpsHealth(points, Date.now(), false), [points]);
   const pisteColor = useCallback(
     (sg: { startTime: number }) => {
@@ -1953,7 +2070,7 @@ function DayScreen({
               <TextInput
                 value={name}
                 onChangeText={setName}
-                placeholder="Naam, bv. Lech dag 3"
+                placeholder={tx("Naam, bv. Lech dag 3")}
                 placeholderTextColor={t.c.muted}
                 style={{ flex: 1, backgroundColor: t.c.surface, color: t.c.text, borderRadius: 10, paddingHorizontal: 12, fontFamily: t.f.body, fontSize: 16, borderWidth: 1, borderColor: t.c.divider }}
                 autoFocus
@@ -2004,7 +2121,13 @@ function DayScreen({
           {`GPS-onderbreking: ${gaps
             .slice(0, 3)
             .map((g) => `${clock(g.from)}–${clock(g.to)}`)
-            .join(', ')}${gaps.length > 3 ? ` (+${gaps.length - 3})` : ''}. Toen is niets opgenomen: de opname was gestopt, of de telefoon zette de app stil (batterijbeheer).`}
+            .join(', ')}${gaps.length > 3 ? ` (+${gaps.length - 3})` : ''}. ${
+            gaps.every((g) => g.kind === 'indoors')
+              ? 'Je was toen op dezelfde plek: waarschijnlijk binnen (hut, restaurant) of in een gondel zonder GPS-ontvangst. Dat is normaal.'
+              : gaps.some((g) => g.kind === 'indoors')
+                ? 'Een deel daarvan op dezelfde plek (waarschijnlijk binnen zonder GPS-ontvangst). Bij de rest was je onderweg: een lange tunnel, of de telefoon zette de app stil (batterijbeheer).'
+                : 'Je was na afloop op een andere plek: een lange tunnel of gondel, of de telefoon zette de app stil (batterijbeheer).'
+          }`}
         </T>
       )}
       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -2283,7 +2406,7 @@ function DayScreen({
         analysis={a}
         pistes={sharePistes(a, matches)}
         title={dayLabel(session) + (part >= 0 && parts[part] ? ` · ${parts[part].name}` : '')}
-        subtitle={`${new Date(session.start).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })}${weather.w ? ` · ${weather.w.sky}, ${Math.round(weather.w.tempTop.avg)} °C boven` : ''}`}
+        subtitle={`${new Date(session.start).toLocaleDateString(LOCALE(), { day: 'numeric', month: 'long', year: 'numeric' })}${weather.w ? ` · ${weather.w.sky}, ${Math.round(weather.w.tempTop.avg)} °C boven` : ''}`}
       />
       <ActionMenu
         visible={menu}
@@ -2467,7 +2590,7 @@ function PisteHistory({ name, history, current, mine }: { name: string; history:
         .filter((x) => x.kind === 'run')
         .reduce<Segment | null>((m, x) => (Math.abs(x.startTime - r.start_t) < Math.abs((m?.startTime ?? Infinity) - r.start_t) ? x : m), null);
       if (!sg || Math.abs(sg.startTime - r.start_t) > 180000) return Alert.alert('Niet gevonden', 'Die afdaling kon niet meer worden teruggevonden.');
-      const when = (ms: number) => `${new Date(ms).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })} ${clock(ms)}`;
+      const when = (ms: number) => `${new Date(ms).toLocaleDateString(LOCALE(), { day: 'numeric', month: 'short' })} ${clock(ms)}`;
       setGhost(buildGhostHtml(ghostRun(`deze (${when(current)})`, mine), ghostRun(when(r.start_t), other.points.slice(sg.start, sg.end + 1)), t));
     } catch (e) {
       Alert.alert('Vergelijken mislukt', e instanceof Error ? e.message : String(e));
@@ -2510,7 +2633,7 @@ function PisteHistory({ name, history, current, mine }: { name: string; history:
           return (
             <Pressable key={r.start_t} disabled={me} onPress={() => openGhost(r)} style={({ pressed }) => ({ flexDirection: 'row', paddingVertical: 8, borderTopWidth: 1, borderColor: t.c.divider, opacity: pressed ? 0.6 : 1 })}>
               <T kind={kind} size={14} color={col} style={{ flex: 1 }} numberOfLines={1}>
-                {`${new Date(r.start_t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })} ${clock(r.start_t)}${me ? ' · deze' : ''}${r === bestAvg && history.length > 1 ? ' 🏆' : ''}`}
+                {`${new Date(r.start_t).toLocaleDateString(LOCALE(), { day: 'numeric', month: 'short' })} ${clock(r.start_t)}${me ? ' · deze' : ''}${r === bestAvg && history.length > 1 ? ' 🏆' : ''}`}
               </T>
               <T kind={kind} size={14} color={col} style={{ width: 60, textAlign: 'right' }}>
                 {duration(r.duration)}
@@ -2550,7 +2673,7 @@ function PisteHistory({ name, history, current, mine }: { name: string; history:
 
 const fmtRecord = (r: RecordItem) =>
   r.unit === 'km/u' || r.unit === 'km' ? `${nl1(r.value)} ${r.unit}` : `${int(r.value)}${r.unit ? ` ${r.unit}` : ''}`;
-const shortDate = (t: number) => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+const shortDate = (t: number) => new Date(t).toLocaleDateString(LOCALE(), { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Stars, snow, who you skied with and a few words for one day (saved as you type). */
 function NoteCard({ id }: { id: number }) {
@@ -2579,11 +2702,11 @@ function NoteCard({ id }: { id: number }) {
           <Chip key={w} on={n.snow.includes(w)} title={w} onPress={() => update({ snow: n.snow.includes(w) ? n.snow.filter((x) => x !== w) : [...n.snow, w] })} />
         ))}
       </View>
-      <TextInput value={n.who} onChangeText={(v) => update({ who: v })} placeholder="Met wie? (bv. Sanne, Tom)" placeholderTextColor={t.c.muted} style={input} />
+      <TextInput value={n.who} onChangeText={(v) => update({ who: v })} placeholder={tx("Met wie? (bv. Sanne, Tom)")} placeholderTextColor={t.c.muted} style={input} />
       <TextInput
         value={n.text}
         onChangeText={(v) => update({ text: v })}
-        placeholder="Notitie: hoe was het?"
+        placeholder={tx("Notitie: hoe was het?")}
         placeholderTextColor={t.c.muted}
         multiline
         style={[input, { minHeight: 70, textAlignVertical: 'top' }]}
@@ -2771,7 +2894,7 @@ function ClosuresModal({ visible, area, onClose, onChange }: { visible: boolean;
         <T size={14} color={t.c.muted} style={{ marginTop: 4 }}>
           Zet een lift of piste op dicht en de routeplanner en de navigatie naar je hotel gaan eromheen. Dit geldt alleen vandaag; morgen staat alles weer open.
         </T>
-        <TextInput value={q} onChangeText={setQ} placeholder="Zoek een lift of piste" placeholderTextColor={t.c.muted} style={inputStyle(t, { marginTop: 12 })} />
+        <TextInput value={q} onChangeText={setQ} placeholder={tx("Zoek een lift of piste")} placeholderTextColor={t.c.muted} style={inputStyle(t, { marginTop: 12 })} />
         <ScrollView style={{ flex: 1, marginTop: 8 }} keyboardShouldPersistTaps="handled">
           <SectionTitle>Liften</SectionTitle>
           {lifts.length === 0 && <T size={14} color={t.c.muted}>Geen liften gevonden.</T>}
@@ -3103,7 +3226,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
       <TextInput
         value={query}
         onChangeText={setQuery}
-        placeholder="Zoek een piste, lift of hut…"
+        placeholder={tx("Zoek een piste, lift of hut…")}
         placeholderTextColor={t.c.muted}
         style={inputStyle(t, { marginTop: 12 })}
       />
@@ -3408,7 +3531,7 @@ function NavScreen({ onBack }: { onBack: () => void }) {
   buzzRef.current = buzz;
   const [pocket, setPocket] = useState(false);
   const say = useCallback((text: string, kind: 'pre' | 'now' | 'off' | 'arrive' | 'info' = 'info') => {
-    if (voiceRef.current) Speech.speak(text, { language: 'nl-NL', rate: 1.0 });
+    if (voiceRef.current) Speech.speak(tx(text), { language: LOCALE(), rate: 1.0 });
     // vibration, for a phone on silent in your pocket: 1 long = soon, 3 short = now, 2 long = off the route
     if (buzzRef.current && kind !== 'info') Vibration.vibrate(BUZZ[kind]);
   }, []);
@@ -3648,7 +3771,7 @@ function NavScreen({ onBack }: { onBack: () => void }) {
               setVoice(v);
               setSetting('navVoice', v ? '1' : '0');
               if (!v) Speech.stop();
-              else Speech.speak('Gesproken aanwijzingen aan.', { language: 'nl-NL' });
+              else Speech.speak(tx('Gesproken aanwijzingen aan.'), { language: LOCALE() });
             }}
           />
           <Btn
@@ -3672,7 +3795,7 @@ function NavScreen({ onBack }: { onBack: () => void }) {
           style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 30 }}
         >
           <Text style={{ color: '#3A3A3A', fontSize: 15, textAlign: 'center' }}>
-            {'Zakmodus: navigatie loopt door en trilt bij elke aanwijzing.\n1 lang = straks · 3 kort = nu · 2 lang = afgeweken\n\nHoud 1,5 s vast om terug te gaan.'}
+            {'Zakmodus: navigatie loopt door en trilt bij elke aanwijzing.\n1 lang = straks · 3 kort = nu · 2 lang = afgeweken\n\nHoud 1,5 s vast om terug te gaan.'.split('\n').map(tx).join('\n')}
           </Text>
         </Pressable>
       )}
@@ -4289,7 +4412,7 @@ function DayStrip({
       ? 'Vandaag'
       : new Date(x.start).toDateString() === yesterday
         ? 'Gisteren'
-        : new Date(x.start).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+        : new Date(x.start).toLocaleDateString(LOCALE(), { weekday: 'short', day: 'numeric', month: 'short' });
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12, marginHorizontal: -20 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
       {sessions.map((x) => {
@@ -4713,7 +4836,7 @@ function PhotoViewer({ state }: { state: PhotoState }) {
         {cur && (
           <>
             <Image source={{ uri: cur.uri }} style={{ width: '100%', aspectRatio: cur.width && cur.height ? cur.width / cur.height : 0.75, maxHeight: '80%' }} resizeMode="contain" />
-            <Text style={{ color: '#FFFFFF', textAlign: 'center', marginTop: 12, fontSize: 14 }}>{`${clock(cur.t)} · tik om te sluiten`}</Text>
+            <Text style={{ color: '#FFFFFF', textAlign: 'center', marginTop: 12, fontSize: 14 }}>{tx(`${clock(cur.t)} · tik om te sluiten`)}</Text>
           </>
         )}
       </Pressable>
@@ -4941,7 +5064,7 @@ function TomorrowCard({ day }: { day: Analysis }) {
   }, [top, st.maxAlt, st.minAlt]);
   if (!w) return null;
   const x = w.w;
-  const date = new Date(`${w.date}T12:00:00`).toLocaleDateString('nl-NL', { weekday: 'long' });
+  const date = new Date(`${w.date}T12:00:00`).toLocaleDateString(LOCALE(), { weekday: 'long' });
   return (
     <>
       <SectionTitle>{`Morgen (${date})`}</SectionTitle>
@@ -5187,7 +5310,7 @@ function TripScreen({ tripKey, onBack, onOpen }: { tripKey: string; onBack: () =
             onChangeText={setName}
             autoFocus
             onSubmitEditing={save}
-            placeholder="Bv. Val Gardena 2026"
+            placeholder={tx("Bv. Val Gardena 2026")}
             placeholderTextColor={t.c.muted}
             style={inputStyle(t, { flex: 1 })}
           />
@@ -5243,7 +5366,7 @@ function TripScreen({ tripKey, onBack, onOpen }: { tripKey: string; onBack: () =
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <View style={{ flex: 1 }}>
                   <T kind="semibold" size={16} style={{ textTransform: 'capitalize' }}>
-                    {d.name || new Date(d.start).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'short' })}
+                    {d.name || new Date(d.start).toLocaleDateString(LOCALE(), { weekday: 'long', day: 'numeric', month: 'short' })}
                   </T>
                   <T size={12} color={t.c.muted}>
                     {`${d.stats.runs} afdalingen · ${nl1(d.stats.skiDistance / 1000)} km · top ${kmhNum(d.stats.maxSpeed)} km/u${d.id === best.id && trip.days.length > 1 ? ' · beste dag' : ''}`}
@@ -5441,7 +5564,7 @@ function OfflineSection() {
         <TextInput
           value={q}
           onChangeText={setQ}
-          placeholder="Zoek een plaats"
+          placeholder={tx("Zoek een plaats")}
           placeholderTextColor={t.c.muted}
           onSubmitEditing={search}
           returnKeyType="search"
@@ -5465,7 +5588,7 @@ function OfflineSection() {
                   {a.name ?? `Rond ${a.lat.toFixed(2)}, ${a.lon.toFixed(2)}`}
                 </T>
                 <T size={12} color={t.c.muted}>
-                  {`${a.pistes} pistes · ${a.lifts} liften · ${nl1(a.bytes / 1e6)} MB · ${new Date(a.fetched).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}`}
+                  {`${a.pistes} pistes · ${a.lifts} liften · ${nl1(a.bytes / 1e6)} MB · ${new Date(a.fetched).toLocaleDateString(LOCALE(), { day: 'numeric', month: 'short' })}`}
                 </T>
               </View>
               <Pressable onPress={() => remove(a)} hitSlop={10} accessibilityLabel="Verwijder gebied">
@@ -5612,7 +5735,7 @@ function GroupTitle({ icon, title, sub }: { icon: string; title: string; sub?: s
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <T size={16}>{icon}</T>
         <T kind="semibold" size={12} color={t.c.muted} style={{ letterSpacing: 1.2 }}>
-          {title.toUpperCase()}
+          {tx(title).toUpperCase()}
         </T>
         <View style={{ flex: 1, height: 1, backgroundColor: t.c.divider }} />
       </View>
@@ -5649,16 +5772,58 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** Language: follow the phone, or choose Dutch or English. */
+function LanguagePicker({ onChange }: { onChange: () => void }) {
+  const t = useTheme();
+  const [cur, setCur] = useState(langSetting());
+  const opts: [LangSetting, string][] = [
+    ['auto', 'Automatisch'],
+    ['nl', 'Nederlands'],
+    ['en', 'English'],
+  ];
+  return (
+    <Card style={{ marginTop: 12 }}>
+      <T kind="semibold" size={16}>
+        Taal
+      </T>
+      <T size={13} color={t.c.muted} style={{ marginTop: 2 }}>
+        Automatisch volgt de taal van je telefoon.
+      </T>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+        {opts.map(([k, name]) => (
+          <Pressable
+            key={k}
+            accessibilityRole="button"
+            onPress={() => {
+              setSetting('lang', k);
+              setLang(k);
+              setCur(k);
+              onChange();
+            }}
+            style={{ flex: 1, minHeight: 44, borderRadius: t.radius, alignItems: 'center', justifyContent: 'center', backgroundColor: cur === k ? t.c.primary : t.c.secondary, paddingHorizontal: 6 }}
+          >
+            <T kind="semibold" size={14} color={cur === k ? t.c.onPrimary : t.c.onSecondary}>
+              {name}
+            </T>
+          </Pressable>
+        ))}
+      </View>
+    </Card>
+  );
+}
+
 function SettingsScreen({
   onBack,
   current,
   onChoose,
   onStyle,
+  onLang,
 }: {
   onBack: () => void;
   current: ThemeId;
   onChoose: (id: ThemeId) => void;
   onStyle: () => void;
+  onLang: () => void;
 }) {
   const t = useTheme();
   return (
@@ -5695,6 +5860,7 @@ function SettingsScreen({
           onChange={onStyle}
         />
       </Card>
+      <LanguagePicker onChange={onLang} />
 
       <GroupTitle icon="⏺️" title="Opnemen" sub="Starten, stoppen en GPS." />
       <RecordingSection />
@@ -5760,6 +5926,9 @@ function SettingsScreen({
           <T size={12} color={t.c.muted} style={{ marginTop: 10 }}>
             Stappen per merk staan op dontkillmyapp.com.
           </T>
+        </Fold>
+        <Fold title="Meld een probleem">
+          <ReportProblem />
         </Fold>
         <Fold title="Privacy en gegevens">
           <T size={14} style={{ lineHeight: 21 }}>

@@ -46,3 +46,26 @@ export function gpsHealth(points: { t: number }[], now: number, recording: boole
   }
   return { n: points.length, medianSec: median(d), longestGapSec: longest, gapCount, gapSec, recentMedianSec, ageSec, level };
 }
+
+const hav = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+
+export type GapKind = 'indoors' | 'moved';
+/**
+ * Splits the gaps (>= minSec without a point) by where you were before and after: within `nearM` metres of the same spot
+ * means you most likely stood inside (hut, restaurant, gondola cabin) with no GPS reception; further apart means you moved
+ * without being recorded (long tunnel, or the phone stopped the app).
+ */
+export function classifyGaps(points: { t: number; lat: number; lon: number }[], minSec = 90, nearM = 150): { from: number; to: number; distM: number; kind: GapKind }[] {
+  const out: { from: number; to: number; distM: number; kind: GapKind }[] = [];
+  for (let i = 1; i < points.length; i++) {
+    if (points[i].t - points[i - 1].t < minSec * 1000) continue;
+    const distM = hav(points[i - 1], points[i]);
+    out.push({ from: points[i - 1].t, to: points[i].t, distM, kind: distM <= nearM ? 'indoors' : 'moved' });
+  }
+  return out.sort((a, b) => b.to - b.from - (a.to - a.from));
+}

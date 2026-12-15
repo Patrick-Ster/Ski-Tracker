@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Holidays ("trips"): ski days close together in time, with summed numbers and one merged track.
 // Pure functions, tested in scripts/round6-test.ts.
+import { LOCALE } from './i18n';
 import type { Analysis, DayStats } from './analysis';
 
 export type TripDay = { id: number; start: number; end: number | null; name: string | null; stats: DayStats };
@@ -88,7 +89,7 @@ export function mergeAnalyses(list: Analysis[]): Analysis {
 export function tripRange(start: number, end: number): string {
   const a = new Date(start);
   const b = new Date(end);
-  const m = (d: Date) => d.toLocaleDateString('nl-NL', { month: 'short' }).replace('.', '');
+  const m = (d: Date) => d.toLocaleDateString(LOCALE(), { month: 'short' }).replace('.', '');
   if (a.toDateString() === b.toDateString()) return `${a.getDate()} ${m(a)}`;
   if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return `${a.getDate()}–${b.getDate()} ${m(b)}`;
   return `${a.getDate()} ${m(a)} – ${b.getDate()} ${m(b)}`;

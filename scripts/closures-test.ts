@@ -70,6 +70,6 @@ check('red piste closed: not in the route', !!noRot && !noRot.legs.some((l) => l
 
 // the map page shows the hours
 const html = buildPisteMapHtml({ ...area, lifts: [{ ...area.lifts[0], hours: 'Dec-Apr Mo-Su 08:30-16:30' }, area.lifts[1]] }, THEMES.gletsjer);
-check('hours in lift popup', html.includes('dec-apr ma-zo 08:30-16:30') && html.includes("'<br>Open: '"), 'present');
+check('hours in lift popup', html.includes('dec-apr ma-zo 08:30-16:30') && html.includes("tr('Open: ')"), 'present');
 console.log(ok ? 'PASS' : 'FAIL');
 process.exit(ok ? 0 : 1);

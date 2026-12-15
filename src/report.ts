@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Day report shown as a notification when a ski day is stopped (pure text part).
+import { LOCALE } from './i18n';
 import type { Analysis } from './analysis';
 import type { PisteRecord } from './pisteRecords';
 
-const nl1 = (n: number) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const int = (n: number) => Math.round(n).toLocaleString('nl-NL');
+const nl1 = (n: number) => n.toLocaleString(LOCALE(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const int = (n: number) => Math.round(n).toLocaleString(LOCALE());
 
 /** Title and body, or null for a day without runs. */
 export function dayReport(a: Analysis, records: PisteRecord[] = []): { title: string; body: string } | null {

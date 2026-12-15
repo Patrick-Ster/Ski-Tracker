@@ -74,6 +74,10 @@ jobs:
         run: npx tsx scripts/aimap-test.ts
       - name: Test GPS health
         run: npx tsx scripts/gpshealth-test.ts
+      - name: Test problem report
+        run: npx tsx scripts/diagnose-test.ts
+      - name: Test translations
+        run: npx tsx scripts/i18n-test.ts
 
       - name: Set version
         run: |

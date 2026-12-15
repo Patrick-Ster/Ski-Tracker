@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
+import { t as tr } from '../i18n';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Line, Polygon, Polyline, Text as SvgText } from 'react-native-svg';
@@ -57,7 +58,7 @@ export default function SpeedTimeline({ analysis, height = 140 }: { analysis: An
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height }} {...(ok ? scrub.handlers : {})}>
       {content ?? (
-        <Text style={{ color: t.c.muted, fontFamily: t.f.body, paddingTop: 20, textAlign: 'center' }}>Nog te weinig data voor een snelheidsprofiel.</Text>
+        <Text style={{ color: t.c.muted, fontFamily: t.f.body, paddingTop: 20, textAlign: 'center' }}>{tr('Nog te weinig data voor een snelheidsprofiel.')}</Text>
       )}
       {i >= 0 && scrub.x != null && (
         <>

@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
+import { initI18n } from './i18n';
 import * as SQLite from 'expo-sqlite';
 import type { Point } from './analysis';
 
@@ -255,3 +256,6 @@ export function sessionOverlaps(start: number, end: number): boolean {
     )!.n > 0
   );
 }
+
+// UI language reads its setting from here (lazily, on first use)
+initI18n(getSetting);

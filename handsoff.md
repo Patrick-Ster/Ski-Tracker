@@ -835,6 +835,13 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Besluit gebruiker: voorlopig niet verder (weinig gebruikers). 4 runs mislukt door Overpass; de maandelijkse schedule is uitgezet (alleen handmatig starten). App gebruikt Overpass als voorheen.
 - Voor later (veel gebruikers of betaald): Geofabrik-pbf-extracts filteren in de Action in plaats van Overpass (zie vorige updates). De app-kant (areaCache, dekking in de index) staat al klaar.
 
+## Update: melden, GPS-gaten, intro en Engels (nog niet gebouwd)
+- **Meld een probleem** (Instellingen → Hulp): knop 'Meld op GitHub' opent een issue met voorgevulde diagnose (appversie, Android, toestel, batterij, GPS-status; nooit locaties) en 'Deel diagnose' via het deelmenu. `src/diagnose.ts`, `scripts/diagnose-test.ts`.
+- **GPS-onderbrekingen**: `classifyGaps` in `src/gpsHealth.ts` kijkt of je voor en na de onderbreking op dezelfde plek (≤150 m) was. Dan zegt het dagscherm 'waarschijnlijk binnen of in een gondel, normaal'; anders blijft de tekst over tunnel/batterijbeheer. Test in `gpshealth-test.ts`.
+- **Intro** bij eerste start (3 schermen: wat de app doet, locatie op de achtergrond, batterij Onbeperkt; overslaan kan). Instelling `onboarded`; bestaande gebruikers met dagen zien hem niet.
+- **Engels**: taalkeuze Automatisch / Nederlands / English (Instellingen → Weergave). Automatisch volgt de telefoontaal (nl → Nederlands, rest → Engels). Aanpak: de tekst in de code blijft Nederlands; `t()` in `src/i18n.ts` vertaalt bij het tonen via `src/en.ts` (sleutel = Nederlandse tekst, ±560 exact + ±170 patronen met {0}/{1}). Tekst zonder vertaling blijft Nederlands. Toegepast op T/Sx (alle tekst), knoppen, placeholders, Alert (via `src/i18nNative.ts`), meldingen, gesproken navigatie, deelkaart, grafieklabels en de drie kaartpagina's (`src/enHtml.ts`). Datums en getallen volgen `LOCALE()` (en-GB / nl-NL). Taalwissel hertekent de hele app. Test: `scripts/i18n-test.ts` (in CI).
+- Geverifieerd: tsc, alle scripts/*-test (ook round8/closures na kleine aanpassing), `expo export`, syntaxcheck van de drie WebView-pagina's. Niet op een toestel geprobeerd.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

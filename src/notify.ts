@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Local notifications: "you forgot to stop" reminder and (optional, off by default) a short message after each run.
+import { LOCALE, t } from './i18n';
 import type { PisteRecord } from './pisteRecords';
 import { uvPlan, uvToday } from './uv';
 import { dayReport } from './report';
@@ -34,7 +35,7 @@ const NAV_CHANNEL = 'skitracker-nav';
 export async function showNavStep(title: string, body: string): Promise<void> {
   await Notifications.scheduleNotificationAsync({
     identifier: 'nav-step',
-    content: { title, body, sticky: true, autoDismiss: false, ...(Platform.OS === 'android' ? { channelId: NAV_CHANNEL } : {}) },
+    content: { title: t(title), body: t(body), sticky: true, autoDismiss: false, ...(Platform.OS === 'android' ? { channelId: NAV_CHANNEL } : {}) },
     trigger: null,
   }).catch(() => null);
 }
@@ -49,7 +50,7 @@ export async function requestNotificationPermission(): Promise<boolean> {
 
 export async function show(title: string, body: string) {
   await Notifications.scheduleNotificationAsync({
-    content: { title, body, ...(Platform.OS === 'android' ? { channelId: CHANNEL } : {}) },
+    content: { title: t(title), body: t(body), ...(Platform.OS === 'android' ? { channelId: CHANNEL } : {}) },
     trigger: null,
   }).catch(() => {});
 }
@@ -100,7 +101,7 @@ export async function onNewPoints(sessionId: number, pts: Point[]): Promise<void
   const count = Number(getSetting(key('runCount')) ?? 0) + fresh.length;
   setSetting(key('runCount'), String(count));
   setSetting(key('runNotified'), String(run.startTime));
-  const kmh = (run.maxSpeed * 3.6).toLocaleString('nl-NL', { maximumFractionDigits: 1 });
+  const kmh = (run.maxSpeed * 3.6).toLocaleString(LOCALE(), { maximumFractionDigits: 1 });
   await show(`Afdaling ${count}`, `Top ${kmh} km/u · ${Math.round(run.vertical)} m omlaag · ${Math.round(run.duration / 60)} min`);
 }
 
@@ -110,8 +111,8 @@ export async function scheduleMorning(): Promise<void> {
   if (!settingOn('morningReminder', true)) return;
   const id = await Notifications.scheduleNotificationAsync({
     content: {
-      title: 'Goedemorgen! Gaan we skiën?',
-      body: 'Tik hier om de opname te starten.',
+      title: t('Goedemorgen! Gaan we skiën?'),
+      body: t('Tik hier om de opname te starten.'),
       data: { action: 'start' },
       ...(Platform.OS === 'android' ? { channelId: CHANNEL } : {}),
     },
@@ -144,7 +145,7 @@ export async function uvCheck(lat: number, lon: number): Promise<void> {
     if (plan.now) await show(plan.now.title, plan.now.body);
     if (plan.later)
       await Notifications.scheduleNotificationAsync({
-        content: { title: 'Zonnebrand', body: plan.laterBody, ...(Platform.OS === 'android' ? { channelId: CHANNEL } : {}) },
+        content: { title: t('Zonnebrand'), body: t(plan.laterBody), ...(Platform.OS === 'android' ? { channelId: CHANNEL } : {}) },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: plan.later },
       }).catch(() => null);
   } catch {
@@ -168,7 +169,7 @@ export async function showDayReport(sessionId: number): Promise<void> {
   const r = dayReport(analyse(getPoints(sessionId)), records);
   if (!r) return;
   await Notifications.scheduleNotificationAsync({
-    content: { title: r.title, body: r.body, data: { action: 'open', id: sessionId }, ...(Platform.OS === 'android' ? { channelId: CHANNEL } : {}) },
+    content: { title: t(r.title), body: t(r.body), data: { action: 'open', id: sessionId }, ...(Platform.OS === 'android' ? { channelId: CHANNEL } : {}) },
     trigger: null,
   }).catch(() => null);
 }

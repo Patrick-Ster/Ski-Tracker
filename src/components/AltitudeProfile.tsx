@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
+import { t as tr } from '../i18n';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, Line, LinearGradient, Polygon, Polyline, Stop, Text as SvgText } from 'react-native-svg';
@@ -102,7 +103,7 @@ export default function AltitudeProfile({
   const i = scrub.x != null && ok ? indexAt(analysis, points[0].t + ((scrub.x - padL) / Math.max(1, w)) * (points[points.length - 1].t - points[0].t)) : -1;
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height }} {...(ok ? scrub.handlers : {})}>
-      {content ?? <Text style={[styles.empty, { color: t.c.muted, fontFamily: t.f.body }]}>Nog te weinig data voor een hoogteprofiel.</Text>}
+      {content ?? <Text style={[styles.empty, { color: t.c.muted, fontFamily: t.f.body }]}>{tr('Nog te weinig data voor een hoogteprofiel.')}</Text>}
       {i >= 0 && scrub.x != null && (
         <>
           <Svg width={width} height={height} style={{ position: 'absolute' }} pointerEvents="none">

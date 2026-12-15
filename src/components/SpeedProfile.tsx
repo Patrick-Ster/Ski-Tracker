@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
+import { LOCALE } from '../i18n';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Line, Polygon, Polyline, Text as SvgText } from 'react-native-svg';
@@ -49,7 +50,7 @@ export default function SpeedProfile({ data, height = 170 }: { data: { d: number
         ))}
         {kmTicks.map((d) => (
           <SvgText key={`d${d}`} x={x(d)} y={height - 4} fontSize={10} fill={t.c.muted} fontFamily={t.f.body} textAnchor="middle">
-            {d >= 1000 ? `${(d / 1000).toLocaleString('nl-NL')} km` : `${d} m`}
+            {d >= 1000 ? `${(d / 1000).toLocaleString(LOCALE())} km` : `${d} m`}
           </SvgText>
         ))}
         <Polygon points={`${padL},${y(0)} ${pts.join(' ')} ${padL + w},${y(0)}`} fill={t.c.profileFill} />

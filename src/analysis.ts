@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Pure analysis functions: no React Native imports, so they can be tested in Node.
+import { LOCALE } from './i18n';
 import { geoidHeight } from './geoid';
 
 export type Point = {
@@ -743,7 +744,7 @@ export function speedProfile(a: Analysis, seg: Segment): { d: number; v: number 
 // --- formatting helpers ---------------------------------------------------
 export const kmh = (ms: number) => `${(ms * 3.6).toFixed(1)} km/u`;
 export const km = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`);
-export const meters = (m: number) => `${Math.round(m).toLocaleString('nl-NL')} m`;
+export const meters = (m: number) => `${Math.round(m).toLocaleString(LOCALE())} m`;
 export function duration(sec: number): string {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
@@ -751,4 +752,4 @@ export function duration(sec: number): string {
   return h > 0 ? `${h}u ${String(m).padStart(2, '0')}m` : `${m}m ${String(s).padStart(2, '0')}s`;
 }
 export const clock = (t: number) =>
-  new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  new Date(t).toLocaleTimeString(LOCALE(), { hour: '2-digit', minute: '2-digit' });

@@ -2,6 +2,7 @@
 // Leaflet page for the piste map: every piste, lift and hut of a ski area, your position and a route.
 // The app talks to it with injected calls (setPos, setStart, setRoute, focus) and gets taps back
 // as postMessage ({dest}, {start}). Pure function, tested in a browser.
+import { htmlDict, t as trs } from './i18n';
 import type { Theme } from './theme';
 import type { OsmArea } from './pistes';
 import { DIFF_WORD } from './pistes';
@@ -24,7 +25,9 @@ export function buildPisteMapHtml(area: OsmArea, t: Theme): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <style>${LEAFLET_CSS}</style>
-<script>${LEAFLET_JS}</script>
+<script>
+var TRD=${JSON.stringify(htmlDict())};function tr(s){return TRD.hasOwnProperty(s)?TRD[s]:s}
+${LEAFLET_JS}</script>
 <style>
 html,body,#m{margin:0;height:100%;background:${t.c.surface};font-family:sans-serif}
 #off{position:absolute;top:40%;width:100%;text-align:center;color:${t.c.muted}}
@@ -47,7 +50,7 @@ html,body,#m{margin:0;height:100%;background:${t.c.surface};font-family:sans-ser
 .pop button.sec{background:#E8ECEF;color:#111}
 .stop div{min-width:22px;height:22px;padding:0 3px;border-radius:11px;border:2px solid #fff;background:${t.c.accent};color:${t.dark ? '#06222E' : '#FFFFFF'};font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 </style></head>
-<body><div id="m"></div><div id="off">Kaart kon niet laden.</div>
+<body><div id="m"></div><div id="off">${trs('Kaart kon niet laden.')}</div>
 <div class="bar" id="bases"></div><div class="bar" id="me"><button id="meb">◎</button></div><div id="legend"></div>
 <script>
 var d=${data};
@@ -75,7 +78,7 @@ function bearing(a,b){var y=Math.sin((b[1]-a[1])*Math.PI/180)*Math.cos(b[0]*Math
 function len(g){var s=0;for(var i=1;i<g.length;i++)s+=m.distance(g[i-1],g[i]);return s}
 d.pistes.forEach(function(p,i){
  var c=d.diff[p.d]||d.diff.unknown, off=p.d==='freeride'||p.d==='extreme';
- var html=popup('<b>'+esc(p.n||'Piste zonder naam')+'</b>'+(p.w?'<br>'+esc(p.w):'')+(off?'<br>Buiten de piste, niet in routes':'<button onclick="post({dest:{t:\\'p\\',i:'+i+'}});m.closePopup()">Route naar begin van deze piste</button>'));
+ var html=popup('<b>'+esc(p.n||tr('Piste zonder naam'))+'</b>'+(p.w?'<br>'+esc(p.w):'')+(off?'<br>'+tr('Buiten de piste, niet in routes'):'<button onclick="post({dest:{t:\\'p\\',i:'+i+'}});m.closePopup()">'+tr('Route naar begin van deze piste')+'</button>'));
  p.a.forEach(function(g){L.polygon(g,{color:c,weight:1,opacity:.5,fillColor:c,fillOpacity:.12,bubblingMouseEvents:false}).bindPopup(html).addTo(vec)});
  var longest=null,ll=0;
  p.l.forEach(function(g){L.polyline(g,{color:c,weight:4,opacity:.75,dashArray:off?'4 6':null,bubblingMouseEvents:false}).bindPopup(html).addTo(vec);
@@ -87,21 +90,21 @@ d.pistes.forEach(function(p,i){
  if(p.n&&longest){var mid=longest[Math.floor(longest.length/2)];L.tooltip({permanent:true,direction:'center',className:'lbl',interactive:false}).setLatLng(mid).setContent(esc(p.n)).addTo(labels)}
 });
 d.lifts.forEach(function(l,i){
- var html=popup('<b>'+esc(l.n)+'</b><br>Lift'+(l.h?'<br>Open: '+esc(l.h):'')+'<button onclick="post({dest:{t:\\'l\\',i:'+i+'}});m.closePopup()">Route naar deze lift</button>');
+ var html=popup('<b>'+esc(l.n)+'</b><br>'+tr('Lift')+(l.h?'<br>'+tr('Open: ')+esc(l.h):'')+'<button onclick="post({dest:{t:\\'l\\',i:'+i+'}});m.closePopup()">'+tr('Route naar deze lift')+'</button>');
  l.l.forEach(function(g){L.polyline(g,{color:d.liftLine,weight:3,opacity:.9,dashArray:'2 5',bubblingMouseEvents:false}).bindPopup(html).addTo(vec);
   if(g.length>1){var mid=g[Math.floor(g.length/2)];L.tooltip({permanent:true,direction:'center',className:'lbl',interactive:false}).setLatLng(mid).setContent('🚡 '+esc(l.n)).addTo(labels)}});
 });
 d.huts.forEach(function(h,i){L.circleMarker([h[0],h[1]],{radius:7,color:'#FFFFFF',weight:2,fillColor:h[3]==='hut'?'#8B5A2B':'#E08A00',fillOpacity:1,bubblingMouseEvents:false})
- .bindPopup(popup('<b>'+esc(h[2])+'</b><br>'+(h[3]==='hut'?'Berghut':h[3]==='cafe'?'Café':h[3]==='bar'?'Bar':'Restaurant')+'<button onclick="post({dest:{t:\\'h\\',i:'+i+'}});m.closePopup()">Route hierheen</button>')).addTo(vec)});
-m.attributionControl.addAttribution('Pistes © OpenStreetMap-bijdragers (ODbL)');
+ .bindPopup(popup('<b>'+esc(h[2])+'</b><br>'+(h[3]==='hut'?tr('Berghut'):h[3]==='cafe'?'Café':h[3]==='bar'?'Bar':'Restaurant')+'<button onclick="post({dest:{t:\\'h\\',i:'+i+'}});m.closePopup()">Route hierheen</button>')).addTo(vec)});
+m.attributionControl.addAttribution(tr('Pistes © OpenStreetMap-bijdragers (ODbL)'));
 function zoomed(){var z=m.getZoom();if(z>=15){labels.addTo(m);arrows.addTo(m)}else{m.removeLayer(labels);m.removeLayer(arrows)}}
 m.on('zoomend',zoomed);
 // tap on an empty spot: route to here, or plan from here
 m.on('click',function(e){var a=+e.latlng.lat.toFixed(5),o=+e.latlng.lng.toFixed(5);
- L.popup().setLatLng(e.latlng).setContent(popup('<button onclick="post({dest:{t:\\'pt\\',a:'+a+',o:'+o+'}});m.closePopup()">Route hierheen</button><button class="sec" onclick="post({start:['+a+','+o+']});m.closePopup()">Start hier</button>')).openOn(m)});
-document.getElementById('legend').innerHTML=[['novice','groen'],['easy','blauw'],['intermediate','rood'],['advanced','zwart']].map(function(x){return '<div><i style="background:'+d.diff[x[0]]+'"></i>'+x[1]+'</div>'}).join('')+'<div><i style="background:'+d.liftLine+';height:2px"></i>lift</div>';
+ L.popup().setLatLng(e.latlng).setContent(popup('<button onclick="post({dest:{t:\\'pt\\',a:'+a+',o:'+o+'}});m.closePopup()">'+tr('Route hierheen')+'</button><button class="sec" onclick="post({start:['+a+','+o+']});m.closePopup()">'+tr('Start hier')+'</button>')).openOn(m)});
+document.getElementById('legend').innerHTML=[['novice','groen'],['easy','blauw'],['intermediate','rood'],['advanced','zwart']].map(function(x){return '<div><i style="background:'+d.diff[x[0]]+'"></i>'+tr(x[1])+'</div>'}).join('')+'<div><i style="background:'+d.liftLine+';height:2px"></i>'+tr('lift')+'</div>';
 function buttons(){var b=document.getElementById('bases');b.innerHTML='';
- Object.keys(bases).forEach(function(k){var e=document.createElement('button');e.textContent=k;if(k===base)e.className='on';
+ Object.keys(bases).forEach(function(k){var e=document.createElement('button');e.textContent=tr(k);if(k===base)e.className='on';
   e.onclick=function(){m.removeLayer(bases[base]);base=k;bases[base].addTo(m);store.set('pbase',k);buttons()};b.appendChild(e)})}
 buttons();
 // --- your position, start point and route (called from the app) ---

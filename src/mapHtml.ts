@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Builds the Leaflet map page. Pure function (no React Native), so it can be tested in a browser.
+import { htmlDict, LOCALE, t as trs } from './i18n';
 import type { Analysis } from './analysis';
 import type { Theme } from './theme';
 import type { OsmArea, OsmHut, OsmLift, OsmPiste } from './pistes';
@@ -88,7 +89,7 @@ export function buildMapHtml(
     let l = 0;
     segments.forEach((s) => {
       const n = s.kind === 'run' ? ++r : ++l;
-      labels.push({ lat: points[s.start].lat, lon: points[s.start].lon, txt: `${s.kind === 'run' ? 'Afdaling' : 'Lift'} ${n}`, kind: s.kind });
+      labels.push({ lat: points[s.start].lat, lon: points[s.start].lon, txt: `${trs(s.kind === 'run' ? 'Afdaling' : 'Lift')} ${n}`, kind: s.kind });
     });
     // fastest run, in positions of the (thinned) track, for a glow on the map
     let fast: [number, number] | null = null;
@@ -122,7 +123,8 @@ export function buildMapHtml(
     return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <style>${LEAFLET_CSS}</style>
-<script>${LEAFLET_JS}</script>
+<script>
+var TRD=${JSON.stringify(htmlDict())};function tr(s){return TRD.hasOwnProperty(s)?TRD[s]:s}${LEAFLET_JS}</script>
 <style>
 html,body,#m{margin:0;height:100%;background:${t.c.surface};font-family:sans-serif}
 #off{position:absolute;top:40%;width:100%;text-align:center;color:${t.c.muted}}
@@ -143,7 +145,7 @@ html,body,#m{margin:0;height:100%;background:${t.c.surface};font-family:sans-ser
 #legend .big{font-size:15px;font-weight:700}
 #legend i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
 </style></head>
-<body><div id="m"></div><div id="off">Kaart kon niet laden.</div>
+<body><div id="m"></div><div id="off">${trs('Kaart kon niet laden.')}</div>
 <div class="bar" id="bases"></div><div class="bar" id="modes"></div><div id="legend"></div>
 <script>
 var d=${data};
@@ -171,14 +173,14 @@ var pistes;
 if(d.vec&&(d.vec.pistes.length||d.vec.lifts.length)){
  pistes=L.layerGroup();
  // collect mode: done pistes bold in their colour, the rest thin and faint
- d.vec.pistes.forEach(function(p){var c=d.diff[p.d]||d.diff.unknown;var nm=(p.n||'Piste zonder naam')+(d.collect?(p.x?' ✓ gereden':' · nog niet gereden'):'');
+ d.vec.pistes.forEach(function(p){var c=d.diff[p.d]||d.diff.unknown;var nm=(p.n||tr('Piste zonder naam'))+(d.collect?(p.x?tr(' ✓ gereden'):tr(' · nog niet gereden')):'');
   var on=!d.collect||p.x;
   p.a.forEach(function(g){L.polygon(g,{color:c,weight:1,opacity:on?.5:.25,fillColor:c,fillOpacity:on?.12:.05,interactive:false}).addTo(pistes)});
   p.l.forEach(function(g){if(!d.collect)L.polyline(g,{color:'#FFFFFF',weight:7,opacity:.55,interactive:false}).addTo(pistes);L.polyline(g,{color:c,weight:d.collect?(p.x?6:2.5):4,opacity:d.collect?(p.x?.95:.45):.85,dashArray:d.collect&&!p.x?'3 6':(p.d==='freeride'||p.d==='extreme')?'4 6':null}).bindPopup(nm).addTo(pistes)});
  });
  d.vec.lifts.forEach(function(l){l.l.forEach(function(g){L.polyline(g,{color:d.liftLine,weight:d.collect&&l.x?3:2.5,opacity:d.collect&&!l.x?.4:.95,dashArray:'2 5'}).bindPopup(l.n+(d.collect?(l.x?' ✓':' · nog niet genomen'):'')).addTo(pistes)})});
  // huts and mountain restaurants
- (d.vec.huts||[]).forEach(function(h){L.circleMarker([h[0],h[1]],{radius:6,color:'#FFFFFF',weight:2,fillColor:h[3]==='hut'?'#8B5A2B':'#E08A00',fillOpacity:1}).bindPopup((h[3]==='hut'?'Berghut':h[3]==='cafe'?'Café':h[3]==='bar'?'Bar':'Restaurant')+': '+h[2]).addTo(pistes)});
+ (d.vec.huts||[]).forEach(function(h){L.circleMarker([h[0],h[1]],{radius:6,color:'#FFFFFF',weight:2,fillColor:h[3]==='hut'?'#8B5A2B':'#E08A00',fillOpacity:1}).bindPopup((h[3]==='hut'?tr('Berghut'):h[3]==='cafe'?'Café':h[3]==='bar'?'Bar':'Restaurant')+': '+h[2]).addTo(pistes)});
  m.attributionControl.addAttribution('Pistes © OpenStreetMap-bijdragers (ODbL)');
  // label anchors: lifts first, then pistes by length
  var ln=function(g){var a=0;for(var i=1;i<g.length;i++)a+=m.distance(g[i-1],g[i]);return a};
@@ -232,34 +234,34 @@ function draw(n){
 }
 function legend(){
  var el=document.getElementById('legend');
- if(d.collect){el.innerHTML='<div><i style="background:'+d.ui.text+';height:6px"></i>gereden</div><div><i style="background:'+d.ui.muted+';opacity:.5;height:2px"></i>nog niet</div>';return;}
+ if(d.collect){el.innerHTML='<div><i style="background:'+d.ui.text+';height:6px"></i>'+tr('gereden')+'</div><div><i style="background:'+d.ui.muted+';opacity:.5;height:2px"></i>'+tr('nog niet')+'</div>';return;}
  if(mode==='snelheid'){
   el.innerHTML=[['<15',d.speedColors[0]],['15–30',d.speedColors[1]],['30–45',d.speedColors[2]],['45–60',d.speedColors[3]],['60+',d.speedColors[4]]].map(function(x){return '<div><i style="background:'+x[1]+'"></i>'+x[0]+' km/u</div>'}).join('');
  }else{
-  el.innerHTML='<div><i style="background:'+d.run+'"></i>afdaling</div><div><i style="background:'+d.lift+'"></i>lift</div><div><i style="background:'+d.other+'"></i>overig</div>';
+  el.innerHTML='<div><i style="background:'+d.run+'"></i>'+tr('afdaling')+'</div><div><i style="background:'+d.lift+'"></i>'+tr('lift')+'</div><div><i style="background:'+d.other+'"></i>'+tr('overig')+'</div>';
  }
 }
 function buttons(){
  var b=document.getElementById('bases'); b.innerHTML='';
- Object.keys(bases).forEach(function(k){var e=document.createElement('button');e.textContent=k;if(k===base)e.className='on';
+ Object.keys(bases).forEach(function(k){var e=document.createElement('button');e.textContent=tr(k);if(k===base)e.className='on';
   e.onclick=function(){m.removeLayer(bases[base]);base=k;bases[base].addTo(m);if(bases[base].bringToBack)bases[base].bringToBack();store.set('base',k);buttons()};b.appendChild(e)});
  if(d.collect) return;
- var p=document.createElement('button');p.textContent='Pistes';if(showPistes)p.className='on';
+ var p=document.createElement('button');p.textContent=tr('Pistes');if(showPistes)p.className='on';
  p.onclick=function(){showPistes=!showPistes;if(showPistes){pistes.addTo(m);draw();}else m.removeLayer(pistes);store.set('pistes',showPistes?'1':'0');layoutLabels();buttons()};b.appendChild(p);
  var md=document.getElementById('modes'); md.innerHTML='';
  function btn(txt,on,fn){var e=document.createElement('button');e.textContent=txt;if(on)e.className='on';e.onclick=fn;md.appendChild(e);}
  if(rp){
-  btn(rp.playing?'Pauze':'Afspelen',false,function(){ if(!rp.playing && rp.tt>=d.track[d.track.length-1][4]){rp.tt=0;rp.i=0;} rp.playing=!rp.playing; buttons(); });
+  btn(rp.playing?tr('Pauze'):tr('Afspelen'),false,function(){ if(!rp.playing && rp.tt>=d.track[d.track.length-1][4]){rp.tt=0;rp.i=0;} rp.playing=!rp.playing; buttons(); });
   btn(rp.speed+'×',true,function(){ rp.speed=rp.speed===60?300:rp.speed===300?1000:60; buttons(); });
-  btn('Sluit',false,stopReplay);
+  btn(tr('Sluit'),false,stopReplay);
   return;
  }
- [['soort','Soort'],['snelheid','Snelheid']].forEach(function(x){btn(x[1],x[0]===mode,function(){mode=x[0];store.set('mode',mode);draw();buttons()})});
- if(d.replay && d.track.length>1) btn('▶ Afspelen',false,startReplay);
+ [['soort','Soort'],['snelheid','Snelheid']].forEach(function(x){btn(tr(x[1]),x[0]===mode,function(){mode=x[0];store.set('mode',mode);draw();buttons()})});
+ if(d.replay && d.track.length>1) btn(tr('▶ Afspelen'),false,startReplay);
 }
 // --- replay: a dot follows the day, with clock and speed; breaks of 5+ minutes are skipped ---
 var rp=null;
-function clockAt(sec){return new Date(d.t0+sec*1000).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'})}
+function clockAt(sec){return new Date(d.t0+sec*1000).toLocaleTimeString('${LOCALE()}',{hour:'2-digit',minute:'2-digit'})}
 function startReplay(){
  var tr=d.track; if(tr.length<2) return;
  rp={tt:0,speed:300,playing:true,last:null,i:0};
@@ -280,7 +282,7 @@ function step(ts){
  rp.dot.setLatLng(ll);
  if(!m.getBounds().pad(-0.15).contains(ll)) m.panTo(ll,{animate:false});
  var kind=a[3]===1?'afdaling':a[3]===2?'lift':'';
- document.getElementById('legend').innerHTML='<div class="big">'+clockAt(rp.tt)+'</div><div>'+Math.round(a[2])+' km/u'+(kind?' · '+kind:'')+'</div>';
+ document.getElementById('legend').innerHTML='<div class="big">'+clockAt(rp.tt)+'</div><div>'+Math.round(a[2])+' '+tr('km/u')+(kind?' · '+kind:'')+'</div>';
  rp.raf=requestAnimationFrame(step);
 }
 // opening animation: the track draws itself in ~1.4 s (kind view only; the speed view has too many pieces)

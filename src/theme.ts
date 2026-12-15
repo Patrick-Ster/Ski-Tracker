@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
+import { t as tr } from './i18n';
 import { createContext, useContext } from 'react';
 export type ThemeId = 'gletsjer' | 'pistebord' | 'topokaart';
 
@@ -199,7 +200,7 @@ export const ThemeContext = createContext<Theme>(THEMES[DEFAULT_THEME]);
 export const useTheme = () => useContext(ThemeContext);
 
 /** Label text: capitals in Pistebord, as written elsewhere. */
-export const label = (t: Theme, s: string) => (t.upper ? s.toUpperCase() : s);
+export const label = (t: Theme, s: string) => (t.upper ? tr(s).toUpperCase() : s);
 
 /**
  * Sun mode: the chosen style with extra-large text and the highest contrast (secondary text as dark as

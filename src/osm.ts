@@ -3,6 +3,7 @@
 // so names, colours and the piste layer on the map also work offline afterwards.
 // Stores the matched runs per piste in run_piste, for comparisons across days.
 // Data © OpenStreetMap contributors, ODbL 1.0.
+import { LOCALE } from './i18n';
 import { findRecords, PisteRecord } from './pisteRecords';
 import { analyse, Analysis, haversine, setStationHeights } from './analysis';
 import { getDb, getPoints, getSetting, listSessions, setSetting } from './db';
@@ -64,7 +65,7 @@ async function overpass(q: string): Promise<{ elements?: unknown[] }> {
     }
   }
   const err = last instanceof Error ? last : new Error('Overpass niet bereikbaar');
-  setSetting('osmError', `${new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })} ${err.message}`);
+  setSetting('osmError', `${new Date().toLocaleTimeString(LOCALE(), { hour: '2-digit', minute: '2-digit' })} ${err.message}`);
   throw err;
 }
 

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Touch a chart and slide: a line with time, altitude and speed at that moment.
 // Vertical swipes are handed back to the ScrollView.
+import { t as tr } from '../i18n';
 import { useMemo, useRef, useState } from 'react';
 import { PanResponder, Text, View } from 'react-native';
 import { Line } from 'react-native-svg';
@@ -80,7 +81,7 @@ export function ScrubLabel({ x, width, a, i }: { x: number; width: number; a: An
       }}
     >
       <Text style={{ color: t.c.bg, fontFamily: t.f.semibold, fontSize: 12 }}>
-        {`${clock(p.t)} · ${Math.round(a.alt[i])} m · ${Math.round(a.speed[i] * 3.6)} km/u`}
+        {tr(`${clock(p.t)} · ${Math.round(a.alt[i])} m · ${Math.round(a.speed[i] * 3.6)} km/u`)}
       </Text>
     </View>
   );

@@ -2,6 +2,7 @@
 // Image to share (WhatsApp, Instagram): the day's route drawn from the GPS points (no map tiles,
 // so no third-party map in the picture) and the main numbers, in the chosen theme.
 // Captured with react-native-view-shot at 1080 × 1350 (4:5).
+import { LOCALE, t as tr, tc } from '../i18n';
 import { forwardRef, useMemo } from 'react';
 import { Image, Text, TextProps, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Polyline, Rect, Stop } from 'react-native-svg';
@@ -9,7 +10,11 @@ import type { Analysis } from '../analysis';
 import { useTheme } from '../theme';
 
 /** Text in the picture ignores the phone's font-size setting, so the card always looks the same. */
-const Tx = (p: TextProps) => <Text allowFontScaling={false} {...p} />;
+const Tx = ({ children, ...p }: TextProps) => (
+  <Text allowFontScaling={false} {...p}>
+    {tc(children)}
+  </Text>
+);
 
 export const CARD_W = 360;
 export const CARD_H = 450;
@@ -23,7 +28,7 @@ export type SharePiste = { name: string; diff: string | null; n: number; top: nu
 
 type Props = { analysis: Analysis; title: string; subtitle: string; kcal: number | null; variant?: ShareVariant; photoUri?: string | null; pistes?: SharePiste[] };
 
-const nl = (n: number, d = 0) => n.toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d });
+const nl = (n: number, d = 0) => n.toLocaleString(LOCALE(), { minimumFractionDigits: d, maximumFractionDigits: d });
 
 function routeLines(a: Analysis, w: number, h: number) {
   const pts = a.points;
@@ -81,7 +86,7 @@ const ShareCard = forwardRef<any, Props>(function ShareCard({ analysis, title, s
     d === 'novice' ? t.c.pisteGreen : d === 'easy' ? t.c.pisteBlue : d === 'intermediate' ? t.c.pisteRed : d === 'advanced' || d === 'expert' ? (dark ? '#FFFFFF' : t.c.pisteBlack) : d === 'freeride' || d === 'extreme' ? t.c.pisteOrange : muted;
   const rows = variant === 'story' ? 7 : 5;
   const shown = pistes.slice(0, rows);
-  const up = (s: string) => (t.upper ? s.toUpperCase() : s);
+  const up = (s: string) => (t.upper ? tr(s).toUpperCase() : s);
 
   const big: [string, string][] = [
     [nl(st.descent), up('m omlaag')],
