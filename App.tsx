@@ -1379,7 +1379,7 @@ function HomeScreen({
             herkend; dat werkt ook zonder internet.
           </T>
           <T size={14} color={t.c.muted}>
-            Tip: zet de batterijoptimalisatie voor SkiTracker uit, dan stopt Android de opname niet. Zie Instellingen → Betrouwbaar opnemen.
+            Tip: zet de batterij van SkiTracker op Onbeperkt, dan stopt Android de opname niet. Je vindt dit onder Instellingen → Opnemen.
           </T>
           <View style={{ flexDirection: 'row', gap: 12, marginTop: 4 }}>
             <View style={{ flex: 1 }}>
@@ -1387,6 +1387,12 @@ function HomeScreen({
             </View>
           </View>
         </Card>
+      )}
+
+      {!live && shownId != null && data && (
+        <View style={{ marginTop: 12 }}>
+          <Btn title="Details van deze dag" kind="secondary" onPress={() => onOpen(shownId)} />
+        </View>
       )}
 
       {live && last && <HomeNearby lat={last.lat} lon={last.lon} />}
@@ -1481,7 +1487,6 @@ function HomeScreen({
 
       {/* actions */}
       <View style={{ marginTop: 20, gap: 12 }}>
-        {shownId != null && <Btn title="Details van deze dag" kind="secondary" onPress={() => onOpen(shownId)} />}
         {live && (
           <View style={{ flexDirection: 'row' }}>
             <HoldButton title="Stoppen" hint="Houd vast om de dag af te sluiten" onHold={stop} />
@@ -2102,6 +2107,11 @@ function DayScreen({
             {session.end ? `–${clock(session.end)}` : ' · loopt nog'} · {duration(full.stats.totalTime)}
           </T>
         </View>
+        {a.points.length >= 2 && (
+          <IconButton onPress={() => setSharing(true)} label="Delen">
+            <T size={20}>📤</T>
+          </IconButton>
+        )}
         <IconButton onPress={() => setMenu(true)} label="Meer acties">
           <MoreIcon color={t.c.text} />
         </IconButton>
@@ -4427,23 +4437,6 @@ function DayStrip({
         : new Date(x.start).toLocaleDateString(LOCALE(), { weekday: 'short', day: 'numeric', month: 'short' });
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12, marginHorizontal: -20 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
-      {sessions.map((x) => {
-        const on = x.id === shownId;
-        const running = x.id === activeId;
-        return (
-          <Pressable key={x.id} onPress={() => onPick(x.id)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={({ pressed }) => [chip(on), { opacity: pressed ? 0.7 : 1 }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              {running && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.c.rec }} />}
-              <T kind="semibold" size={14} color={on ? t.c.onPrimary : t.c.text} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
-                {name(x)}
-              </T>
-            </View>
-            <T size={12} color={on ? t.c.onPrimary : t.c.muted} numberOfLines={1}>
-              {running ? 'loopt nu' : subs.get(x.id) ?? (x.name || clock(x.start))}
-            </T>
-          </Pressable>
-        );
-      })}
       {trip && (
         <Pressable onPress={() => onTrip(trip.key)} accessibilityRole="button" style={({ pressed }) => [chip(false), { borderColor: t.c.accent, opacity: pressed ? 0.7 : 1 }]}>
           <T kind="semibold" size={14} color={t.c.accent} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
@@ -4462,6 +4455,23 @@ function DayStrip({
           totalen en records
         </T>
       </Pressable>
+      {sessions.map((x) => {
+        const on = x.id === shownId;
+        const running = x.id === activeId;
+        return (
+          <Pressable key={x.id} onPress={() => onPick(x.id)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={({ pressed }) => [chip(on), { opacity: pressed ? 0.7 : 1 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {running && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.c.rec }} />}
+              <T kind="semibold" size={14} color={on ? t.c.onPrimary : t.c.text} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
+                {name(x)}
+              </T>
+            </View>
+            <T size={12} color={on ? t.c.onPrimary : t.c.muted} numberOfLines={1}>
+              {running ? 'loopt nu' : subs.get(x.id) ?? (x.name || clock(x.start))}
+            </T>
+          </Pressable>
+        );
+      })}
     </ScrollView>
   );
 }
@@ -4568,6 +4578,17 @@ function RecordingSection() {
           : '';
   return (
     <Card>
+      {!batteryAllowed() && (
+        <View style={{ paddingBottom: 12, marginBottom: 4, borderBottomWidth: 1, borderBottomColor: t.c.divider }}>
+          <T kind="semibold" size={16}>
+            Betrouwbaar opnemen
+          </T>
+          <T size={12} color={t.c.muted} style={{ marginBottom: 8 }}>
+            Staat de batterij van SkiTracker op Onbeperkt? Dan kun je dit overslaan. Anders kan je telefoon de opname midden op de piste stoppen.
+          </T>
+          <Btn title="Sta altijd op achtergrond toe" height={44} onPress={() => requestUnrestricted().then((r) => r === 'error' && openBatteryList())} />
+        </View>
+      )}
       <SettingSwitch
         title="Automatisch starten"
         sub="Start de opname zelf tussen 7:00 en 16:00 als je bij een dalstation van een lift komt, of aankomt in een skigebied waar je eerder skiede (één keer per dag). Je krijgt een melding."
@@ -5880,6 +5901,9 @@ function SettingsScreen({
         </T>
       </View>
 
+      <GroupTitle icon="⏺️" title="Opnemen" sub="Starten, stoppen en GPS." />
+      <RecordingSection />
+
       <GroupTitle icon="🎨" title="Weergave" sub="Hoe de app eruitziet." />
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {(Object.keys(THEMES) as ThemeId[]).map((id) => (
@@ -5904,9 +5928,6 @@ function SettingsScreen({
         />
       </Card>
       <LanguagePicker onChange={onLang} />
-
-      <GroupTitle icon="⏺️" title="Opnemen" sub="Starten, stoppen en GPS." />
-      <RecordingSection />
 
       <GroupTitle icon="🔔" title="Meldingen" />
       <Card>

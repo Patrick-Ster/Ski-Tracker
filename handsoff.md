@@ -847,6 +847,10 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Medaillegrid in 2 kolommen (was 3) zonder `numberOfLines`-afkapping: titels als '10.000 hoogtemeters' en 'Brons · Gebied bij …' passen nu volledig. Zelfde grid in het seizoensscherm.
 - Niet op een toestel bekeken.
 
+## Update: audit op overzichtelijkheid (nog niet gebouwd)
+Gedaan: (1) Seizoen- en Vakantie-chips staan nu vooraan in de dagbalk (stonden helemaal achteraan, na alle dagen); (2) 'Details van deze dag' staat direct onder de dagkop i.p.v. onderaan de lange statistiekpagina; (3) zichtbare 📤-deelknop op het dagscherm (zat alleen in het ⋯-menu); (4) Instellingen: Opnemen staat nu bovenaan, met een rij 'Betrouwbaar opnemen' + knop zolang de batterij-toestemming niet via de app is gegeven; (5) de welkomsttekst verwees naar 'Instellingen → Betrouwbaar opnemen', dat bestond niet meer: nu 'Instellingen → Opnemen'.
+Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen' en Uitdagingen een eigen ingang, routeplanner/navigatie zichtbaarder, instellingenpagina inklapbaar, dubbele hoogte-/snelheidsgrafieken op home en dagscherm samenvoegen.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

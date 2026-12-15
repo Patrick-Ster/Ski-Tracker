@@ -564,7 +564,10 @@ export const EN: Record<string, string> = {
  "Houd 1,5 s vast om terug te gaan.": "Hold 1.5 s to go back.",
  "Medailles": "Medals",
  "Tik op een behaalde medaille om de dag te openen.": "Tap an earned medal to open the day.",
- "Nog geen skidagen. Na je eerste dag verschijnen hier je medailles.": "No ski days yet. After your first day your medals appear here."
+ "Nog geen skidagen. Na je eerste dag verschijnen hier je medailles.": "No ski days yet. After your first day your medals appear here.",
+ "Tip: zet de batterij van SkiTracker op Onbeperkt, dan stopt Android de opname niet. Je vindt dit onder Instellingen → Opnemen.": "Tip: set SkiTracker's battery to Unrestricted so Android doesn't stop the recording. You will find this under Settings → Recording.",
+ "Betrouwbaar opnemen": "Reliable recording",
+ "Staat de batterij van SkiTracker op Onbeperkt? Dan kun je dit overslaan. Anders kan je telefoon de opname midden op de piste stoppen.": "Is SkiTracker's battery set to Unrestricted? Then you can skip this. Otherwise your phone may stop the recording in the middle of the piste."
 };
 export const EN_PATTERNS: [string, string][] = [
  [
