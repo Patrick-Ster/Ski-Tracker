@@ -4,8 +4,9 @@ name: Build piste data (Europe)
 # assets of the release "areas". The app downloads the cells it needs from there (see src/areaCache.ts).
 # Data © OpenStreetMap contributors, ODbL 1.0. Not triggered by pushes, so it never starts an APK build.
 on:
-  schedule:
-    - cron: '17 3 5 * *'
+  # schedule paused: the public Overpass servers refuse runs from GitHub (see handsoff.md); start it by hand when wanted
+  # schedule:
+  #   - cron: '17 3 5 * *'
   workflow_dispatch:
     inputs:
       region:

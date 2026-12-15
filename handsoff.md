@@ -831,6 +831,10 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Bestanden: src/medals.ts (regionTier, TIERS, computeMedals met regio's), App.tsx (medalsNow, lijst, gebiedsscherm), scripts/design2-test.ts (+8 checks).
 - Drempels (25/50/75%, min. 8 pistes) staan als constanten in medals.ts en zijn eenvoudig aan te passen.
 
+## Update: piste-data geparkeerd
+- Besluit gebruiker: voorlopig niet verder (weinig gebruikers). 4 runs mislukt door Overpass; de maandelijkse schedule is uitgezet (alleen handmatig starten). App gebruikt Overpass als voorheen.
+- Voor later (veel gebruikers of betaald): Geofabrik-pbf-extracts filteren in de Action in plaats van Overpass (zie vorige updates). De app-kant (areaCache, dekking in de index) staat al klaar.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
