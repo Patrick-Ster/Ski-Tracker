@@ -820,12 +820,12 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Stand: er is geen release `areas`; de app valt automatisch terug op Overpass (zoals build 33/34). Niets stuk.
 - Opties: (a) later opnieuw proberen (handmatig of de maandelijkse run op de 5e), (b) kleiner beginnen (alleen Alpen, minder tegels), (c) OSM-extracts van Geofabrik (pbf) filteren in de Action in plaats van Overpass: robuust, maar grote downloads (Alpenlanden ±10 GB totaal).
 
-## Update: piste-data eerst alleen de Alpen (nog niet gebouwd)
+## Update: piste-data eerst alleen de Alpen (build 35)
 - Workflow areas.yml heeft nu een regio (input `region`: alps (standaard, ook voor de maandelijkse run) of europe). Alpen = lat 43,5-48,5, lon 5,5-17,5 in 8 zoektegels van 2,5° x 3°; 12 s pauze per verzoek.
 - Index bevat `coverage`: de app gebruikt de release alleen als het gevraagde gebied er volledig in ligt; daarbuiten (bijv. Pyreneeën) gewoon Overpass. Voorkomt dat "geen cel" buiten de Alpen als "geen pistes" gelezen wordt.
 - Test: areacells-test uitgebreid (alpen-tegels, dekking). Nieuwe run gestart (4e poging).
 
-## Update: medailles per skigebied: brons, zilver, goud (nog niet gebouwd)
+## Update: medailles per skigebied: brons, zilver, goud (build 35)
 - Per gebied (zoals in "Pistes verzamelen") een medaille op basis van het aandeel pistes dat je gereden hebt: brons vanaf 25%, zilver 50%, goud 75%. Gebieden met minder dan 8 pistes krijgen er geen (anders is een klein gebied meteen goud).
 - Waar zichtbaar: emoji voor de gebiedsnaam in de lijst, een kaart bovenaan het gebiedsscherm ("Zilver-medaille · nog 8 pistes tot goud"), en in het medailles-overzicht één medaille per gestart gebied met het hoogste niveau. Een hoger niveau heeft een nieuwe sleutel (`area:<gebied>:<niveau>`), dus de viering komt opnieuw.
 - Bestanden: src/medals.ts (regionTier, TIERS, computeMedals met regio's), App.tsx (medalsNow, lijst, gebiedsscherm), scripts/design2-test.ts (+8 checks).
@@ -835,7 +835,7 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Besluit gebruiker: voorlopig niet verder (weinig gebruikers). 4 runs mislukt door Overpass; de maandelijkse schedule is uitgezet (alleen handmatig starten). App gebruikt Overpass als voorheen.
 - Voor later (veel gebruikers of betaald): Geofabrik-pbf-extracts filteren in de Action in plaats van Overpass (zie vorige updates). De app-kant (areaCache, dekking in de index) staat al klaar.
 
-## Update: melden, GPS-gaten, intro en Engels (nog niet gebouwd)
+## Update: melden, GPS-gaten, intro en Engels (build 35)
 - **Meld een probleem** (Instellingen → Hulp): knop 'Meld op GitHub' opent een issue met voorgevulde diagnose (appversie, Android, toestel, batterij, GPS-status; nooit locaties) en 'Deel diagnose' via het deelmenu. `src/diagnose.ts`, `scripts/diagnose-test.ts`.
 - **GPS-onderbrekingen**: `classifyGaps` in `src/gpsHealth.ts` kijkt of je voor en na de onderbreking op dezelfde plek (≤150 m) was. Dan zegt het dagscherm 'waarschijnlijk binnen of in een gondel, normaal'; anders blijft de tekst over tunnel/batterijbeheer. Test in `gpshealth-test.ts`.
 - **Intro** bij eerste start (3 schermen: wat de app doet, locatie op de achtergrond, batterij Onbeperkt; overslaan kan). Instelling `onboarded`; bestaande gebruikers met dagen zien hem niet.
