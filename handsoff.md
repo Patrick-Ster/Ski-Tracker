@@ -842,6 +842,11 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - **Engels**: taalkeuze Automatisch / Nederlands / English (Instellingen → Weergave). Automatisch volgt de telefoontaal (nl → Nederlands, rest → Engels). Aanpak: de tekst in de code blijft Nederlands; `t()` in `src/i18n.ts` vertaalt bij het tonen via `src/en.ts` (sleutel = Nederlandse tekst, ±560 exact + ±170 patronen met {0}/{1}). Tekst zonder vertaling blijft Nederlands. Toegepast op T/Sx (alle tekst), knoppen, placeholders, Alert (via `src/i18nNative.ts`), meldingen, gesproken navigatie, deelkaart, grafieklabels en de drie kaartpagina's (`src/enHtml.ts`). Datums en getallen volgen `LOCALE()` (en-GB / nl-NL). Taalwissel hertekent de hele app. Test: `scripts/i18n-test.ts` (in CI).
 - Geverifieerd: tsc, alle scripts/*-test (ook round8/closures na kleine aanpassing), `expo export`, syntaxcheck van de drie WebView-pagina's. Niet op een toestel geprobeerd.
 
+## Update: medailles-scherm vanaf het homescreen (nog niet gebouwd)
+- Op het homescreen staat bovenin een 🏅-knop (naast pistekaart en instellingen) die een eigen medailles-scherm opent (`MedalsScreen`, route `medals`), met knop door naar 'Seizoen en records'.
+- Medaillegrid in 2 kolommen (was 3) zonder `numberOfLines`-afkapping: titels als '10.000 hoogtemeters' en 'Brons · Gebied bij …' passen nu volledig. Zelfde grid in het seizoensscherm.
+- Niet op een toestel bekeken.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

@@ -561,7 +561,10 @@ export const EN: Record<string, string> = {
  "Niet nu": "Not now",
  "Zakmodus: navigatie loopt door en trilt bij elke aanwijzing.": "Pocket mode: navigation keeps running and vibrates at every instruction.",
  "1 lang = straks · 3 kort = nu · 2 lang = afgeweken": "1 long = soon · 3 short = now · 2 long = off route",
- "Houd 1,5 s vast om terug te gaan.": "Hold 1.5 s to go back."
+ "Houd 1,5 s vast om terug te gaan.": "Hold 1.5 s to go back.",
+ "Medailles": "Medals",
+ "Tik op een behaalde medaille om de dag te openen.": "Tap an earned medal to open the day.",
+ "Nog geen skidagen. Na je eerste dag verschijnen hier je medailles.": "No ski days yet. After your first day your medals appear here."
 };
 export const EN_PATTERNS: [string, string][] = [
  [

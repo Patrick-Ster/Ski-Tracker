@@ -130,6 +130,7 @@ type Route =
   | { name: 'run'; id: number; seg: number; part: number }
   | { name: 'settings' }
   | { name: 'season' }
+  | { name: 'medals' }
   | { name: 'live' }
   | { name: 'collect'; key: string }
   | { name: 'trip'; key: string }
@@ -412,6 +413,7 @@ function AppRoot() {
             onOpen={(id) => setRoute({ name: 'day', id, part: -1 })}
             onSettings={() => setRoute({ name: 'settings' })}
             onSeason={() => setRoute({ name: 'season' })}
+            onMedals={() => setRoute({ name: 'medals' })}
             onLive={() => setRoute({ name: 'live' })}
             onTrip={(key) => setRoute({ name: 'trip', key })}
             onMap={() => setRoute({ name: 'pistemap' })}
@@ -463,6 +465,11 @@ function AppRoot() {
             onTrip={(key) => setRoute({ name: 'trip', key })}
             onRecap={(season) => setRoute({ name: 'recap', season })}
           />
+        )}
+        {route.name === 'medals' && (
+          <Deferred>
+            <MedalsScreen onBack={home} onOpen={(id) => setRoute({ name: 'day', id, part: -1 })} onSeason={() => setRoute({ name: 'season' })} />
+          </Deferred>
         )}
         {route.name === 'recap' && (
           <Deferred>
@@ -999,6 +1006,7 @@ function HomeScreen({
   onOpen,
   onSettings,
   onSeason,
+  onMedals,
   onLive,
   onTrip,
   onMap,
@@ -1007,6 +1015,7 @@ function HomeScreen({
   onOpen: (id: number) => void;
   onSettings: () => void;
   onSeason: () => void;
+  onMedals: () => void;
   onLive: () => void;
   onTrip: (key: string) => void;
   onMap: () => void;
@@ -1221,6 +1230,9 @@ function HomeScreen({
           {t.id === 'gletsjer' ? 'SkiTracker' : 'SKITRACKER'}
         </T>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <IconButton onPress={onMedals} label="Medailles">
+          <T size={22}>🏅</T>
+        </IconButton>
         <IconButton onPress={onMap} label="Pistekaart">
           <MapIcon color={t.c.text} />
         </IconButton>
@@ -4904,6 +4916,7 @@ function MedalCelebration({ medals, onClose }: { medals: Medal[]; onClose: () =>
 
 function MedalGrid({ medals, onOpen }: { medals: Medal[]; onOpen: (dayId: number) => void }) {
   const t = useTheme();
+  // two columns: titles and descriptions fit without being cut off
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {medals.map((m) => (
@@ -4912,10 +4925,11 @@ function MedalGrid({ medals, onOpen }: { medals: Medal[]; onOpen: (dayId: number
           disabled={!m.earned}
           onPress={() => m.earned && onOpen(m.earned.dayId)}
           style={{
-            width: '31.5%',
-            minHeight: 112,
+            width: '48.5%',
+            minHeight: 128,
             borderRadius: t.radius,
-            padding: 8,
+            paddingVertical: 12,
+            paddingHorizontal: 10,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: m.earned ? t.c.surface : 'transparent',
@@ -4924,18 +4938,47 @@ function MedalGrid({ medals, onOpen }: { medals: Medal[]; onOpen: (dayId: number
             borderStyle: m.earned ? 'solid' : 'dashed',
           }}
         >
-          <T size={30} style={{ opacity: m.earned ? 1 : 0.25 }}>
+          <T size={32} style={{ opacity: m.earned ? 1 : 0.25 }}>
             {m.emoji}
           </T>
-          <T kind="semibold" size={12} style={{ textAlign: 'center' }} color={m.earned ? t.c.text : t.c.muted} numberOfLines={2}>
+          <T kind="semibold" size={14} style={{ textAlign: 'center', marginTop: 4 }} color={m.earned ? t.c.text : t.c.muted}>
             {m.title}
           </T>
-          <T size={12} color={t.c.muted} style={{ textAlign: 'center' }} numberOfLines={2}>
+          <T size={12} color={t.c.muted} style={{ textAlign: 'center', marginTop: 2 }}>
             {m.earned ? shortDate(m.earned.t) : m.progress ?? m.how}
           </T>
         </Pressable>
       ))}
     </View>
+  );
+}
+
+/** All medals on one screen, reachable from the home screen. */
+function MedalsScreen({ onBack, onOpen, onSeason }: { onBack: () => void; onOpen: (id: number) => void; onSeason: () => void }) {
+  const t = useTheme();
+  const medals = useMemo(() => {
+    try {
+      return medalsNow();
+    } catch {
+      return [];
+    }
+  }, []);
+  const got = medals.filter((m) => m.earned).length;
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
+      <ScreenHeader title={`Medailles · ${got}/${medals.length}`} onBack={onBack} />
+      <T size={14} color={t.c.muted} style={{ marginTop: 8, marginBottom: 12 }}>
+        Tik op een behaalde medaille om de dag te openen.
+      </T>
+      {medals.length === 0 ? (
+        <T color={t.c.muted}>Nog geen skidagen. Na je eerste dag verschijnen hier je medailles.</T>
+      ) : (
+        <MedalGrid medals={medals} onOpen={onOpen} />
+      )}
+      <View style={{ marginTop: 16 }}>
+        <Btn title="Seizoen en records" kind="secondary" onPress={onSeason} />
+      </View>
+    </ScrollView>
   );
 }
 
