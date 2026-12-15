@@ -815,6 +815,11 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - 12-testers-regel geldt alleen voor persoonlijke ontwikkelaarsaccounts (aangemaakt na 13-11-2023); organisatieaccounts zijn vrijgesteld maar vragen een D-U-N-S-nummer. De Play Console toont zelf welke eisen gelden.
 - Klaar in repo: store/icon-512.png, store/feature-graphic-1024x500.png, docs/play-store.md (NL+EN teksten, stappenplan). Nog van gebruiker: account, echte schermafbeeldingen, formulieren, demovideo, gesloten test.
 
+## Update: piste-data Europa: 3 runs mislukt (Overpass overbelast)
+- Runs 49390227993, 49392773461, 49396952371 faalden allemaal in de index-stap: de publieke Overpass-servers gaven foutpagina's (HTML) of 502, ook voor lege oceaan-tegels. De derde run (met tegelsplitsing en logging) haalde in 15 min slechts een deel van de tegels. Geen aanwijzing voor een fout in onze code; wel dat de gratis servers op dit moment te zwaar belast zijn voor een Europa-brede run.
+- Stand: er is geen release `areas`; de app valt automatisch terug op Overpass (zoals build 33/34). Niets stuk.
+- Opties: (a) later opnieuw proberen (handmatig of de maandelijkse run op de 5e), (b) kleiner beginnen (alleen Alpen, minder tegels), (c) OSM-extracts van Geofabrik (pbf) filteren in de Action in plaats van Overpass: robuust, maar grote downloads (Alpenlanden ±10 GB totaal).
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
