@@ -825,6 +825,12 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Index bevat `coverage`: de app gebruikt de release alleen als het gevraagde gebied er volledig in ligt; daarbuiten (bijv. Pyreneeën) gewoon Overpass. Voorkomt dat "geen cel" buiten de Alpen als "geen pistes" gelezen wordt.
 - Test: areacells-test uitgebreid (alpen-tegels, dekking). Nieuwe run gestart (4e poging).
 
+## Update: medailles per skigebied: brons, zilver, goud (nog niet gebouwd)
+- Per gebied (zoals in "Pistes verzamelen") een medaille op basis van het aandeel pistes dat je gereden hebt: brons vanaf 25%, zilver 50%, goud 75%. Gebieden met minder dan 8 pistes krijgen er geen (anders is een klein gebied meteen goud).
+- Waar zichtbaar: emoji voor de gebiedsnaam in de lijst, een kaart bovenaan het gebiedsscherm ("Zilver-medaille · nog 8 pistes tot goud"), en in het medailles-overzicht één medaille per gestart gebied met het hoogste niveau. Een hoger niveau heeft een nieuwe sleutel (`area:<gebied>:<niveau>`), dus de viering komt opnieuw.
+- Bestanden: src/medals.ts (regionTier, TIERS, computeMedals met regio's), App.tsx (medalsNow, lijst, gebiedsscherm), scripts/design2-test.ts (+8 checks).
+- Drempels (25/50/75%, min. 8 pistes) staan als constanten in medals.ts en zijn eenvoudig aan te passen.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

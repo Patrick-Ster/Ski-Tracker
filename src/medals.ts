@@ -28,13 +28,46 @@ const DAY_DEFS: Def[] = [
   { key: 'late', emoji: '🌇', title: 'Tot de laatste lift', how: 'Ski door tot na 16:30', day: (d) => d.stats.runs > 0 && d.end != null && minutesOfDay(d.end) >= 16 * 60 + 30 },
 ];
 
+// --- ski area medals: bronze / silver / gold by the share of the area's pistes you have skied ---------
+export const TIERS = [
+  { name: 'Brons', emoji: '🥉', pct: 25 },
+  { name: 'Zilver', emoji: '🥈', pct: 50 },
+  { name: 'Goud', emoji: '🥇', pct: 75 },
+] as const;
+export const TIER_MIN_PISTES = 8; // tiny areas (a few pistes) get no medals
+
+export type RegionTier = {
+  tier: 0 | 1 | 2 | 3; // 0 = none yet
+  name: string | null;
+  emoji: string | null;
+  /** pistes still to ski for the next tier; null at gold or for areas that are too small */
+  toNext: { name: string; emoji: string; pistes: number } | null;
+};
+
+/** done/total pistes of one area → medal tier. */
+export function regionTier(done: number, total: number): RegionTier {
+  if (total < TIER_MIN_PISTES) return { tier: 0, name: null, emoji: null, toNext: null };
+  let tier = 0;
+  for (let i = 0; i < TIERS.length; i++) if (done * 100 >= TIERS[i].pct * total) tier = i + 1;
+  const next = tier < 3 ? TIERS[tier] : null;
+  const cur = tier ? TIERS[tier - 1] : null;
+  return {
+    tier: tier as RegionTier['tier'],
+    name: cur?.name ?? null,
+    emoji: cur?.emoji ?? null,
+    toNext: next ? { name: next.name, emoji: next.emoji, pistes: Math.max(1, Math.ceil((next.pct * total) / 100) - done) } : null,
+  };
+}
+
+export type RegionIn = { key: string; name: string; done: number; total: number };
+
 const minutesOfDay = (t: number) => new Date(t).getHours() * 60 + new Date(t).getMinutes();
 const dayNumber = (t: number) => {
   const d = new Date(t);
   return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
 };
 
-export function computeMedals(days: MedalDay[], pistes: PisteDay[], bestRegionPct = 0): Medal[] {
+export function computeMedals(days: MedalDay[], pistes: PisteDay[], bestRegionPct = 0, regions: RegionIn[] = []): Medal[] {
   const sorted = [...days].sort((a, b) => a.start - b.start);
   const out: Medal[] = [];
   for (const def of DAY_DEFS) {
@@ -88,6 +121,20 @@ export function computeMedals(days: MedalDay[], pistes: PisteDay[], bestRegionPc
     earned: bestRegionPct >= 50 ? { dayId: sorted[sorted.length - 1]?.id ?? 0, t: sorted[sorted.length - 1]?.start ?? 0 } : null,
     progress: bestRegionPct >= 50 ? undefined : `${bestRegionPct}%`,
   });
+  // one medal per ski area you have started on, showing the highest tier (the key changes per tier: celebrated again)
+  const last = sorted[sorted.length - 1];
+  for (const r of regions) {
+    if (r.done <= 0 || r.total < TIER_MIN_PISTES) continue;
+    const rt = regionTier(r.done, r.total);
+    out.push({
+      key: `area:${r.key}:${rt.tier}`,
+      emoji: rt.emoji ?? '⚪',
+      title: rt.name ? `${rt.name} · ${r.name}` : r.name,
+      how: `Rij ${TIERS[0].pct}% (brons), ${TIERS[1].pct}% (zilver) of ${TIERS[2].pct}% (goud) van de pistes van dit gebied`,
+      earned: rt.tier > 0 ? { dayId: last?.id ?? 0, t: last?.start ?? 0 } : null,
+      progress: rt.toNext ? `${r.done} van ${r.total} pistes · nog ${rt.toNext.pistes} tot ${rt.toNext.name.toLowerCase()}` : undefined,
+    });
+  }
   return out;
 }
 

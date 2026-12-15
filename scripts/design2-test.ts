@@ -4,7 +4,7 @@
 // Run: npx tsx scripts/design2-test.ts
 import { analyse } from '../src/analysis';
 import { buildStory } from '../src/story';
-import { computeMedals, MedalDay, newMedals } from '../src/medals';
+import { computeMedals, MedalDay, newMedals, regionTier } from '../src/medals';
 import { isNight, sunElevation } from '../src/sun';
 import { sunMode, THEMES } from '../src/theme';
 import { favouriteHut, pickCollage, seasonOver, seasonRange } from '../src/recap';
@@ -31,6 +31,13 @@ const fastest = runs.filter((x) => x.kind === 'run' && x.badges.includes('snelst
 check('one fastest badge', fastest.length === 1, `${fastest.length}`);
 check('break and photo included', story.some((x) => x.kind === 'break') && story.some((x) => x.kind === 'photo'), 'yes');
 check('empty story', buildStory(analyse([]), () => null, [], []).length === 0, 'no points → []');
+
+// --- ski area medals (bronze / silver / gold) -------------------------------------------------
+check('tier none below 25%', regionTier(9, 40).tier === 0 && regionTier(9, 40).toNext?.pistes === 1 && regionTier(9, 40).toNext?.name === 'Brons', JSON.stringify(regionTier(9, 40)));
+check('tier bronze at 25%', regionTier(10, 40).tier === 1 && regionTier(10, 40).emoji === '🥉' && regionTier(10, 40).toNext?.pistes === 10, JSON.stringify(regionTier(10, 40)));
+check('tier silver / gold', regionTier(20, 40).tier === 2 && regionTier(30, 40).tier === 3 && regionTier(30, 40).toNext === null && regionTier(40, 40).emoji === '🥇', `${regionTier(20, 40).name}, ${regionTier(30, 40).name}`);
+check('tiny areas get no medal', regionTier(5, 7).tier === 0 && regionTier(5, 7).toNext === null, JSON.stringify(regionTier(5, 7)));
+check('tier rounding', regionTier(2, 8).tier === 1 && regionTier(1, 8).tier === 0 && regionTier(1, 8).toNext?.pistes === 1, `${regionTier(2, 8).tier} ${regionTier(1, 8).tier}`);
 
 // --- medals ------------------------------------------------------------------------------
 const day = (id: number, iso: string, hours: number, st: Partial<MedalDay['stats']>): MedalDay => {
@@ -63,6 +70,18 @@ check('5 in a row', get('streak5').earned?.dayId === 5, `${get('streak5').earned
 check('half area locked', get('half').earned === null && get('half').progress === '42%', `${get('half').progress}`);
 const nw = newMedals(m, ['first', 'hm5k']);
 check('new medals exclude seen', !nw.some((x) => x.key === 'first') && nw.some((x) => x.key === 'speed80') && nw.every((x) => x.earned), nw.map((x) => x.key).join(','));
+const am = computeMedals(days, pistes, 42, [
+  { key: 'a', name: 'Val Gardena', done: 22, total: 40 },
+  { key: 'b', name: 'Klein', done: 3, total: 5 },
+  { key: 'c', name: 'Nieuw gebied', done: 2, total: 30 },
+  { key: 'd', name: 'Niet gestart', done: 0, total: 30 },
+]);
+const areaM = am.filter((x) => x.key.startsWith('area:'));
+check('area medals: only started areas of real size', areaM.length === 2 && areaM[0].key === 'area:a:2' && areaM[1].key === 'area:c:0', areaM.map((x) => x.key).join(','));
+check('area medal silver earned, bronze next-not', areaM[0].earned !== null && areaM[0].title === 'Zilver · Val Gardena' && areaM[0].progress?.includes('tot goud') === true && areaM[1].earned === null && areaM[1].emoji === '⚪', `${areaM[0].title} | ${areaM[0].progress} | ${areaM[1].progress}`);
+const before = computeMedals(days, pistes, 42, [{ key: 'a', name: 'Val Gardena', done: 9, total: 40 }]).filter((x) => x.earned).map((x) => x.key);
+const after = newMedals(computeMedals(days, pistes, 42, [{ key: 'a', name: 'Val Gardena', done: 10, total: 40 }]), before);
+check('new tier is celebrated again', after.some((x) => x.key === 'area:a:1'), after.map((x) => x.key).join(','));
 const gap = computeMedals([days[0], days[1], days[3], days[4]], [], 0);
 check('streak broken by gap', gap.find((x) => x.key === 'streak5')!.earned === null, 'locked');
 

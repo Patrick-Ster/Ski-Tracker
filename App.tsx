@@ -96,7 +96,7 @@ import {
 import { Difficulty, DIFF_WORD, findBreaks, matchDay, OsmArea, pisteLabel, PisteShare, SegMatch, skiBbox } from './src/pistes';
 import { DayPhoto, placePhotos } from './src/photos';
 import { buildStory, StoryItem } from './src/story';
-import { computeMedals, Medal, newMedals } from './src/medals';
+import { computeMedals, regionTier, Medal, newMedals } from './src/medals';
 import { favouriteHut, pickCollage, seasonOver, seasonRange } from './src/recap';
 import { Challenge, challengesFor, newlyComplete } from './src/challenges';
 import { DayNote, getNote, saveNote, SNOW, summarizeNotes } from './src/notes';
@@ -4113,7 +4113,7 @@ function SeasonScreen({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={{ flex: 1 }}>
                 <T kind="semibold" size={16} numberOfLines={2}>
-                  {r.name}
+                  {`${regionTier(r.stats.done, r.stats.total).emoji ?? ''} ${r.name}`.trim()}
                 </T>
                 <T size={12} color={t.c.muted}>
                   {`${r.stats.done} van ${r.stats.total} pistes · ${r.stats.liftsDone} van ${r.stats.lifts} liften`}
@@ -4726,7 +4726,8 @@ const currentTrips = (): Trip[] => groupTrips(allSummaries());
 
 function medalsNow(): Medal[] {
   const best = collectionRegions().reduce((m, r) => Math.max(m, r.stats.pct), 0);
-  return computeMedals(allSummaries(), pisteDays(), best);
+  const regions = collectionRegions().map((r) => ({ key: r.region.key, name: r.name, done: r.stats.done, total: r.stats.total }));
+  return computeMedals(allSummaries(), pisteDays(), best, regions);
 }
 const seenMedals = (): string[] => JSON.parse(getSetting('medalsSeen') ?? '[]');
 const markMedalsSeen = (m: Medal[]) => setSetting('medalsSeen', JSON.stringify(m.filter((x) => x.earned).map((x) => x.key)));
@@ -5045,6 +5046,21 @@ function CollectScreen({ regionKey, onBack }: { regionKey: string; onBack: () =>
           {`${stats.done} van ${stats.total} pistes gereden\n${stats.liftsDone} van ${stats.lifts} liften genomen`}
         </T>
       </View>
+      {(() => {
+        const rt = regionTier(stats.done, stats.total);
+        if (stats.total < 8) return null;
+        return (
+          <Card style={{ marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <T size={30}>{rt.emoji ?? '⚪'}</T>
+            <View style={{ flex: 1 }}>
+              <T kind="semibold" size={16}>{rt.name ? `${rt.name}-medaille` : 'Nog geen medaille'}</T>
+              <T size={14} color={t.c.muted}>
+                {rt.toNext ? `Nog ${rt.toNext.pistes} ${rt.toNext.pistes === 1 ? 'piste' : 'pistes'} tot ${rt.toNext.name.toLowerCase()} (${rt.toNext.name === 'Brons' ? 25 : rt.toNext.name === 'Zilver' ? 50 : 75}%).` : 'Hoogste niveau gehaald.'}
+              </T>
+            </View>
+          </Card>
+        );
+      })()}
       <Card style={{ marginTop: 12, gap: 12 }}>
         {stats.byDiff.map((d) => (
           <View key={d.diff}>
