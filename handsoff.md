@@ -820,6 +820,11 @@ Gecontroleerd via zoekresultaten van de officiële pagina's; geen juridisch advi
 - Stand: er is geen release `areas`; de app valt automatisch terug op Overpass (zoals build 33/34). Niets stuk.
 - Opties: (a) later opnieuw proberen (handmatig of de maandelijkse run op de 5e), (b) kleiner beginnen (alleen Alpen, minder tegels), (c) OSM-extracts van Geofabrik (pbf) filteren in de Action in plaats van Overpass: robuust, maar grote downloads (Alpenlanden ±10 GB totaal).
 
+## Update: piste-data eerst alleen de Alpen (nog niet gebouwd)
+- Workflow areas.yml heeft nu een regio (input `region`: alps (standaard, ook voor de maandelijkse run) of europe). Alpen = lat 43,5-48,5, lon 5,5-17,5 in 8 zoektegels van 2,5° x 3°; 12 s pauze per verzoek.
+- Index bevat `coverage`: de app gebruikt de release alleen als het gevraagde gebied er volledig in ligt; daarbuiten (bijv. Pyreneeën) gewoon Overpass. Voorkomt dat "geen cel" buiten de Alpen als "geen pistes" gelezen wordt.
+- Test: areacells-test uitgebreid (alpen-tegels, dekking). Nieuwe run gestart (4e poging).
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

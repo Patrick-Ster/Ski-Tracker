@@ -30,7 +30,10 @@ export function cellsFor(b: Bbox): string[] {
   return out;
 }
 
-export type AreaIndex = { v: 1; generated: string; cells: string[] };
+/** coverage = the region the release was built for (s, w, n, e); outside it the app must use Overpass, not trust "no cell = no pistes". */
+export type AreaIndex = { v: 1; generated: string; cells: string[]; coverage?: Bbox };
+
+export const inCoverage = (b: Bbox, cov: Bbox | undefined): boolean => !!cov && b[0] >= cov[0] && b[1] >= cov[1] && b[2] <= cov[2] && b[3] <= cov[3];
 
 /** Merges the stored cells of a box into one area (duplicates at the cell edges are removed). */
 export function mergeCells(parts: OsmArea[]): OsmArea {

@@ -61,16 +61,26 @@ export function occupiedCells(els: Center[]): string[] {
   return [...set].sort();
 }
 
-/** Europe in tiles of 5° x 10°: the east/Alps block of one big query was too heavy for the public servers. */
-export function blocks(): [number, number, number, number][] {
+export type Region = { name: string; cover: [number, number, number, number]; step: [number, number] };
+/** Alps first (Overpass is shaky for Europe-wide runs); coverage is aligned to 0.5° cells. */
+export const REGIONS: Record<string, Region> = {
+  alps: { name: 'alps', cover: [43.5, 5.5, 48.5, 17.5], step: [2.5, 3] },
+  europe: { name: 'europe', cover: [34.5, -25, 72, 45], step: [5, 10] },
+};
+
+/** The region cut into query tiles. */
+export function blocks(r: Region = REGIONS.alps): [number, number, number, number][] {
+  const [s0, w0, n0, e0] = r.cover;
   const out: [number, number, number, number][] = [];
-  for (let s = 34; s < 72; s += 5) for (let w = -25; w < 45; w += 10) out.push([s, w, Math.min(72, s + 5), w + 10]);
+  for (let s = s0; s < n0; s += r.step[0]) for (let w = w0; w < e0; w += r.step[1]) out.push([s, w, Math.min(n0, s + r.step[0]), Math.min(e0, w + r.step[1])]);
   return out;
 }
 
 async function main() {
   const [cmd, ...args] = process.argv.slice(2);
   if (cmd === 'index') {
+    const region = REGIONS[process.env.REGION ?? 'alps'];
+    if (!region) throw new Error(`unknown REGION ${process.env.REGION}`);
     const cells = new Set<string>();
     // a tile that fails is split in four (up to two levels) before we give up
     const tile = async (b: [number, number, number, number], depth: number): Promise<void> => {
@@ -86,12 +96,12 @@ async function main() {
         const mw = (w0 + e0) / 2;
         for (const q of [[s0, w0, ms, mw], [s0, mw, ms, e0], [ms, w0, n0, mw], [ms, mw, n0, e0]] as [number, number, number, number][]) await tile(q, depth + 1);
       }
-      await sleep(8_000);
+      await sleep(12_000);
     };
-    for (const b of blocks()) await tile(b, 0);
-    writeFileSync(args[0], JSON.stringify([...cells].sort()));
+    for (const b of blocks(region)) await tile(b, 0);
+    writeFileSync(args[0], JSON.stringify({ coverage: region.cover, cells: [...cells].sort() }));
   } else if (cmd === 'shard') {
-    const cells = JSON.parse(readFileSync(args[0], 'utf8')) as string[];
+    const cells = (JSON.parse(readFileSync(args[0], 'utf8')) as { cells: string[] }).cells;
     const i = Number(args[1]);
     const n = Number(args[2]);
     const dir = args[3];

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Cells of the pre-built piste data. Run: npx tsx scripts/areacells-test.ts
-import { cellBbox, cellId, cellIndexOf, cellsFor, mergeCells } from '../src/areaCells';
-import { blocks, indexQuery, occupiedCells } from './areas-build';
+import { cellBbox, cellId, cellIndexOf, cellsFor, inCoverage, mergeCells } from '../src/areaCells';
+import { REGIONS, blocks, indexQuery, occupiedCells } from './areas-build';
 import type { OsmArea } from '../src/pistes';
 
 let ok = true;
@@ -28,9 +28,12 @@ check('merge removes the edge duplicates', m.pistes.length === 1 && m.pistes[0].
 
 const occ = occupiedCells([{ center: { lat: 46.54, lon: 11.64 } }, { center: { lat: 46.9, lon: 11.9 } }, { lat: 47.2, lon: 12.1 }, {}]);
 check('occupied cells', occ.join() === 'c_93_23,c_94_24', occ.join());
-const q = indexQuery(34.5, -25, 55, 10);
-check('index query', q.includes('piste:type') && q.includes('chair_lift') && q.includes('out center') && q.includes('34.5,-25,55,10'), q.slice(0, 80));
-const bl = blocks();
-check('index tiles cover Europe', bl.length === 56 && bl[0].join() === '34,-25,39,-15' && Math.max(...bl.map((x) => x[2])) === 72 && Math.max(...bl.map((x) => x[3])) === 45, `${bl.length} tiles`);
+const q = indexQuery(43.5, 5.5, 46, 8.5);
+check('index query', q.includes('piste:type') && q.includes('chair_lift') && q.includes('out center') && q.includes('43.5,5.5,46,8.5'), q.slice(0, 80));
+const bl = blocks(REGIONS.alps);
+check('alps tiles cover the region', bl.length === 8 && bl[0].join() === '43.5,5.5,46,8.5' && Math.max(...bl.map((x) => x[2])) === 48.5 && Math.max(...bl.map((x) => x[3])) === 17.5, `${bl.length} tiles`);
+check('europe tiles', blocks(REGIONS.europe).length === 56, `${blocks(REGIONS.europe).length}`);
+check('coverage: Seiser Alm inside, Pyrenees outside', inCoverage([46.4, 11.5, 46.7, 11.9], REGIONS.alps.cover) && !inCoverage([42.5, 1.2, 42.7, 1.5], REGIONS.alps.cover) && !inCoverage([46.4, 11.5, 46.7, 11.9], undefined), 'ok');
+check('coverage: box crossing the edge is not covered', !inCoverage([48.4, 11, 48.7, 11.3], REGIONS.alps.cover), 'ok');
 console.log(ok ? 'PASS' : 'FAIL');
 process.exit(ok ? 0 : 1);

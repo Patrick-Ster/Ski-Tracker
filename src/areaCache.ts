@@ -4,7 +4,7 @@
 // Data © OpenStreetMap contributors, ODbL 1.0.
 import { gunzipSync } from 'fflate';
 import { getSetting, setSetting } from './db';
-import { AreaIndex, Bbox, cellsFor, mergeCells, RELEASE_BASE } from './areaCells';
+import { AreaIndex, Bbox, cellsFor, inCoverage, mergeCells, RELEASE_BASE } from './areaCells';
 import type { OsmArea } from './pistes';
 
 const UA = 'SkiTracker/1.0 (+https://github.com/Patrick-Ster/Ski-Tracker)';
@@ -51,7 +51,7 @@ export async function loadIndex(now = Date.now()): Promise<Index | null> {
  */
 export async function cachedAreaFromRelease(b: Bbox): Promise<OsmArea | null> {
   const idx = await loadIndex();
-  if (!idx) return null;
+  if (!idx || !inCoverage(b, idx.coverage)) return null; // not built for this region: Overpass
   const want = cellsFor(b);
   if (want.some((c) => idx.unknown?.includes(c))) return null;
   const parts: OsmArea[] = [];

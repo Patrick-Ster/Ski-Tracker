@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: '17 3 5 * *'
   workflow_dispatch:
+    inputs:
+      region:
+        description: 'Region to build (alps or europe)'
+        required: false
+        default: 'alps'
 
 permissions:
   contents: write
@@ -23,7 +28,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsx scripts/areas-build.ts index cells.json
-      - run: echo "cells $(jq length cells.json)"
+        env:
+          REGION: ${{ github.event.inputs.region || 'alps' }}
+      - run: echo "cells $(jq '.cells|length' cells.json)"
       - uses: actions/upload-artifact@v4
         with:
           name: cells
@@ -64,6 +71,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          name: cells
+          path: meta
+      - uses: actions/download-artifact@v4
+        with:
           pattern: shard-*
           path: parts
           merge-multiple: true
@@ -73,11 +84,11 @@ jobs:
           cp parts/*.json.gz up/ 2>/dev/null || true
           cat parts/failed-*.txt 2>/dev/null | sort -u > failed.txt || true
           ls up | sed 's/\.json\.gz$//' | sort > have.txt
-          jq -n --arg g "$(date -u +%FT%TZ)" --rawfile have have.txt --rawfile bad failed.txt \
-            '{v:1, generated:$g, cells:($have|split("\n")|map(select(length>0))), unknown:($bad|split("\n")|map(select(length>0)))}' > up/index.json
+          jq -n --arg g "$(date -u +%FT%TZ)" --rawfile have have.txt --rawfile bad failed.txt --slurpfile meta meta/cells.json \
+            '{v:1, generated:$g, coverage:$meta[0].coverage, cells:($have|split("\n")|map(select(length>0))), unknown:($bad|split("\n")|map(select(length>0)))}' > up/index.json
           echo "cells with data: $(jq '.cells|length' up/index.json), unknown (failed): $(jq '.unknown|length' up/index.json)"
           if [ "$(ls up | wc -l)" -gt 990 ]; then echo "::error::more than 990 assets: use bigger cells"; exit 1; fi
-          if [ "$(jq '.cells|length' up/index.json)" -lt 50 ]; then echo "::error::suspiciously few cells, not publishing"; exit 1; fi
+          if [ "$(jq '.cells|length' up/index.json)" -lt 20 ]; then echo "::error::suspiciously few cells, not publishing"; exit 1; fi
           if [ "$(jq '.unknown|length' up/index.json)" -gt "$(( $(jq '.cells|length' up/index.json) / 20 ))" ]; then echo "::error::more than 5% of the cells failed, not publishing"; exit 1; fi
       - name: Publish
         env:
