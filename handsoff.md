@@ -858,7 +858,7 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 - Instellingen: groepen zijn inklapbaar, alleen Opnemen staat open.
 - Niet op een toestel bekeken; let op de positie van het ▲▼-pijltje in de groepskop.
 
-## Update: Engelse Play-screenshots + vertaalfixes (nog niet gebouwd)
+## Update: Engelse Play-screenshots + vertaalfixes (build 37)
 - 🏅-knop op home opent nu direct het tabblad Medailles (commit 0eaa48c).
 - Engelse screenshots gemaakt via een scratch-rig (react-native-web + sql.js, NIET in de repo) met fictieve demodata en zelfgerenderde hillshade-achtergrond; resultaat in `store/screenshots-en/` (10 PNG's, 1080×2160, ≤2:1 zoals Play eist).
 - Gevonden en gefixt in de app: IconButton-labels vertaald, `duration()` toont 'h' in het Engels, kaartattributies via `tr()`, weertypes (Zonnig/Sneeuw/…), "boven" op deelkaart, kleine labels 'afdalingen'/'geskied' op de deelkaart.
