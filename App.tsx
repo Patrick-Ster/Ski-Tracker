@@ -826,7 +826,7 @@ function IconButton({ onPress, label: a11y, children }: { onPress: () => void; l
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={a11y}
+      accessibilityLabel={tx(a11y)}
       onPress={onPress}
       style={({ pressed }) => ({
         width: 44,
@@ -2425,7 +2425,7 @@ function DayScreen({
         analysis={a}
         pistes={sharePistes(a, matches)}
         title={dayLabel(session) + (part >= 0 && parts[part] ? ` · ${parts[part].name}` : '')}
-        subtitle={`${new Date(session.start).toLocaleDateString(LOCALE(), { day: 'numeric', month: 'long', year: 'numeric' })}${weather.w ? ` · ${weather.w.sky}, ${Math.round(weather.w.tempTop.avg)} °C boven` : ''}`}
+        subtitle={`${new Date(session.start).toLocaleDateString(LOCALE(), { day: 'numeric', month: 'long', year: 'numeric' })}${weather.w ? ` · ${tx(weather.w.sky)}, ${Math.round(weather.w.tempTop.avg)} °C ${tx("boven")}` : ''}`}
       />
       <ActionMenu
         visible={menu}

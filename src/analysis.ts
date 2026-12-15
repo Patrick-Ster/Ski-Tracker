@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Pure analysis functions: no React Native imports, so they can be tested in Node.
-import { LOCALE } from './i18n';
+import { LOCALE, lang } from './i18n';
 import { geoidHeight } from './geoid';
 
 export type Point = {
@@ -749,7 +749,7 @@ export function duration(sec: number): string {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
   const s = Math.floor(sec % 60);
-  return h > 0 ? `${h}u ${String(m).padStart(2, '0')}m` : `${m}m ${String(s).padStart(2, '0')}s`;
+  return h > 0 ? `${h}${lang() === 'en' ? 'h' : 'u'} ${String(m).padStart(2, '0')}m` : `${m}m ${String(s).padStart(2, '0')}s`;
 }
 export const clock = (t: number) =>
   new Date(t).toLocaleTimeString(LOCALE(), { hour: '2-digit', minute: '2-digit' });

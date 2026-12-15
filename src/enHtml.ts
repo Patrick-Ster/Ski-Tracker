@@ -37,5 +37,8 @@ export const HTML_EN: Record<string, string> = {
   Gelijk: 'Level',
   ' s voor': ' s ahead',
   ' s achter': ' s behind',
+  '© Esri, HERE, Garmin, USGS, © OpenStreetMap-bijdragers': '© Esri, HERE, Garmin, USGS, © OpenStreetMap contributors',
+  '© OpenStreetMap-bijdragers, © OpenTopoMap (CC-BY-SA)': '© OpenStreetMap contributors, © OpenTopoMap (CC-BY-SA)',
+  'Beelden © Esri, Maxar, Earthstar Geographics': 'Imagery © Esri, Maxar, Earthstar Geographics',
   ',': '.',
 };

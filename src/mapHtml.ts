@@ -50,7 +50,7 @@ function collectVec(c: CollectData) {
 export const BASES_JS = String.raw`// Esri grey canvas (no API key; CARTO basemaps now require one): base + labels, native tiles up to z16.
 // Grey canvas with Esri relief shading blended in, so mountains show (multiply on light, screen on dark).
 var ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
-function canvas(k){var u=ESRI+'Canvas/World_'+k+'_Gray_';var o={maxZoom:19,maxNativeZoom:16,attribution:'© Esri, HERE, Garmin, USGS, © OpenStreetMap-bijdragers'};
+function canvas(k){var u=ESRI+'Canvas/World_'+k+'_Gray_';var o={maxZoom:19,maxNativeZoom:16,attribution:tr('© Esri, HERE, Garmin, USGS, © OpenStreetMap-bijdragers')};
  var hs=L.tileLayer(ESRI+'Elevation/World_Hillshade'+(k==='Dark'?'_Dark':'')+'/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:1,className:k==='Dark'?'hs-dark':'hs-light'},o));
  return L.layerGroup([L.tileLayer(u+'Base/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:0},o)),hs,L.tileLayer(u+'Reference/MapServer/tile/{z}/{y}/{x}',L.extend({zIndex:2},o))])}
 // South Tyrol (Provincia Autonoma di Bolzano): 2023 aerial photos, ~20 cm, CC BY 4.0, WMS in Web Mercator.
@@ -58,9 +58,9 @@ var ST=[46.20,10.36,47.11,12.50];
 function inST(a){return !!a&&a[0]>ST[0]&&a[0]<ST[2]&&a[1]>ST[1]&&a[1]<ST[3]}
 function stOrtho(){return L.tileLayer.wms('https://geoservices.buergernetz.bz.it/mapproxy/p_bz-Orthoimagery/wms',{layers:'Aerial-2023-RGB',format:'image/jpeg',version:'1.3.0',maxZoom:20,tileSize:512,zoomOffset:-1,attribution:'Luchtfoto © Autonome Provinz Bozen – Südtirol (CC BY 4.0)'})}
 var bases={
- 'Topo':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,subdomains:'abc',attribution:'© OpenStreetMap-bijdragers, © OpenTopoMap (CC-BY-SA)'}),
- 'Terrein':L.tileLayer(ESRI+'World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'© Esri, HERE, Garmin, USGS, © OpenStreetMap-bijdragers'}),
- 'Satelliet':L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Beelden © Esri, Maxar, Earthstar Geographics'}),
+ 'Topo':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,subdomains:'abc',attribution:tr('© OpenStreetMap-bijdragers, © OpenTopoMap (CC-BY-SA)')}),
+ 'Terrein':L.tileLayer(ESRI+'World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:tr('© Esri, HERE, Garmin, USGS, © OpenStreetMap-bijdragers')}),
+ 'Satelliet':L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:tr('Beelden © Esri, Maxar, Earthstar Geographics')}),
  'Licht':canvas('Light'),
  'Donker':canvas('Dark')
 };
@@ -181,7 +181,7 @@ if(d.vec&&(d.vec.pistes.length||d.vec.lifts.length)){
  d.vec.lifts.forEach(function(l){l.l.forEach(function(g){L.polyline(g,{color:d.liftLine,weight:d.collect&&l.x?3:2.5,opacity:d.collect&&!l.x?.4:.95,dashArray:'2 5'}).bindPopup(l.n+(d.collect?(l.x?' ✓':' · nog niet genomen'):'')).addTo(pistes)})});
  // huts and mountain restaurants
  (d.vec.huts||[]).forEach(function(h){L.circleMarker([h[0],h[1]],{radius:6,color:'#FFFFFF',weight:2,fillColor:h[3]==='hut'?'#8B5A2B':'#E08A00',fillOpacity:1}).bindPopup((h[3]==='hut'?tr('Berghut'):h[3]==='cafe'?'Café':h[3]==='bar'?'Bar':'Restaurant')+': '+h[2]).addTo(pistes)});
- m.attributionControl.addAttribution('Pistes © OpenStreetMap-bijdragers (ODbL)');
+ m.attributionControl.addAttribution(tr('Pistes © OpenStreetMap-bijdragers (ODbL)'));
  // label anchors: lifts first, then pistes by length
  var ln=function(g){var a=0;for(var i=1;i<g.length;i++)a+=m.distance(g[i-1],g[i]);return a};
  d.vec.lifts.forEach(function(l){var g=l.l.slice().sort(function(a,b){return ln(b)-ln(a)})[0];if(g&&l.n)labelItems.push({ll:g[Math.floor(g.length/2)],t:l.n,k:'l',w:1e6+ln(g)})});

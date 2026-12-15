@@ -572,7 +572,22 @@ export const EN: Record<string, string> = {
  "Nog geen medailles. Na je eerste skidag verschijnen ze hier.": "No medals yet. After your first ski day they appear here.",
  "Nog geen gebieden. Na je eerste skidag met internet verschijnen hier je skigebieden, vakanties en je voortgang per piste.": "No areas yet. After your first ski day with internet your ski areas, holidays and your progress per piste appear here.",
  "Pistes en uitdagingen per gebied": "Pistes and challenges per area",
- "Pistekaart en route": "Piste map and route"
+ "Pistekaart en route": "Piste map and route",
+ "u": "h",
+ "Medailles, seizoen en records": "Medals, season and records",
+ "Pistekaart en routeplanner": "Piste map and route planner",
+ "afdalingen": "runs",
+ "geskied": "skied",
+ "Onweer": "Thunderstorm",
+ "Natte sneeuw": "Sleet",
+ "Motregen": "Drizzle",
+ "Regen": "Rain",
+ "Mist": "Fog",
+ "Zonnig": "Sunny",
+ "Licht bewolkt": "Partly cloudy",
+ "Bewolkt": "Cloudy",
+ "Wisselend": "Variable",
+ "boven": "at the top"
 };
 export const EN_PATTERNS: [string, string][] = [
  [
@@ -913,7 +928,7 @@ export const EN_PATTERNS: [string, string][] = [
  ],
  [
   "{0}° tot {1}° boven, {2}° in het dal",
-  "{0}° to {1}° at top, {2}° in the valley"
+  "{0}° to {1}° at the top, {2}° in the valley"
  ],
  [
   "wind {0} km/u{1}",
@@ -1250,5 +1265,9 @@ export const EN_PATTERNS: [string, string][] = [
  [
   "SkiTracker diagnose {0}",
   "SkiTracker diagnosis {0}"
+ ],
+ [
+  "{0}, {1} °C boven",
+  "{0}, {1} °C at the top"
  ]
 ];
