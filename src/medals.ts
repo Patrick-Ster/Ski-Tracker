@@ -132,7 +132,7 @@ export function computeMedals(days: MedalDay[], pistes: PisteDay[], bestRegionPc
       title: rt.name ? `${rt.name} · ${r.name}` : r.name,
       how: `Rij ${TIERS[0].pct}% (brons), ${TIERS[1].pct}% (zilver) of ${TIERS[2].pct}% (goud) van de pistes van dit gebied`,
       earned: rt.tier > 0 ? { dayId: last?.id ?? 0, t: last?.start ?? 0 } : null,
-      progress: rt.toNext ? `${r.done} van ${r.total} pistes · nog ${rt.toNext.pistes} tot ${rt.toNext.name.toLowerCase()}` : undefined,
+      progress: rt.toNext ? `${r.done} van ${r.total} pistes · nog ${rt.toNext.pistes} tot ${rt.toNext.name.toLowerCase()}` : `${r.done} van ${r.total} pistes`,
     });
   }
   return out;

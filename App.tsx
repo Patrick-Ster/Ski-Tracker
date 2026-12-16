@@ -4969,6 +4969,11 @@ function MedalGrid({ medals, onOpen }: { medals: Medal[]; onOpen: (dayId: number
           <T kind="semibold" size={12} color={m.earned ? t.c.accent : t.c.muted} style={{ textAlign: 'center', marginTop: 4 }}>
             {m.earned ? `✓ ${shortDate(m.earned.t)}` : m.progress ?? ''}
           </T>
+          {m.earned && m.progress ? (
+            <T size={12} color={t.c.muted} style={{ textAlign: 'center', marginTop: 2 }}>
+              {m.progress}
+            </T>
+          ) : null}
         </Pressable>
       ))}
     </View>

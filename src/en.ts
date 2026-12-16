@@ -590,7 +590,10 @@ export const EN: Record<string, string> = {
  "boven": "at the top",
  "Neem een dag op met minstens één afdaling": "Record a day with at least one run",
  "Start je opname vóór 8:45 en ski die dag minstens één afdaling": "Start recording before 8:45 and ski at least one run that day",
- "Laat je opname doorlopen tot 16:30 of later (op een dag met afdalingen)": "Keep recording until 16:30 or later (on a day with runs)"
+ "Laat je opname doorlopen tot 16:30 of later (op een dag met afdalingen)": "Keep recording until 16:30 or later (on a day with runs)",
+ "brons": "bronze",
+ "zilver": "silver",
+ "goud": "gold"
 };
 export const EN_PATTERNS: [string, string][] = [
  [
@@ -1272,5 +1275,9 @@ export const EN_PATTERNS: [string, string][] = [
  [
   "{0}, {1} °C boven",
   "{0}, {1} °C at the top"
+ ],
+ [
+  "{0} van {1} pistes",
+  "{0} of {1} pistes"
  ]
 ];
