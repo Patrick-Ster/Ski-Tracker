@@ -58,4 +58,4 @@ Geen juridisch advies; lees voor elke bron de actuele voorwaarden zelf na.
 | Overpass (pistes en liften) | Publieke servers, eerlijk gebruik, per gebruiker een enkele aanvraag per gebied. De voorgebouwde Alpen-data via GitHub (om Overpass te ontlasten) draait nog niet (de eerdere runs faalden). | De Russische spiegel (`maps.mail.ru`) heb ik uit de lijst gehaald (stond niet in het privacybeleid en is voor een EU-app onwenselijk). Overige servers blijven. |
 | Privacybeleid / "Over"-scherm | Noemde CARTO als kaartaanbieder, terwijl de app die niet meer gebruikt. | Verholpen: CARTO verwijderd, "kaartlagen © Esri" toegevoegd. |
 | Betalen (Pro) / Play Billing | Niet gebouwd. | Aanrader: eerst gratis uitbrengen. Pro kan later als update, mits je dan ook de bronnenkwestie hierboven oplost. |
-| Pakketnaam | `nl.skitracker.app`, definitief na eerste upload. | Alleen wijzigen vóór de eerste upload; zeg het nu als je een andere wilt. |
+| Pakketnaam | `nl.skitracker.app`, definitief na eerste upload. | **Besluit (16-12-2026): blijft `nl.skitracker.app`.** |

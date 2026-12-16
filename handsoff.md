@@ -895,6 +895,9 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 - Aangepast: Overpass-spiegel maps.mail.ru verwijderd (src/osm.ts); CARTO uit PRIVACY.md en het Over-scherm gehaald (werd niet meer gebruikt); EN-vertaling bijgewerkt.
 - Nog open bij gebruiker: accounts, contactadres, testers, demovideo, formulieren; bij mij: Esri-sleutel of alternatief vóór 2028, contactadres in PRIVACY.md zodra bekend.
 
+## Update: besluit pakketnaam
+- Gebruiker bevestigt: pakketnaam blijft `nl.skitracker.app` (app.json ongewijzigd). Definitief na de eerste upload naar Play. Play controleert niet of je het domein skitracker.nl bezit.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
