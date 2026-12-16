@@ -19,7 +19,7 @@ De app vraagt voor kaarten, pistes, hoogtes en weer gegevens op bij derden. Daar
 - MET Norway (api.met.no): weersvoorspelling voor jouw positie.
 - GitHub (github.com, releases van dit project): vooraf gemaakte piste- en liftdata (OpenStreetMap) per kaartblok van ±50 km; GitHub ziet je IP-adres en welk blok je ophaalt.
 - OpenStreetMap-gebaseerde diensten (Overpass-servers, Nominatim): pistes, liften, namen voor een kaartgebied als GitHub ze niet heeft.
-- Kaarttegel-aanbieders (OpenTopoMap, CARTO, Esri, Zuid-Tirol luchtfoto) en AWS Terrain Tiles: kaartbeelden en hoogtes voor het getoonde gebied.
+- Kaarttegel-aanbieders (OpenTopoMap, Esri, Zuid-Tirol luchtfoto) en AWS Terrain Tiles: kaartbeelden en hoogtes voor het getoonde gebied.
 Je skidagen, tracks en foto's worden niet naar ons of naar deze diensten gestuurd. Het delen van een dag (afbeelding, GPX, back-up) gebeurt alleen als jij dat kiest, via het deelmenu van Android.
 
 ### Bewaren en verwijderen
@@ -39,7 +39,7 @@ Wijzigingen staan op deze pagina met een nieuwe datum.
 
 **Data processed:** location (position, altitude, speed, time), also in the background while a recording runs (a notification shows it); barometer and motion data if your phone has them; photos you choose yourself with the system photo picker (a copy is kept in the app; the app cannot read your gallery); settings, notes and body weight (for calories), all on your phone only.
 
-**What leaves your phone:** to show maps, pistes, heights and weather the app requests data from third parties and sends the coordinates of the area you are in (plus your IP address, as any internet request does) to MET Norway (weather), GitHub (pre-built piste data per ~50 km block), OpenStreetMap-based services (Overpass, Nominatim), map tile providers (OpenTopoMap, CARTO, Esri, South Tyrol orthophoto) and AWS Terrain Tiles. Your days, tracks and photos are not sent anywhere. Sharing a day (image, GPX, backup) happens only when you choose it, through Android's share menu.
+**What leaves your phone:** to show maps, pistes, heights and weather the app requests data from third parties and sends the coordinates of the area you are in (plus your IP address, as any internet request does) to MET Norway (weather), GitHub (pre-built piste data per ~50 km block), OpenStreetMap-based services (Overpass, Nominatim), map tile providers (OpenTopoMap, Esri, South Tyrol orthophoto) and AWS Terrain Tiles. Your days, tracks and photos are not sent anywhere. Sharing a day (image, GPX, backup) happens only when you choose it, through Android's share menu.
 
 **Retention and deletion:** everything is on your phone. Delete a day inside the day, or use Settings → Help and info → Privacy and data → Delete all data. Uninstalling the app removes the data (unless you kept a backup yourself). If Android's standard Google backup is on for your phone, Android may include the app data; you manage that in your Android settings and we have no access to it.
 

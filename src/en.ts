@@ -412,7 +412,7 @@ export const EN: Record<string, string> = {
  "Gewist": "Erased",
  "De app sluit nu. Open hem opnieuw om opnieuw te beginnen.": "The app closes now. Open it again to start afresh.",
  "© 2026 Patrick-Ster. Alle rechten voorbehouden.": "© 2026 Patrick-Ster. All rights reserved.",
- "Kaartdata © OpenStreetMap-bijdragers (ODbL), kaart © OpenTopoMap (CC-BY-SA), CARTO, satellietbeelden © Esri/Maxar, piste- en liftnamen via Overpass API, weer © MET Norway (CC BY 4.0), hoogtes © AWS Terrain Tiles. Kaartbibliotheek Leaflet (BSD-2). Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open Font License).": "Map data © OpenStreetMap contributors (ODbL), map © OpenTopoMap (CC-BY-SA), CARTO, satellite imagery © Esri/Maxar, piste and lift names via Overpass API, weather © MET Norway (CC BY 4.0), elevations © AWS Terrain Tiles. Map library Leaflet (BSD-2). Fonts: Space Grotesk, Inter, Archivo, Barlow (SIL Open Font License).",
+ "Kaartdata © OpenStreetMap-bijdragers (ODbL), kaart © OpenTopoMap (CC-BY-SA), kaartlagen © Esri, satellietbeelden © Esri/Maxar, piste- en liftnamen via Overpass API, weer © MET Norway (CC BY 4.0), hoogtes © AWS Terrain Tiles. Kaartbibliotheek Leaflet (BSD-2). Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open Font License).": "Map data © OpenStreetMap contributors (ODbL), map © OpenTopoMap (CC-BY-SA), map layers © Esri, satellite imagery © Esri/Maxar, piste and lift names via Overpass API, weather © MET Norway (CC BY 4.0), elevations © AWS Terrain Tiles. Map library Leaflet (BSD-2). Fonts: Space Grotesk, Inter, Archivo, Barlow (SIL Open Font License).",
  "Dit gebied heeft geen pistes of liften.": "This area has no pistes or lifts.",
  "Kaartbasis (lijnen)": "Map base (lines)",
  "Reliëf": "Relief",

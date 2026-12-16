@@ -20,7 +20,6 @@ const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 const PAD = 0.04; // ~4 km around the ski area, so the rest of the day stays covered
 const MAX_SPAN = 0.5; // degrees; larger = probably not one ski area, skip

@@ -889,6 +889,12 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 ## Update: lege dagen uit de dagbalk (build 41)
 - Afgeronde dagen zonder één afdaling (valse starts, "0 m · 0×") worden niet meer in de dagbalk getoond. Een lege dag blijft zichtbaar als hij de dag is die op home staat of als hij nog loopt. De dagen worden niet verwijderd (nog te zien via het seizoen en de back-up); alleen de balk is opgeschoond. (DayStrip in App.tsx)
 
+## Update: Play-checklist en controle openstaande punten (nog niet gebouwd)
+- Nieuw: docs/play-checklist.md (stappenlijst voor de gebruiker, fase A-E) met een controletabel van de bronnen/licenties.
+- Gecontroleerd via zoekresultaten: Esri legacy-endpoints worden uitgefaseerd (eerste fase maart 2028), OpenTopoMap geen beleid gevonden, Nominatim 1 req/s per app (UA aanwezig), AAB van build 41 staat in de release (gh api REST).
+- Aangepast: Overpass-spiegel maps.mail.ru verwijderd (src/osm.ts); CARTO uit PRIVACY.md en het Over-scherm gehaald (werd niet meer gebruikt); EN-vertaling bijgewerkt.
+- Nog open bij gebruiker: accounts, contactadres, testers, demovideo, formulieren; bij mij: Esri-sleutel of alternatief vóór 2028, contactadres in PRIVACY.md zodra bekend.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

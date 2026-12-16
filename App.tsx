@@ -6143,7 +6143,7 @@ function SettingsScreen({
         </Fold>
         <Fold title={`Over SkiTracker · ${Application.nativeApplicationVersion ?? ""}`}>
           <T size={14} color={t.c.muted} style={{ lineHeight: 19 }}>
-            © 2026 Patrick-Ster. Alle rechten voorbehouden.{'\n\n'}Kaartdata © OpenStreetMap-bijdragers (ODbL), kaart © OpenTopoMap (CC-BY-SA), CARTO, satellietbeelden © Esri/Maxar, piste- en liftnamen via Overpass API, weer © MET Norway (CC BY 4.0), hoogtes © AWS Terrain Tiles. Kaartbibliotheek Leaflet (BSD-2). Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open Font License).
+            © 2026 Patrick-Ster. Alle rechten voorbehouden.{'\n\n'}Kaartdata © OpenStreetMap-bijdragers (ODbL), kaart © OpenTopoMap (CC-BY-SA), kaartlagen © Esri, satellietbeelden © Esri/Maxar, piste- en liftnamen via Overpass API, weer © MET Norway (CC BY 4.0), hoogtes © AWS Terrain Tiles. Kaartbibliotheek Leaflet (BSD-2). Lettertypes: Space Grotesk, Inter, Archivo, Barlow (SIL Open Font License).
           </T>
         </Fold>
         <T size={12} color={t.c.muted} style={{ textAlign: 'center', marginTop: 8 }}>
