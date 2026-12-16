@@ -871,7 +871,7 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 ## Update: gebiedsmedailles tonen pistes gereden/totaal (build 38)
 - Gebiedsmedailles tonen altijd "X van Y pistes" (ook bij goud en als de medaille al behaald is, dan onder de ✓-datum). EN-vertaling incl. brons/zilver/goud in "nog N tot goud".
 
-## Update: details en pistekaart ook tijdens opname (nog niet gebouwd)
+## Update: details en pistekaart ook tijdens opname (build 39)
 - Tijdens een lopende opname ontbrak "Details van deze dag" (tabs) en "Pistekaart en route" op home sinds de audit (build 36). Nu staan ze onder "Groot scherm" ook in de live-weergave. (App.tsx, home live-blok)
 
 ## What failed + why
