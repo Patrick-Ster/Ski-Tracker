@@ -882,11 +882,11 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 - Bestanden: src/liftInfo.ts (nieuw, tests in scripts/liftinfo-test.ts, in CI), src/pistes.ts (LiftInfo, parseLiftInfo), src/osm.ts (liftRideRows, refreshLiftInfo), App.tsx (LiftSheet), pisteMapHtml/PisteMap (popup-knop).
 - Getest: tsc, bestaande tests, liftinfo-test, WebView-script syntax, web-rig screenshot met demodata. Niet op een telefoon.
 
-## Update: Seizoen- en Vakantie-chip terug in de dagbalk (nog niet gebouwd)
+## Update: Seizoen- en Vakantie-chip terug in de dagbalk (build 41)
 - In build 36 had ik de chips "Seizoen" en "Vakantie" uit de dagbalk gehaald (alleen nog via 🏅). Gebruiker miste ze. Nu staan ze weer aan het eind van de dagbalk (Vakantie alleen bij een vakantie van 2+ dagen); 🏅 blijft naar Medailles gaan.
 - Opgemerkt in gebruikersscreenshot: meerdere lege dagen "di 8 dec · 0 m · 0×" in de balk; oorzaak niet onderzocht (waarschijnlijk lege opnames van auto-start/testen).
 
-## Update: lege dagen uit de dagbalk (nog niet gebouwd)
+## Update: lege dagen uit de dagbalk (build 41)
 - Afgeronde dagen zonder één afdaling (valse starts, "0 m · 0×") worden niet meer in de dagbalk getoond. Een lege dag blijft zichtbaar als hij de dag is die op home staat of als hij nog loopt. De dagen worden niet verwijderd (nog te zien via het seizoen en de back-up); alleen de balk is opgeschoond. (DayStrip in App.tsx)
 
 ## What failed + why
