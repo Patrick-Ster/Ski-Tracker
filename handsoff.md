@@ -864,11 +864,11 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 - Gevonden en gefixt in de app: IconButton-labels vertaald, `duration()` toont 'h' in het Engels, kaartattributies via `tr()`, weertypes (Zonnig/Sneeuw/…), "boven" op deelkaart, kleine labels 'afdalingen'/'geskied' op de deelkaart.
 - Zelfde set in het Nederlands maken kan met `lang=nl`.
 
-## Update: medailles tonen altijd de uitleg (nog niet gebouwd)
+## Update: medailles tonen altijd de uitleg (build 38)
 - Elke medaille toont nu altijd wat je moet doen (`how`) plus een regel met ✓ datum of voortgang. Eerder zag je bij behaalde medailles alleen de datum.
 - Duidelijker teksten: Vroege vogel = opname gestart vóór 8:45 + minstens één afdaling; Tot de laatste lift = opname loopt tot 16:30 of later; Eerste skidag = dag met minstens één afdaling. (src/medals.ts, MedalGrid in App.tsx, EN in en/extra.txt)
 
-## Update: gebiedsmedailles tonen pistes gereden/totaal (nog niet gebouwd)
+## Update: gebiedsmedailles tonen pistes gereden/totaal (build 38)
 - Gebiedsmedailles tonen altijd "X van Y pistes" (ook bij goud en als de medaille al behaald is, dan onder de ✓-datum). EN-vertaling incl. brons/zilver/goud in "nog N tot goud".
 
 ## What failed + why
