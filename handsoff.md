@@ -874,7 +874,7 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 ## Update: details en pistekaart ook tijdens opname (build 39)
 - Tijdens een lopende opname ontbrak "Details van deze dag" (tabs) en "Pistekaart en route" op home sinds de audit (build 36). Nu staan ze onder "Groot scherm" ook in de live-weergave. (App.tsx, home live-blok)
 
-## Update: liftgegevens (nog niet gebouwd)
+## Update: liftgegevens (build 40)
 - Tik op een lift om de gegevens te zien: op de pistekaart (popup → "Gegevens van deze lift"), in het dagscherm bij Afdalingen → "Per lift" en bij een liftrit in de lijst (Toon liften).
 - Scherm toont: openingstijden (uit OSM, met nu open/gesloten; anders je eigen vroegste/laatste rit), lengte, hoogteverschil + van–tot (stationshoogtes), helling, capaciteit, per cabine/stoel, ritduur, snelheid, in gebruik sinds, extra's, exploitant. Eronder jouw ritten: aantal/dagen, gem. ritduur, gem./langste wachttijd, tijdsbereik, rustigste/drukste uur, omhoog gebracht, eerste keer.
 - Bron: OSM-tags (aerialway:capacity/occupancy/duration, start_date, opening_hours, operator). Veel liften hebben niet alles ingevuld; dan wordt het weggelaten en staat er een korte melding.
