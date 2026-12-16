@@ -587,7 +587,10 @@ export const EN: Record<string, string> = {
  "Licht bewolkt": "Partly cloudy",
  "Bewolkt": "Cloudy",
  "Wisselend": "Variable",
- "boven": "at the top"
+ "boven": "at the top",
+ "Neem een dag op met minstens één afdaling": "Record a day with at least one run",
+ "Start je opname vóór 8:45 en ski die dag minstens één afdaling": "Start recording before 8:45 and ski at least one run that day",
+ "Laat je opname doorlopen tot 16:30 of later (op een dag met afdalingen)": "Keep recording until 16:30 or later (on a day with runs)"
 };
 export const EN_PATTERNS: [string, string][] = [
  [

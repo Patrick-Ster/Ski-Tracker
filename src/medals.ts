@@ -17,15 +17,15 @@ export type Medal = {
 type Def = { key: string; emoji: string; title: string; how: string; day?: (d: MedalDay) => boolean };
 
 const DAY_DEFS: Def[] = [
-  { key: 'first', emoji: '⛷️', title: 'Eerste skidag', how: 'Neem een skidag op', day: (d) => d.stats.runs > 0 },
+  { key: 'first', emoji: '⛷️', title: 'Eerste skidag', how: 'Neem een dag op met minstens één afdaling', day: (d) => d.stats.runs > 0 },
   { key: 'hm5k', emoji: '⛰️', title: '5.000 hoogtemeters', how: '5.000 m omlaag op één dag', day: (d) => d.stats.descent >= 5000 },
   { key: 'hm10k', emoji: '🏔️', title: '10.000 hoogtemeters', how: '10.000 m omlaag op één dag', day: (d) => d.stats.descent >= 10000 },
   { key: 'speed80', emoji: '💨', title: '80 km/u', how: 'Haal 80 km/u op een afdaling', day: (d) => d.stats.maxSpeed * 3.6 >= 80 },
   { key: 'speed100', emoji: '🚀', title: '100 km/u', how: 'Haal 100 km/u op een afdaling', day: (d) => d.stats.maxSpeed * 3.6 >= 100 },
   { key: 'runs30', emoji: '🔁', title: '30 afdalingen', how: '30 afdalingen op één dag', day: (d) => d.stats.runs >= 30 },
   { key: 'km50', emoji: '📏', title: '50 km skiën', how: '50 km op de piste op één dag', day: (d) => d.stats.skiDistance >= 50000 },
-  { key: 'early', emoji: '🌅', title: 'Vroege vogel', how: 'Begin vóór 8:45 en skiet die dag', day: (d) => d.stats.runs > 0 && minutesOfDay(d.start) < 8 * 60 + 45 },
-  { key: 'late', emoji: '🌇', title: 'Tot de laatste lift', how: 'Ski door tot na 16:30', day: (d) => d.stats.runs > 0 && d.end != null && minutesOfDay(d.end) >= 16 * 60 + 30 },
+  { key: 'early', emoji: '🌅', title: 'Vroege vogel', how: 'Start je opname vóór 8:45 en ski die dag minstens één afdaling', day: (d) => d.stats.runs > 0 && minutesOfDay(d.start) < 8 * 60 + 45 },
+  { key: 'late', emoji: '🌇', title: 'Tot de laatste lift', how: 'Laat je opname doorlopen tot 16:30 of later (op een dag met afdalingen)', day: (d) => d.stats.runs > 0 && d.end != null && minutesOfDay(d.end) >= 16 * 60 + 30 },
 ];
 
 // --- ski area medals: bronze / silver / gold by the share of the area's pistes you have skied ---------

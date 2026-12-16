@@ -864,6 +864,10 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 - Gevonden en gefixt in de app: IconButton-labels vertaald, `duration()` toont 'h' in het Engels, kaartattributies via `tr()`, weertypes (Zonnig/Sneeuw/…), "boven" op deelkaart, kleine labels 'afdalingen'/'geskied' op de deelkaart.
 - Zelfde set in het Nederlands maken kan met `lang=nl`.
 
+## Update: medailles tonen altijd de uitleg (nog niet gebouwd)
+- Elke medaille toont nu altijd wat je moet doen (`how`) plus een regel met ✓ datum of voortgang. Eerder zag je bij behaalde medailles alleen de datum.
+- Duidelijker teksten: Vroege vogel = opname gestart vóór 8:45 + minstens één afdaling; Tot de laatste lift = opname loopt tot 16:30 of later; Eerste skidag = dag met minstens één afdaling. (src/medals.ts, MedalGrid in App.tsx, EN in en/extra.txt)
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
