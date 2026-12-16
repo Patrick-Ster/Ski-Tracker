@@ -9,12 +9,23 @@ type LatLon = [number, number];
 type BBox = [number, number, number, number]; // south, west, north, east
 
 export type OsmPiste = { key: string; name: string; diff: Difficulty; lines: LatLon[][]; areas: LatLon[][]; bbox: BBox };
-export type OsmLift = { key: string; name: string; type: string; lines: LatLon[][]; bbox: BBox; /** OSM opening_hours, when tagged */ hours?: string };
+/** Technical data of a lift as tagged in OpenStreetMap (all optional: many lifts only have a name). */
+export type LiftInfo = {
+  cap?: number; // persons per hour
+  seats?: number; // persons per cabin / chair
+  dur?: number; // ride time in minutes
+  since?: string; // start_date (year or date)
+  heated?: boolean;
+  bubble?: boolean;
+  detach?: boolean; // detachable (fast) lift
+  op?: string; // operator
+};
+export type OsmLift = { key: string; name: string; type: string; lines: LatLon[][]; bbox: BBox; /** OSM opening_hours, when tagged */ hours?: string; info?: LiftInfo };
 export type OsmHut = { name: string; kind: 'hut' | 'restaurant' | 'cafe' | 'bar'; lat: number; lon: number };
 /** huts: restaurants/huts on the mountain; missing in areas stored before round 7 (filled in later). */
 /** Lift station with its official height (OSM `ele`), used to pin lift rides to the real station height. */
 export type OsmStation = { name: string; lat: number; lon: number; ele: number };
-export type OsmArea = { pistes: OsmPiste[]; lifts: OsmLift[]; huts?: OsmHut[]; stations?: OsmStation[] };
+export type OsmArea = { pistes: OsmPiste[]; lifts: OsmLift[]; huts?: OsmHut[]; stations?: OsmStation[]; /** 1 = lift data (LiftInfo) was read for this area */ liftInfoV?: number };
 
 export type PisteShare = { key: string; name: string; diff: Difficulty | null; share: number };
 /** Match for one run or lift. primary = the piste/lift that covers most of it. */
@@ -24,7 +35,7 @@ const DIFFS: Difficulty[] = ['novice', 'easy', 'intermediate', 'advanced', 'expe
 export const LIFT_TYPES = new Set([
   'cable_car', 'gondola', 'mixed_lift', 'chair_lift', 'drag_lift', 't-bar', 'j-bar', 'platter', 'rope_tow', 'magic_carpet', 'funicular',
 ]);
-const LIFT_WORD: Record<string, string> = {
+export const LIFT_WORD: Record<string, string> = {
   cable_car: 'Kabelbaan',
   gondola: 'Gondel',
   mixed_lift: 'Combibaan',
@@ -117,15 +128,40 @@ export function parseOverpass(json: { elements?: OverpassEl[] }): OsmArea {
     }
     const at = el.tags.aerialway;
     if (at && LIFT_TYPES.has(at)) {
-      lifts.push({ key: `w${el.id}`, name: displayName(el.tags) || LIFT_WORD[at] || 'Lift', type: at, lines: [g], bbox: bboxOf([g]), ...(el.tags.opening_hours ? { hours: el.tags.opening_hours.slice(0, 120) } : {}) });
+      const info = parseLiftInfo(el.tags);
+      lifts.push({ key: `w${el.id}`, name: displayName(el.tags) || LIFT_WORD[at] || 'Lift', type: at, lines: [g], bbox: bboxOf([g]), ...(el.tags.opening_hours ? { hours: el.tags.opening_hours.slice(0, 120) } : {}), ...(info ? { info } : {}) });
     }
   }
   const out = [...pistes.values()];
   for (const p of out) p.bbox = bboxOf([...p.lines, ...p.areas]);
   const area: OsmArea = { pistes: out, lifts };
+  area.liftInfoV = 1;
   area.huts = parseHuts(json, area);
   area.stations = parseStations(els);
   return area;
+}
+
+const posNum = (v: string | undefined, max: number): number | undefined => {
+  const n = Number((v ?? '').replace(',', '.'));
+  return Number.isFinite(n) && n > 0 && n <= max ? n : undefined;
+};
+/** Capacity, seats, ride time, year and extras from the OSM tags of a lift; undefined when none are tagged. */
+export function parseLiftInfo(tags: Record<string, string>): LiftInfo | undefined {
+  const info: LiftInfo = {};
+  const cap = posNum(tags['aerialway:capacity'], 20000);
+  const seats = posNum(tags['aerialway:occupancy'], 200);
+  const dur = posNum(tags['aerialway:duration'], 120);
+  const since = /^\d{4}(-\d{2}(-\d{2})?)?$/.test((tags.start_date ?? '').trim()) ? tags.start_date.trim() : undefined;
+  if (cap) info.cap = Math.round(cap);
+  if (seats) info.seats = Math.round(seats);
+  if (dur) info.dur = Math.round(dur * 10) / 10;
+  if (since) info.since = since;
+  if (tags['aerialway:heating'] === 'yes') info.heated = true;
+  if (tags['aerialway:bubble'] === 'yes') info.bubble = true;
+  if (tags['aerialway:detachable'] === 'yes') info.detach = true;
+  const op = (tags.operator ?? '').trim();
+  if (op) info.op = op.slice(0, 60);
+  return Object.keys(info).length ? info : undefined;
 }
 
 /** "2015", "2015 m", "2.015", "2015,5" → metres; null when not a plausible height. */

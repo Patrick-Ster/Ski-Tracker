@@ -874,6 +874,14 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 ## Update: details en pistekaart ook tijdens opname (build 39)
 - Tijdens een lopende opname ontbrak "Details van deze dag" (tabs) en "Pistekaart en route" op home sinds de audit (build 36). Nu staan ze onder "Groot scherm" ook in de live-weergave. (App.tsx, home live-blok)
 
+## Update: liftgegevens (nog niet gebouwd)
+- Tik op een lift om de gegevens te zien: op de pistekaart (popup → "Gegevens van deze lift"), in het dagscherm bij Afdalingen → "Per lift" en bij een liftrit in de lijst (Toon liften).
+- Scherm toont: openingstijden (uit OSM, met nu open/gesloten; anders je eigen vroegste/laatste rit), lengte, hoogteverschil + van–tot (stationshoogtes), helling, capaciteit, per cabine/stoel, ritduur, snelheid, in gebruik sinds, extra's, exploitant. Eronder jouw ritten: aantal/dagen, gem. ritduur, gem./langste wachttijd, tijdsbereik, rustigste/drukste uur, omhoog gebracht, eerste keer.
+- Bron: OSM-tags (aerialway:capacity/occupancy/duration, start_date, opening_hours, operator). Veel liften hebben niet alles ingevuld; dan wordt het weggelaten en staat er een korte melding.
+- Bestaande opgeslagen gebieden krijgen de nieuwe liftdata eenmalig bij opstarten (refreshLiftInfo, vraagt internet, net als refreshHuts).
+- Bestanden: src/liftInfo.ts (nieuw, tests in scripts/liftinfo-test.ts, in CI), src/pistes.ts (LiftInfo, parseLiftInfo), src/osm.ts (liftRideRows, refreshLiftInfo), App.tsx (LiftSheet), pisteMapHtml/PisteMap (popup-knop).
+- Getest: tsc, bestaande tests, liftinfo-test, WebView-script syntax, web-rig screenshot met demodata. Niet op een telefoon.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

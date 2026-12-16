@@ -7,6 +7,7 @@ import { LOCALE } from './i18n';
 import { findRecords, PisteRecord } from './pisteRecords';
 import { analyse, Analysis, haversine, setStationHeights } from './analysis';
 import { getDb, getPoints, getSetting, listSessions, setSetting } from './db';
+import type { LiftRideRow } from './liftInfo';
 import { hutsQuery, matchDay, OsmArea, overpassQuery, parseHuts, parseOverpass, SegMatch, skiBbox } from './pistes';
 import type { AreaIn } from './collect';
 import { cachedAreaFromRelease } from './areaCache';
@@ -452,3 +453,38 @@ export function stationHeightAt(lat: number, lon: number): number | null {
   return best;
 }
 setStationHeights(stationHeightAt);
+
+/** Every ride you did on one lift (run_piste rows of kind 'lift'), oldest first. */
+export function liftRideRows(key: string): LiftRideRow[] {
+  return getDb().getAllSync<LiftRideRow>(
+    "SELECT session_id, start_t, duration, vertical, wait FROM run_piste WHERE kind = 'lift' AND piste_key = ? ORDER BY start_t",
+    key,
+  );
+}
+
+/** Adds lift data (capacity, ride time, year) to areas stored before it was read (once per area, when online). */
+export async function refreshLiftInfo(): Promise<number> {
+  const rows = getDb().getAllSync<{ id: number; s: number; w: number; n: number; e: number; json: string }>('SELECT id, s, w, n, e, json FROM osm_areas');
+  let n = 0;
+  for (const r of rows) {
+    const area = JSON.parse(r.json) as OsmArea;
+    if (area.liftInfoV) continue;
+    let fresh: OsmArea;
+    try {
+      fresh = parseOverpass((await overpass(overpassQuery([r.s, r.w, r.n, r.e]))) as Parameters<typeof parseOverpass>[0]);
+    } catch {
+      break; // offline: try again next start
+    }
+    const byKey = new Map(fresh.lifts.map((l) => [l.key, l]));
+    for (const l of area.lifts) {
+      const f = byKey.get(l.key);
+      if (f?.info) l.info = f.info;
+      if (f?.hours && !l.hours) l.hours = f.hours;
+    }
+    area.liftInfoV = 1;
+    getDb().runSync('UPDATE osm_areas SET json = ? WHERE id = ?', JSON.stringify(area), r.id);
+    memo.set(r.id, area);
+    n++;
+  }
+  return n;
+}

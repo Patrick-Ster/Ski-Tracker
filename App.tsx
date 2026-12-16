@@ -50,6 +50,7 @@ import { batteryAllowed, batteryAsked, openBatteryList, requestUnrestricted } fr
 import ShareCard, { CARD_W, cardHeight, ShareVariant, SharePiste } from './src/components/ShareCard';
 import { dayWeather, DayWeather, Tomorrow, tomorrowWeather } from './src/weather';
 import { groupTrips, mergeAnalyses, Trip, tripRange } from './src/trips';
+import { liftFacts, liftHistory } from './src/liftInfo';
 import { buildRegions, DiffCount, liftWaits, nearbyTodo, NearbyTodo, Region, regionName, regionStats, RegionStats } from './src/collect';
 import { bulletinsFor } from './src/avalanche';
 import {
@@ -86,6 +87,8 @@ import {
   topPistesBetween,
   seasonCounts,
   refreshHuts,
+  refreshLiftInfo,
+  liftRideRows,
   downloadAround,
   osmError,
   overlappingArea,
@@ -98,7 +101,7 @@ import {
   storedAreas,
   topPistes,
 } from './src/osm';
-import { Difficulty, DIFF_WORD, findBreaks, matchDay, OsmArea, pisteLabel, PisteShare, SegMatch, skiBbox } from './src/pistes';
+import { Difficulty, DIFF_WORD, findBreaks, LIFT_WORD, matchDay, OsmArea, OsmLift, OsmStation, pisteLabel, PisteShare, SegMatch, skiBbox } from './src/pistes';
 import { DayPhoto, placePhotos } from './src/photos';
 import { buildStory, StoryItem } from './src/story';
 import { computeMedals, regionTier, Medal, newMedals } from './src/medals';
@@ -335,6 +338,8 @@ function AppRoot() {
         backfillPistes()
           .catch(() => 0)
           .then(() => refreshHuts())
+          .catch(() => 0)
+          .then(() => refreshLiftInfo())
           .catch(() => 0)
           .then(() => {
             resetRegions();
@@ -1998,6 +2003,7 @@ function DayScreen({
   const [name, setName] = useState(session?.name ?? '');
   const [editing, setEditing] = useState(false);
   const [showLifts, setShowLifts] = useState(false);
+  const [liftSel, setLiftSel] = useState<OsmLift | null>(null);
   const { area, status: pisteStatus, matches } = usePisteMatch(id, full, session?.end != null);
   const weather = useWeather(id, full, session?.end == null);
   const [sharing, setSharing] = useState(false);
@@ -2281,8 +2287,10 @@ function DayScreen({
         <>
           <SectionTitle>Per lift</SectionTitle>
           <Card>
-            {perPiste.lifts.map((x, i) => (
-              <View key={x.p.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
+            {perPiste.lifts.map((x, i) => {
+              const lo = area?.lifts.find((l) => l.key === x.p.key) ?? null;
+              return (
+              <Pressable key={x.p.key} disabled={!lo} onPress={() => lo && setLiftSel(lo)} accessibilityRole={lo ? 'button' : undefined} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: t.c.divider }}>
                 <View style={{ flex: 1 }}>
                   <T kind="semibold" size={16} numberOfLines={2}>
                     {x.p.name}
@@ -2296,8 +2304,10 @@ function DayScreen({
                 <T kind="semibold" size={16}>
                   {`${x.n}×`}
                 </T>
-              </View>
-            ))}
+                {!!lo && <ChevronIcon color={t.c.muted} />}
+              </Pressable>
+              );
+            })}
           </Card>
         </>
       )}
@@ -2375,16 +2385,18 @@ function DayScreen({
                   </View>
                 </View>
               )}
-              {isRun && <ChevronIcon color={t.c.muted} />}
+              {(isRun || (!isRun && matches?.get(seg.startTime)?.primary?.key && area?.lifts.some((l) => l.key === matches.get(seg.startTime)?.primary?.key))) && <ChevronIcon color={t.c.muted} />}
             </View>
           );
-          const open = isRun ? () => onOpenRun(fullIndex, part) : undefined;
+          const liftKey = !isRun ? matches?.get(seg.startTime)?.primary?.key : undefined;
+          const liftObj = liftKey ? area?.lifts.find((l) => l.key === liftKey) ?? null : null;
+          const open = isRun ? () => onOpenRun(fullIndex, part) : liftObj ? () => setLiftSel(liftObj) : undefined;
           return (
             <Pressable
               key={`${seg.kind}${seg.startTime}`}
               onPress={open}
-              disabled={!isRun}
-              accessibilityRole={isRun ? 'button' : undefined}
+              disabled={!open}
+              accessibilityRole={open ? 'button' : undefined}
               style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
             >
               {t.id === 'pistebord' ? (
@@ -2421,6 +2433,7 @@ function DayScreen({
       )}
 
       </View>}
+      <LiftSheet lift={liftSel} stations={area?.stations ?? []} onClose={() => setLiftSel(null)} />
       <ShareModal
         visible={sharing}
         onClose={() => setSharing(false)}
@@ -2951,6 +2964,81 @@ function ClosuresModal({ visible, area, onClose, onChange }: { visible: boolean;
   );
 }
 
+/** What the sign at the station shows (from OpenStreetMap) plus your own rides on this lift. */
+function LiftSheet({ lift, stations, onClose }: { lift: OsmLift | null; stations: OsmStation[]; onClose: () => void }) {
+  const t = useTheme();
+  const facts = useMemo(() => (lift ? liftFacts(lift, stations) : null), [lift, stations]);
+  const hist = useMemo(() => (lift ? liftHistory(liftRideRows(lift.key)) : null), [lift]);
+  if (!lift || !facts || !hist) return null;
+  const i = facts.info;
+  const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const open = openAt(lift.hours, new Date());
+  const km1 = (m: number) => (m >= 1000 ? `${nl1(m / 1000)} km` : `${int(m)} m`);
+  const rows: [string, string][] = [];
+  rows.push(['Lengte', km1(facts.lengthM)]);
+  if (facts.vertical != null) {
+    rows.push(['Hoogteverschil', `${int(facts.vertical)} m`]);
+    if (facts.bottom.ele != null && facts.top.ele != null) rows.push(['Van – tot', `${int(facts.bottom.ele)} – ${int(facts.top.ele)} m`]);
+    if (facts.slopePct != null) rows.push(['Gemiddelde helling', `${facts.slopePct}%`]);
+  }
+  if (i.cap) rows.push(['Capaciteit', `${int(i.cap)} personen per uur`]);
+  if (i.seats) rows.push([lift.type === 'gondola' || lift.type === 'cable_car' ? 'Per cabine' : 'Per stoel of sleper', `${i.seats} ${i.seats === 1 ? 'persoon' : 'personen'}`]);
+  if (i.dur) rows.push(['Ritduur (volgens OpenStreetMap)', `${nl1(i.dur)} min`]);
+  if (facts.speedMs != null) rows.push(['Snelheid', `${nl1(facts.speedMs)} m/s`]);
+  if (i.since) rows.push(['In gebruik sinds', i.since.slice(0, 4)]);
+  const extras = [i.detach ? 'Snelle lift (koppelbaar)' : '', i.bubble ? 'Met kap' : '', i.heated ? 'Verwarmde stoelen' : ''].filter(Boolean);
+  if (extras.length) rows.push(['Extra', extras.join(' · ')]);
+  if (i.op) rows.push(['Exploitant', i.op]);
+  const mine: [string, string][] = [];
+  if (hist.rides > 0) {
+    mine.push(['Ritten', `${hist.rides} op ${hist.days} ${hist.days === 1 ? 'dag' : 'dagen'}`]);
+    if (hist.avgRide != null) mine.push(['Gemiddelde ritduur', duration(hist.avgRide)]);
+    if (hist.avgWait != null) mine.push(['Gemiddelde wachttijd', duration(hist.avgWait)]);
+    if (hist.maxWait != null && hist.maxWait > 0) mine.push(['Langste rij', duration(hist.maxWait)]);
+    if (hist.earliest != null && hist.latest != null) mine.push(['Jouw ritten op de dag', `${hhmm(hist.earliest)} – ${hhmm(hist.latest)}`]);
+    if (hist.bestHour != null) mine.push(['Rustigste uur', `${hist.bestHour}:00`]);
+    if (hist.worstHour != null) mine.push(['Drukste uur', `${hist.worstHour}:00`]);
+    if (hist.vertical > 0) mine.push(['Omhoog gebracht', `${int(hist.vertical)} m`]);
+    if (hist.first != null) mine.push(['Eerste keer', shortDate(hist.first)]);
+  }
+  const Rw = ({ k, v }: { k: string; v: string }) => (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderColor: t.c.divider }}>
+      <T size={14} color={t.c.muted} style={{ flexShrink: 1 }}>{k}</T>
+      <T size={14} kind="semibold" style={{ flexShrink: 1, textAlign: 'right' }}>{v}</T>
+    </View>
+  );
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: t.c.bg, paddingTop: 44 }}>
+        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 32 }}>
+          <T kind="heading" size={22}>{lift.name}</T>
+          <T size={14} color={t.c.muted} style={{ marginTop: 2 }}>{LIFT_WORD[lift.type] ?? 'Lift'}</T>
+          <Card style={{ marginTop: 14, gap: 2 }}>
+            <T kind="semibold" size={15} color={open === false ? t.c.rec : t.c.text}>
+              {lift.hours ? `Open: ${hoursLabel(lift.hours)}` : 'Openingstijden staan niet in OpenStreetMap'}
+            </T>
+            {lift.hours && open !== null && <T size={13} color={open ? t.c.accent : t.c.rec}>{open ? 'Nu open' : 'Nu gesloten'}</T>}
+            {!lift.hours && hist.earliest != null && hist.latest != null && (
+              <T size={13} color={t.c.muted}>{`Jij nam hem tussen ${hhmm(hist.earliest)} en ${hhmm(hist.latest)}`}</T>
+            )}
+          </Card>
+          <SectionTitle>Gegevens van de lift</SectionTitle>
+          {rows.map(([k, v]) => <Rw key={k} k={k} v={v} />)}
+          {!i.cap && !i.dur && !i.since && <T size={12} color={t.c.muted} style={{ marginTop: 6 }}>Capaciteit, ritduur en bouwjaar ontbreken voor deze lift in OpenStreetMap.</T>}
+          <SectionTitle>Jouw ritten</SectionTitle>
+          {mine.length === 0 ? <T size={14} color={t.c.muted}>Je hebt deze lift nog niet gebruikt.</T> : mine.map(([k, v]) => <Rw key={k} k={k} v={v} />)}
+          <T size={11} color={t.c.muted} style={{ marginTop: 14 }}>
+            Gegevens: © OpenStreetMap-bijdragers (ODbL). Lengte en hoogte zijn berekend uit de lijn en de stationshoogtes op de kaart.
+          </T>
+        </ScrollView>
+        <View style={{ padding: 20, paddingTop: 0 }}>
+          <Btn title="Sluiten" kind="secondary" onPress={onClose} />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => void }) {
   const t = useTheme();
   const { height: winH } = useWindowDimensions();
@@ -3023,6 +3111,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
     return mergeAreas(allAreas().filter((a) => ids.has(a.id)).map((a) => a.area));
   }, [region]);
   const [closedRev, setClosedRev] = useState(0);
+  const [liftSel, setLiftSel] = useState<OsmLift | null>(null);
   const [closuresOpen, setClosuresOpen] = useState(false);
   const closedNow = useMemo(() => manualClosed(), [closedRev]);
   const graph = useMemo(() => (area ? buildGraph(area, closedNow) : null), [area, closedNow]);
@@ -3202,6 +3291,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
             route={mapRoute}
             focus={focus}
             onDest={pick}
+            onLift={(i) => setLiftSel(area.lifts[i] ?? null)}
             overlay={aiOverlay}
             onStart={(ll) => {
               setStart(ll);
@@ -3440,6 +3530,7 @@ function PisteMapScreen({ onBack, onNav }: { onBack: () => void; onNav: () => vo
           onChange={() => setAiRev((x) => x + 1)}
         />
       )}
+      {area && <LiftSheet lift={liftSel} stations={area.stations ?? []} onClose={() => setLiftSel(null)} />}
       {area && <ClosuresModal visible={closuresOpen} area={area} onClose={() => setClosuresOpen(false)} onChange={() => setClosedRev((x) => x + 1)} />}
 
       <Modal visible={saving} transparent animationType="fade" onRequestClose={() => setSaving(false)}>

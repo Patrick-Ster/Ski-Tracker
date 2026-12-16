@@ -496,7 +496,7 @@ export const EN: Record<string, string> = {
  "Combibaan": "Combined lift",
  "Stoeltjeslift": "Chairlift",
  "Sleeplift": "Drag lift",
- "Schotellift": "Platter lift",
+ "Schotellift": "Button lift",
  "Touwlift": "Rope tow",
  "Lopende band": "Magic carpet",
  "Kabelspoor": "Funicular",
@@ -593,7 +593,38 @@ export const EN: Record<string, string> = {
  "Laat je opname doorlopen tot 16:30 of later (op een dag met afdalingen)": "Keep recording until 16:30 or later (on a day with runs)",
  "brons": "bronze",
  "zilver": "silver",
- "goud": "gold"
+ "goud": "gold",
+ "Gegevens van deze lift": "Lift details",
+ "Lengte": "Length",
+ "Hoogteverschil": "Height difference",
+ "Van – tot": "From – to",
+ "Gemiddelde helling": "Average gradient",
+ "Capaciteit": "Capacity",
+ "Per cabine": "Per cabin",
+ "Per stoel of sleper": "Per chair or tow",
+ "Ritduur (volgens OpenStreetMap)": "Ride time (per OpenStreetMap)",
+ "In gebruik sinds": "In service since",
+ "Extra": "Extras",
+ "Snelle lift (koppelbaar)": "Fast lift (detachable)",
+ "Met kap": "With bubble",
+ "Verwarmde stoelen": "Heated seats",
+ "Exploitant": "Operator",
+ "Ritten": "Rides",
+ "Gemiddelde ritduur": "Average ride time",
+ "Gemiddelde wachttijd": "Average wait",
+ "Jouw ritten op de dag": "Your rides during the day",
+ "Rustigste uur": "Quietest hour",
+ "Drukste uur": "Busiest hour",
+ "Omhoog gebracht": "Taken up",
+ "Eerste keer": "First time",
+ "Openingstijden staan niet in OpenStreetMap": "Opening hours are not in OpenStreetMap",
+ "Nu open": "Open now",
+ "Nu gesloten": "Closed now",
+ "Gegevens van de lift": "Lift details",
+ "Capaciteit, ritduur en bouwjaar ontbreken voor deze lift in OpenStreetMap.": "Capacity, ride time and year are missing for this lift in OpenStreetMap.",
+ "Jouw ritten": "Your rides",
+ "Je hebt deze lift nog niet gebruikt.": "You have not used this lift yet.",
+ "Gegevens: © OpenStreetMap-bijdragers (ODbL). Lengte en hoogte zijn berekend uit de lijn en de stationshoogtes op de kaart.": "Data: © OpenStreetMap contributors (ODbL). Length and height are calculated from the line and the station heights on the map."
 };
 export const EN_PATTERNS: [string, string][] = [
  [
@@ -1279,5 +1310,29 @@ export const EN_PATTERNS: [string, string][] = [
  [
   "{0} van {1} pistes",
   "{0} of {1} pistes"
+ ],
+ [
+  "{0} personen per uur",
+  "{0} people per hour"
+ ],
+ [
+  "{0} persoon",
+  "{0} person"
+ ],
+ [
+  "{0} personen",
+  "{0} people"
+ ],
+ [
+  "{0} op {1} dagen",
+  "{0} on {1} days"
+ ],
+ [
+  "{0} op {1} dag",
+  "{0} on {1} day"
+ ],
+ [
+  "Jij nam hem tussen {0} en {1}",
+  "You rode it between {0} and {1}"
  ]
 ];

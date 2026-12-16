@@ -90,7 +90,7 @@ d.pistes.forEach(function(p,i){
  if(p.n&&longest){var mid=longest[Math.floor(longest.length/2)];L.tooltip({permanent:true,direction:'center',className:'lbl',interactive:false}).setLatLng(mid).setContent(esc(p.n)).addTo(labels)}
 });
 d.lifts.forEach(function(l,i){
- var html=popup('<b>'+esc(l.n)+'</b><br>'+tr('Lift')+(l.h?'<br>'+tr('Open: ')+esc(l.h):'')+'<button onclick="post({dest:{t:\\'l\\',i:'+i+'}});m.closePopup()">'+tr('Route naar deze lift')+'</button>');
+ var html=popup('<b>'+esc(l.n)+'</b><br>'+tr('Lift')+(l.h?'<br>'+tr('Open: ')+esc(l.h):'')+'<button class="sec" onclick="post({lift:'+i+'});m.closePopup()">'+tr('Gegevens van deze lift')+'</button><button onclick="post({dest:{t:\\'l\\',i:'+i+'}});m.closePopup()">'+tr('Route naar deze lift')+'</button>');
  l.l.forEach(function(g){L.polyline(g,{color:d.liftLine,weight:3,opacity:.9,dashArray:'2 5',bubblingMouseEvents:false}).bindPopup(html).addTo(vec);
   if(g.length>1){var mid=g[Math.floor(g.length/2)];L.tooltip({permanent:true,direction:'center',className:'lbl',interactive:false}).setLatLng(mid).setContent('🚡 '+esc(l.n)).addTo(labels)}});
 });

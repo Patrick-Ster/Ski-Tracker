@@ -20,6 +20,7 @@ export default function PisteMap({
   route,
   focus,
   onDest,
+  onLift,
   onStart,
   nav = false,
   hiLeg,
@@ -38,6 +39,7 @@ export default function PisteMap({
   overlay?: { url: string; bounds: [number, number, number, number]; op: number } | null;
   focus: { i: number; n: number } | null;
   onDest?: (p: MapPick) => void;
+  onLift?: (i: number) => void;
   onStart?: (ll: [number, number]) => void;
 }) {
   const t = useTheme();
@@ -97,9 +99,10 @@ export default function PisteMap({
         nestedScrollEnabled
         onMessage={(e) => {
           try {
-            const m = JSON.parse(e.nativeEvent.data) as { ready?: number; dest?: MapPick; start?: [number, number] };
+            const m = JSON.parse(e.nativeEvent.data) as { ready?: number; dest?: MapPick; start?: [number, number]; lift?: number };
             if (m.ready) setReady(true);
             if (m.dest) onDest?.(m.dest);
+            if (typeof m.lift === 'number') onLift?.(m.lift);
             if (m.start) onStart?.(m.start);
           } catch {
             // ignore

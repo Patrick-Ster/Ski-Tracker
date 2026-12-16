@@ -3,6 +3,7 @@
 /** Texts inside the map pages (WebViews); the page looks them up with tr(). */
 export const HTML_EN: Record<string, string> = {
   'Piste zonder naam': 'Unnamed piste',
+  'Gegevens van deze lift': 'Lift details',
   ' ✓ gereden': ' ✓ skied',
   ' · nog niet gereden': ' · not skied yet',
   Berghut: 'Mountain hut',
