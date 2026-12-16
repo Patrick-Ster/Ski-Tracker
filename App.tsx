@@ -4521,7 +4521,7 @@ function DayStrip({
     }
     return m;
   }, [sessions]);
-  // latest holiday with 2+ days (shown as a chip before "Seizoen")
+  // latest holiday with 2+ days (shown as a chip before "Seizoen", at the end of the strip)
   const trip = useMemo(() => {
     const tr = currentTrips()[0];
     return tr && tr.days.length >= 2 ? tr : null;
@@ -4563,6 +4563,24 @@ function DayStrip({
           </Pressable>
         );
       })}
+      {trip && (
+        <Pressable onPress={() => onTrip(trip.key)} accessibilityRole="button" style={({ pressed }) => [chip(false), { borderColor: t.c.accent, opacity: pressed ? 0.7 : 1 }]}>
+          <T kind="semibold" size={14} color={t.c.accent} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
+            Vakantie
+          </T>
+          <T size={12} color={t.c.muted}>
+            {`${trip.days.length} dagen · ${int(trip.stats.descent)} m`}
+          </T>
+        </Pressable>
+      )}
+      <Pressable onPress={() => onSeason()} accessibilityRole="button" style={({ pressed }) => [chip(false), { borderColor: t.c.accent, opacity: pressed ? 0.7 : 1 }]}>
+        <T kind="semibold" size={14} color={t.c.accent} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
+          Seizoen
+        </T>
+        <T size={12} color={t.c.muted}>
+          totalen en records
+        </T>
+      </Pressable>
     </ScrollView>
   );
 }
