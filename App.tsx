@@ -1354,11 +1354,13 @@ function HomeScreen({
       {live && (
         <View style={{ marginTop: 12 }}>
           <Btn title="Groot scherm (handschoenen)" kind="secondary" onPress={onLive} />
-          {!!getSetting('hotel') && (
-            <View style={{ marginTop: 8 }}>
-              <Btn title="Naar mijn hotel" kind="secondary" onPress={() => hotelTour() && onNav()} />
+          <View style={{ marginTop: 8, gap: 8 }}>
+            {shownId != null && <Btn title="Details van deze dag" kind="secondary" onPress={() => onOpen(shownId)} />}
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Btn title="Pistekaart en route" kind="secondary" flex onPress={onMap} />
+              {!!getSetting('hotel') && <Btn title="Naar mijn hotel" kind="secondary" flex onPress={() => hotelTour() && onNav()} />}
             </View>
-          )}
+          </View>
         </View>
       )}
 
