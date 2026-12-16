@@ -4508,18 +4508,20 @@ function DayStrip({
   onTrip: (key: string) => void;
 }) {
   const t = useTheme();
-  const subs = useMemo(() => {
+  const { subs, empty } = useMemo(() => {
     const m = new Map<number, string>();
+    const e = new Set<number>(); // finished days without a single run (false starts), left out of the strip
     for (const x of sessions) {
       if (x.end == null) continue; // the running day changes all the time
       try {
         const st = getSummary(x).stats;
         m.set(x.id, `${int(st.descent)} m · ${st.runs}×`);
+        if (st.runs === 0) e.add(x.id);
       } catch {
         // leave empty
       }
     }
-    return m;
+    return { subs: m, empty: e };
   }, [sessions]);
   // latest holiday with 2+ days (shown as a chip before "Seizoen", at the end of the strip)
   const trip = useMemo(() => {
@@ -4546,7 +4548,7 @@ function DayStrip({
         : new Date(x.start).toLocaleDateString(LOCALE(), { weekday: 'short', day: 'numeric', month: 'short' });
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12, marginHorizontal: -20 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
-      {sessions.map((x) => {
+      {sessions.filter((x) => !empty.has(x.id) || x.id === shownId || x.id === activeId).map((x) => {
         const on = x.id === shownId;
         const running = x.id === activeId;
         return (

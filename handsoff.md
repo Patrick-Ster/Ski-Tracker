@@ -886,6 +886,9 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 - In build 36 had ik de chips "Seizoen" en "Vakantie" uit de dagbalk gehaald (alleen nog via 🏅). Gebruiker miste ze. Nu staan ze weer aan het eind van de dagbalk (Vakantie alleen bij een vakantie van 2+ dagen); 🏅 blijft naar Medailles gaan.
 - Opgemerkt in gebruikersscreenshot: meerdere lege dagen "di 8 dec · 0 m · 0×" in de balk; oorzaak niet onderzocht (waarschijnlijk lege opnames van auto-start/testen).
 
+## Update: lege dagen uit de dagbalk (nog niet gebouwd)
+- Afgeronde dagen zonder één afdaling (valse starts, "0 m · 0×") worden niet meer in de dagbalk getoond. Een lege dag blijft zichtbaar als hij de dag is die op home staat of als hij nog loopt. De dagen worden niet verwijderd (nog te zien via het seizoen en de back-up); alleen de balk is opgeschoond. (DayStrip in App.tsx)
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
