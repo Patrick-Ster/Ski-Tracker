@@ -911,7 +911,7 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 - UI-teksten vertaald (en/extra.txt → 646 exact / 183 patronen).
 - Niet op toestel of in screenshot-rig bekeken. Geen herinneringen/notificaties (bewust niet).
 
-## Update: rustiger kopscherm en afgeknipte tekst (nog niet gebouwd)
+## Update: rustiger kopscherm en afgeknipte tekst (build 43)
 - Titel is nu "Ski Tracker" / "SKI TRACKER" (ook op de seizoenskaart). Kop heeft alleen kaart- en instellingenknop; 🏅 Medailles en 💪 Fit blijven staan als knoppenrij onder "Pistekaart en route" (ook tijdens opname).
 - Afkappen: taalkeuze en sportkeuze wrappen naar een tweede regel i.p.v. woorden af te breken (minWidth 104); niet-geselecteerde opties hebben een rand; themategels tonen "Pistebord" i.p.v. hoofdletters die werden afgekapt; Btn, Chip en TabBar krimpen tekst (adjustsFontSizeToFit, min 0,6) in plaats van afbreken.
 - Gecontroleerd in web-rig op 320/360 dp; adjustsFontSizeToFit werkt daar niet (Android wel), dus afkappen op echt toestel nog te bevestigen.
