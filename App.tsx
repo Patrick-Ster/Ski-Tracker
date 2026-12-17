@@ -614,6 +614,7 @@ function T({
       allowFontScaling={allowFontScaling}
       numberOfLines={numberOfLines}
       adjustsFontSizeToFit={adjustsFontSizeToFit}
+      minimumFontScale={adjustsFontSizeToFit ? 0.6 : undefined}
       style={[{ fontFamily: t.f[kind], fontSize: Math.round(size * (t.scale ?? 1)), color: color ?? t.c.text }, style]}
     >
       {tc(children)}
@@ -696,7 +697,7 @@ function Btn({
         flex && { flex: 1 },
       ]}
     >
-      <T kind="semibold" size={16} color={fg} numberOfLines={2} style={{ textAlign: 'center' }}>
+      <T kind="semibold" size={16} color={fg} numberOfLines={2} adjustsFontSizeToFit style={{ textAlign: 'center' }}>
         {title}
       </T>
     </Pressable>
@@ -912,7 +913,7 @@ function TabBar<K extends string>({ tabs, value, onChange }: { tabs: [K, string]
                 backgroundColor: on ? t.c.primary : 'transparent',
               }}
             >
-              <T kind="semibold" size={12} color={on ? t.c.onPrimary : t.c.muted} numberOfLines={1} allowFontScaling={false} style={{ fontSize: 12 }}>
+              <T kind="semibold" size={12} color={on ? t.c.onPrimary : t.c.muted} numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false} style={{ fontSize: 12 }}>
                 {txt}
               </T>
             </Pressable>
@@ -1233,16 +1234,10 @@ function HomeScreen({
       <MedalCelebration medals={celebrate} onClose={() => setCelebrate([])} />
       {/* header */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <T kind="heading" size={22} color={t.id === 'topokaart' ? t.c.accent : t.c.text} style={{ letterSpacing: t.upper ? -0.5 : 0.5 }}>
-          {t.id === 'gletsjer' ? 'SkiTracker' : 'SKITRACKER'}
+        <T kind="heading" size={22} numberOfLines={1} adjustsFontSizeToFit color={t.id === 'topokaart' ? t.c.accent : t.c.text} style={{ letterSpacing: t.upper ? -0.5 : 0.5, flex: 1 }}>
+          {t.id === 'gletsjer' ? 'Ski Tracker' : 'SKI TRACKER'}
         </T>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <IconButton onPress={() => onSeason('medailles')} label="Medailles, seizoen en records">
-          <T size={22}>🏅</T>
-        </IconButton>
-        <IconButton onPress={onFit} label="Fit blijven: oefeningen en schema">
-          <T size={22}>💪</T>
-        </IconButton>
         <IconButton onPress={onMap} label="Pistekaart en routeplanner">
           <MapIcon color={t.c.text} />
         </IconButton>
@@ -1377,6 +1372,10 @@ function HomeScreen({
               <Btn title="Pistekaart en route" kind="secondary" flex onPress={onMap} />
               {!!getSetting('hotel') && <Btn title="Naar mijn hotel" kind="secondary" flex onPress={() => hotelTour() && onNav()} />}
             </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Btn title="🏅 Medailles" kind="secondary" flex onPress={() => onSeason('medailles')} />
+              <Btn title="💪 Fit blijven" kind="secondary" flex onPress={onFit} />
+            </View>
           </View>
         </View>
       )}
@@ -1407,6 +1406,10 @@ function HomeScreen({
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Btn title="Pistekaart en route" kind="secondary" flex onPress={onMap} />
             {!!getSetting('hotel') && <Btn title="Naar mijn hotel" kind="secondary" flex onPress={() => hotelTour() && onNav()} />}
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Btn title="🏅 Medailles" kind="secondary" flex onPress={() => onSeason('medailles')} />
+            <Btn title="💪 Fit blijven" kind="secondary" flex onPress={onFit} />
           </View>
         </View>
       )}
@@ -2787,7 +2790,7 @@ function Chip({ on, title, onPress }: { on: boolean; title: string; onPress: () 
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      <T kind="semibold" size={14} color={on ? t.c.onPrimary : t.c.text} numberOfLines={1}>
+      <T kind="semibold" size={14} color={on ? t.c.onPrimary : t.c.text} numberOfLines={1} adjustsFontSizeToFit>
         {title}
       </T>
     </Pressable>
@@ -4054,7 +4057,7 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
       {/* the shareable card */}
       <View style={{ alignItems: 'center', marginTop: 8 }}>
         <View ref={ref} collapsable={false} style={{ width: W, backgroundColor: '#0B1117', borderRadius: 18, padding: 12, overflow: 'hidden' }}>
-          <Sx k="semibold" style={{ color: '#7FD3F7', fontSize: 11, letterSpacing: 2 }}>SKITRACKER · SEIZOEN</Sx>
+          <Sx k="semibold" style={{ color: '#7FD3F7', fontSize: 11, letterSpacing: 2 }}>SKI TRACKER · SEIZOEN</Sx>
           <Sx k="display" style={{ color: '#FFFFFF', fontSize: 34, marginTop: 2 }}>{season}</Sx>
           <View style={{ flexDirection: 'row', marginTop: 8, marginBottom: 12 }}>
             {(
@@ -6046,8 +6049,8 @@ function ThemeTile({ theme, selected, onPress }: { theme: Theme; selected: boole
       <View style={{ width: '100%', height: 54, borderRadius: Math.min(theme.radius, 12), backgroundColor: theme.c.hero === 'transparent' ? theme.c.surface : theme.c.hero, borderWidth: theme.borderWidth, borderColor: theme.c.border, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ fontFamily: theme.f.display, fontSize: 26, color: theme.c.onHero }}>54,2</Text>
       </View>
-      <Text numberOfLines={1} style={{ fontFamily: theme.f.heading, fontSize: 14, color: theme.c.text }}>
-        {theme.upper ? theme.name.toUpperCase() : theme.name}
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} allowFontScaling={false} style={{ fontFamily: theme.f.heading, fontSize: 13, color: theme.c.text, maxWidth: '100%' }}>
+        {theme.name}
       </Text>
       <View style={{ flexDirection: 'row', gap: 4 }}>
         {[theme.c.accent, theme.c.rec, theme.c.pisteBlue, theme.c.pisteRed].map((c, i) => (
@@ -6149,9 +6152,9 @@ function SportPicker() {
               setSetting('sportDefault', k);
               setCur(k);
             }}
-            style={{ flex: 1, minHeight: 44, borderRadius: t.radius, alignItems: 'center', justifyContent: 'center', backgroundColor: cur === k ? t.c.primary : t.c.secondary, paddingHorizontal: 6 }}
+            style={{ flex: 1, minHeight: 44, borderRadius: t.radius, alignItems: 'center', justifyContent: 'center', backgroundColor: cur === k ? t.c.primary : t.c.secondary, borderWidth: cur === k ? 0 : 1, borderColor: t.c.divider, paddingHorizontal: 6 }}
           >
-            <T kind="semibold" size={14} color={cur === k ? t.c.onPrimary : t.c.onSecondary}>
+            <T kind="semibold" size={13} numberOfLines={1} adjustsFontSizeToFit color={cur === k ? t.c.onPrimary : t.c.onSecondary}>
               {name}
             </T>
           </Pressable>
@@ -6177,7 +6180,7 @@ function LanguagePicker({ onChange }: { onChange: () => void }) {
       <T size={13} color={t.c.muted} style={{ marginTop: 2 }}>
         Automatisch volgt de taal van je telefoon.
       </T>
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
         {opts.map(([k, name]) => (
           <Pressable
             key={k}
@@ -6188,9 +6191,9 @@ function LanguagePicker({ onChange }: { onChange: () => void }) {
               setCur(k);
               onChange();
             }}
-            style={{ flex: 1, minHeight: 44, borderRadius: t.radius, alignItems: 'center', justifyContent: 'center', backgroundColor: cur === k ? t.c.primary : t.c.secondary, paddingHorizontal: 6 }}
+            style={{ flexGrow: 1, minWidth: 104, minHeight: 44, borderRadius: t.radius, alignItems: 'center', justifyContent: 'center', backgroundColor: cur === k ? t.c.primary : t.c.secondary, borderWidth: cur === k ? 0 : 1, borderColor: t.c.divider, paddingHorizontal: 6 }}
           >
-            <T kind="semibold" size={14} color={cur === k ? t.c.onPrimary : t.c.onSecondary}>
+            <T kind="semibold" size={13} numberOfLines={1} color={cur === k ? t.c.onPrimary : t.c.onSecondary}>
               {name}
             </T>
           </Pressable>

@@ -646,7 +646,9 @@ export const EN: Record<string, string> = {
  "Laatste 8 weken": "Last 8 weeks",
  "Nog niets gelogd. Open een oefening en tik op \"Vandaag gedaan\".": "Nothing logged yet. Open an exercise and tap \"Done today\".",
  "Vandaag gedaan": "Done today",
- "✓ Vandaag gedaan": "✓ Done today"
+ "✓ Vandaag gedaan": "✓ Done today",
+ "🏅 Medailles": "🏅 Medals",
+ "💪 Fit blijven": "💪 Stay fit"
 };
 export const EN_PATTERNS: [string, string][] = [
  [
