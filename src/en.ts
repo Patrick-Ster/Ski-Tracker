@@ -629,7 +629,24 @@ export const EN: Record<string, string> = {
  "Markeer als skidag": "Mark as ski day",
  "Waarmee neem je nieuwe dagen op?": "What do you record new days with?",
  "Je kunt dit per dag aanpassen via het menu (⋯) van een dag. Het bepaalt ook de vraag in de ochtendmelding.": "You can change this per day in the day's menu (⋯). It also sets the question in the morning notification.",
- "Goedemorgen! Gaan we snowboarden?": "Good morning! Shall we go snowboarding?"
+ "Goedemorgen! Gaan we snowboarden?": "Good morning! Shall we go snowboarding?",
+ "Fit blijven: oefeningen en schema": "Stay fit: exercises and plan",
+ "Fit blijven": "Stay fit",
+ "Oefeningen om buiten het seizoen op niveau te blijven voor skiën en snowboarden. Bij klachten of twijfel: overleg met een fysiotherapeut of sportarts.": "Exercises to stay in shape for skiing and snowboarding in the off-season. If you have complaints or doubts, consult a physiotherapist or sports doctor.",
+ "Oefeningen": "Exercises",
+ "Schema": "Plan",
+ "Logboek": "Log",
+ "Kies je fase": "Choose your phase",
+ "Voorbeeldweek": "Example week",
+ "Bouw rustig op: pijn in het gewricht is een stopsignaal, spierpijn is normaal. Sprongen pas na enkele weken basiskracht.": "Build up gradually: joint pain is a stop sign, muscle soreness is normal. Add jumps only after a few weeks of base strength.",
+ "Deze week": "This week",
+ "1 trainingsdag": "1 training day",
+ "1 week op rij met minstens 2 trainingsdagen": "1 week in a row with at least 2 training days",
+ "Streef naar minstens 2 trainingsdagen per week.": "Aim for at least 2 training days per week.",
+ "Laatste 8 weken": "Last 8 weeks",
+ "Nog niets gelogd. Open een oefening en tik op \"Vandaag gedaan\".": "Nothing logged yet. Open an exercise and tap \"Done today\".",
+ "Vandaag gedaan": "Done today",
+ "✓ Vandaag gedaan": "✓ Done today"
 };
 export const EN_PATTERNS: [string, string][] = [
  [
@@ -1355,5 +1372,13 @@ export const EN_PATTERNS: [string, string][] = [
  [
   "⛷️ {0} skidagen · 🏂 {1} snowboarddagen",
   "⛷️ {0} ski days · 🏂 {1} snowboard days"
+ ],
+ [
+  "{0} trainingsdagen",
+  "{0} training days"
+ ],
+ [
+  "{0} weken op rij met minstens 2 trainingsdagen",
+  "{0} weeks in a row with at least 2 training days"
  ]
 ];

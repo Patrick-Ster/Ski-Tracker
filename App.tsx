@@ -51,6 +51,8 @@ import ShareCard, { CARD_W, cardHeight, ShareVariant, SharePiste } from './src/c
 import { dayWeather, DayWeather, Tomorrow, tomorrowWeather } from './src/weather';
 import { groupTrips, mergeAnalyses, Trip, tripRange } from './src/trips';
 import { liftFacts, liftHistory } from './src/liftInfo';
+import { bi, EXERCISES, FitGroup, FitPhase, GROUPS, PHASES, weekStats, ymd } from './src/fit';
+import { loadLog, toggleExercise } from './src/fitStore';
 import { countBySport, otherSport, sportOf, SPORT_EMOJI, SPORT_NAME } from './src/sport';
 import { buildRegions, DiffCount, liftWaits, nearbyTodo, NearbyTodo, Region, regionName, regionStats, RegionStats } from './src/collect';
 import { bulletinsFor } from './src/avalanche';
@@ -141,7 +143,8 @@ type Route =
   | { name: 'trip'; key: string }
   | { name: 'recap'; season: string }
   | { name: 'pistemap' }
-  | { name: 'nav' };
+  | { name: 'nav' }
+  | { name: 'fit' };
 
 const nl1 = (n: number) => n.toLocaleString(LOCALE(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const kmhNum = (ms: number) => nl1(ms * 3.6);
@@ -424,8 +427,10 @@ function AppRoot() {
             onTrip={(key) => setRoute({ name: 'trip', key })}
             onMap={() => setRoute({ name: 'pistemap' })}
             onNav={() => setRoute({ name: 'nav' })}
+            onFit={() => setRoute({ name: 'fit' })}
           />
         )}
+        {route.name === 'fit' && <FitScreen onBack={home} />}
         {route.name === 'live' && <LiveScreen onBack={home} onMap={() => setRoute({ name: 'pistemap' })} onNav={() => setRoute({ name: 'nav' })} />}
         {route.name === 'pistemap' && (
           <Deferred>
@@ -1012,7 +1017,9 @@ function HomeScreen({
   onTrip,
   onMap,
   onNav,
+  onFit,
 }: {
+  onFit: () => void;
   onOpen: (id: number) => void;
   onSettings: () => void;
   onSeason: (tab?: SeasonTab) => void;
@@ -1232,6 +1239,9 @@ function HomeScreen({
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <IconButton onPress={() => onSeason('medailles')} label="Medailles, seizoen en records">
           <T size={22}>🏅</T>
+        </IconButton>
+        <IconButton onPress={onFit} label="Fit blijven: oefeningen en schema">
+          <T size={22}>💪</T>
         </IconButton>
         <IconButton onPress={onMap} label="Pistekaart en routeplanner">
           <MapIcon color={t.c.text} />
@@ -4216,6 +4226,153 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
           <SectionTitle>{`Medailles dit seizoen (${medals.length})`}</SectionTitle>
           <MedalGrid medals={medals} onOpen={onOpen} />
         </>
+      )}
+    </ScrollView>
+  );
+}
+
+type FitTab = 'oefeningen' | 'schema' | 'logboek';
+
+function FitScreen({ onBack }: { onBack: () => void }) {
+  const t = useTheme();
+  const [tab, setTab] = useState<FitTab>('oefeningen');
+  const [log, setLog] = useState(() => loadLog());
+  const [phase, setPhase] = useState<FitPhase>('opbouw');
+  const [open, setOpen] = useState<string | null>(null);
+  const today = ymd(Date.now());
+  const doneToday = new Set(log.find((e) => e.d === today)?.ids ?? []);
+  const stats = useMemo(() => weekStats(log, Date.now()), [log]);
+  const thisWeek = stats.weeks[stats.weeks.length - 1]?.days ?? 0;
+  const mark = (id: string) => {
+    haptic.select();
+    setLog(toggleExercise(id, today));
+  };
+  const ph = PHASES.find((p) => p.id === phase) ?? PHASES[1];
+  const maxDays = Math.max(3, ...stats.weeks.map((w) => w.days));
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <IconButton onPress={onBack} label="Terug">
+          <BackIcon color={t.c.text} />
+        </IconButton>
+        <T kind="heading" size={24}>
+          {label(t, 'Fit blijven')}
+        </T>
+      </View>
+      <T color={t.c.muted} style={{ marginTop: 6 }}>
+        Oefeningen om buiten het seizoen op niveau te blijven voor skiën en snowboarden. Bij klachten of twijfel: overleg met een fysiotherapeut of sportarts.
+      </T>
+      <View style={{ marginTop: 8 }}>
+        <TabBar
+          tabs={[
+            ['oefeningen', 'Oefeningen'],
+            ['schema', 'Schema'],
+            ['logboek', 'Logboek'],
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+      </View>
+
+      {tab === 'oefeningen' &&
+        GROUPS.map((g) => (
+          <View key={g.id}>
+            <SectionTitle>{`${g.emoji} ${bi(g.name)}`}</SectionTitle>
+            <T color={t.c.muted} size={13} style={{ marginBottom: 8 }}>
+              {bi(g.intro)}
+            </T>
+            {EXERCISES.filter((e) => e.group === g.id).map((e) => {
+              const on = open === e.id;
+              const done = doneToday.has(e.id);
+              return (
+                <Card key={e.id} style={{ marginBottom: 8 }}>
+                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setOpen(on ? null : e.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View style={{ flex: 1 }}>
+                      <T kind="semibold">{bi(e.name)}</T>
+                      <T color={t.c.muted} size={13}>
+                        {bi(e.dose)}
+                      </T>
+                    </View>
+                    <T color={t.c.muted}>{on ? '▲' : '▼'}</T>
+                  </Pressable>
+                  {on && (
+                    <View style={{ marginTop: 10, gap: 8 }}>
+                      <T>{bi(e.how)}</T>
+                      <T color={t.c.muted} size={13}>
+                        {bi(e.why)}
+                      </T>
+                      <Btn title={done ? '✓ Vandaag gedaan' : 'Vandaag gedaan'} kind={done ? 'secondary' : 'primary'} height={44} onPress={() => mark(e.id)} />
+                    </View>
+                  )}
+                </Card>
+              );
+            })}
+          </View>
+        ))}
+
+      {tab === 'schema' && (
+        <View>
+          <SectionTitle>Kies je fase</SectionTitle>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {PHASES.map((p) => (
+              <Chip key={p.id} on={p.id === phase} title={bi(p.name)} onPress={() => setPhase(p.id)} />
+            ))}
+          </View>
+          <Card style={{ marginTop: 12 }}>
+            <T kind="semibold">{bi(ph.when)}</T>
+            <T color={t.c.muted} style={{ marginTop: 4 }}>
+              {bi(ph.goal)}
+            </T>
+          </Card>
+          <SectionTitle>Voorbeeldweek</SectionTitle>
+          {ph.week.map((w) => (
+            <Card key={w.day.nl} style={{ marginBottom: 8 }}>
+              <T kind="semibold">{bi(w.day)}</T>
+              <T color={t.c.muted}>{bi(w.plan)}</T>
+            </Card>
+          ))}
+          <T color={t.c.muted} size={13} style={{ marginTop: 8 }}>
+            Bouw rustig op: pijn in het gewricht is een stopsignaal, spierpijn is normaal. Sprongen pas na enkele weken basiskracht.
+          </T>
+        </View>
+      )}
+
+      {tab === 'logboek' && (
+        <View>
+          <SectionTitle>Deze week</SectionTitle>
+          <Card>
+            <T kind="heading" size={28}>
+              {thisWeek === 1 ? '1 trainingsdag' : `${thisWeek} trainingsdagen`}
+            </T>
+            <T color={t.c.muted} style={{ marginTop: 4 }}>
+              {stats.streak > 0 ? (stats.streak === 1 ? '1 week op rij met minstens 2 trainingsdagen' : `${stats.streak} weken op rij met minstens 2 trainingsdagen`) : 'Streef naar minstens 2 trainingsdagen per week.'}
+            </T>
+          </Card>
+          <SectionTitle>Laatste 8 weken</SectionTitle>
+          <Card>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 90, gap: 6 }}>
+              {stats.weeks.map((w) => (
+                <View key={w.start} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }}>
+                  <T size={11} color={t.c.muted}>
+                    {String(w.days)}
+                  </T>
+                  <View style={{ width: '100%', height: Math.max(3, (w.days / maxDays) * 60), borderRadius: 4, backgroundColor: w.days >= 2 ? t.c.primary : t.c.divider }} />
+                </View>
+              ))}
+            </View>
+          </Card>
+          <SectionTitle>Recent</SectionTitle>
+          {log.length === 0 && <T color={t.c.muted}>Nog niets gelogd. Open een oefening en tik op "Vandaag gedaan".</T>}
+          {[...log].reverse().slice(0, 14).map((e) => (
+            <View key={e.d} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.c.divider }}>
+              <T kind="semibold">{new Date(`${e.d}T12:00:00`).toLocaleDateString(LOCALE(), { weekday: 'short', day: 'numeric', month: 'short' })}</T>
+              <T color={t.c.muted} size={13}>
+                {e.ids.map((id) => bi(EXERCISES.find((x) => x.id === id)?.name ?? { nl: id, en: id })).join(' · ')}
+              </T>
+            </View>
+          ))}
+        </View>
       )}
     </ScrollView>
   );

@@ -905,6 +905,12 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 - Ochtendmelding volgt de sport ("…snowboarden?"). Nieuwe module src/sport.ts, scripts/sport-test.ts (in CI). Overige statistiekteksten ("Skiën") ongewijzigd.
 - Getest: tsc, alle testscripts, expo export android. Niet op toestel of in screenshot-rig gecontroleerd.
 
+## Update: Fit-scherm met oefeningen (nog niet gebouwd)
+- Nieuw 💪-icoon op home (naast 🏅/kaart/instellingen) → scherm "Fit blijven" met 3 tabs: Oefeningen (20 oefeningen in 6 groepen: beenkracht, core, balans, explosiviteit, conditie, mobiliteit; uitklapbaar met uitleg, dosering, waarom, knop "Vandaag gedaan"), Schema (fases Basis/Opbouw/Laatste weken met voorbeeldweek), Logboek (trainingsdagen deze week, reeks weken met ≥2 dagen, staafgrafiek 8 weken, recente dagen).
+- Oefeningtekst zit tweetalig (nl/en) in src/fit.ts; logica getest in scripts/fit-test.ts (in CI); opslag via setting `fitLog` (src/fitStore.ts), zit in back-up.
+- UI-teksten vertaald (en/extra.txt → 646 exact / 183 patronen).
+- Niet op toestel of in screenshot-rig bekeken. Geen herinneringen/notificaties (bewust niet).
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
