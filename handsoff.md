@@ -923,6 +923,10 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 - Planlogica src/fitPlan.ts. Tests: scripts/fitpose-test.ts (bereik/vloer/beeld voor alle frames), scripts/fitplan-test.ts; beide in CI.
 - Beperking: zijwaartse stappen (band) en skaterjumps zijn in zijaanzicht benaderd; geen timers/rustcountdown. Web-rig gecontroleerd; niet op toestel.
 
+## Update: mooiere oefenfiguur (nog niet gebouwd)
+- ExerciseFigure tekent nu een mannequin in skikleding i.p.v. een stokfiguur: gevulde ledematen (broek, jas in themakleur accent, handschoenen, schoenen), hoofd met rode muts + pompon en skibril, gewicht als zwarte bal met glans, schaduw en grondverloop, afgeronde paneelachtergrond; verre zijde donkerder. Skelet en animaties (src/fitPose.ts) ongewijzigd.
+- Kleuren volgen het thema (donker: lichtere broek/schoenen). Web-rig gecontroleerd (squat, band, wallsit, back, hamcalf, hipflex); niet op toestel.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
