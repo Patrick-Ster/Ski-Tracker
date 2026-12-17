@@ -52,7 +52,9 @@ import { dayWeather, DayWeather, Tomorrow, tomorrowWeather } from './src/weather
 import { groupTrips, mergeAnalyses, Trip, tripRange } from './src/trips';
 import { liftFacts, liftHistory } from './src/liftInfo';
 import { bi, EXERCISES, FitGroup, FitPhase, GROUPS, PHASES, weekStats, ymd } from './src/fit';
-import { loadLog, toggleExercise } from './src/fitStore';
+import { clearPlan, finishSession, loadLog, loadPlan, savePlan, toggleExercise } from './src/fitStore';
+import { doneIds, nextSession, PlannedSession, planWeeks, tripDate, weekIndex, WEEK_CHOICES } from './src/fitPlan';
+import ExerciseFigure from './src/components/ExerciseFigure';
 import { countBySport, otherSport, sportOf, SPORT_EMOJI, SPORT_NAME } from './src/sport';
 import { buildRegions, DiffCount, liftWaits, nearbyTodo, NearbyTodo, Region, regionName, regionStats, RegionStats } from './src/collect';
 import { bulletinsFor } from './src/avalanche';
@@ -4234,24 +4236,89 @@ function RecapScreen({ season, onBack, onOpen }: { season: string; onBack: () =>
   );
 }
 
-type FitTab = 'oefeningen' | 'schema' | 'logboek';
+type FitTab = 'schema' | 'oefeningen' | 'logboek';
+const SESSION_LOG = /^sess:/;
 
 function FitScreen({ onBack }: { onBack: () => void }) {
   const t = useTheme();
-  const [tab, setTab] = useState<FitTab>('oefeningen');
+  const { width } = useWindowDimensions();
+  const [tab, setTab] = useState<FitTab>('schema');
   const [log, setLog] = useState(() => loadLog());
-  const [phase, setPhase] = useState<FitPhase>('opbouw');
+  const [plan, setPlan] = useState(() => loadPlan());
+  const [pick, setPick] = useState(12);
   const [open, setOpen] = useState<string | null>(null);
+  const [viewWeek, setViewWeek] = useState<number | null>(null);
+  const [run, setRun] = useState<{ s: PlannedSession; i: number } | null>(null);
   const today = ymd(Date.now());
   const doneToday = new Set(log.find((e) => e.d === today)?.ids ?? []);
   const stats = useMemo(() => weekStats(log, Date.now()), [log]);
   const thisWeek = stats.weeks[stats.weeks.length - 1]?.days ?? 0;
+  const done = useMemo(() => doneIds(log), [log]);
+  const weeks = useMemo(() => (plan ? planWeeks(plan) : []), [plan]);
+  const next = plan ? nextSession(plan, Date.now(), done) : null;
+  const curWeek = plan ? weekIndex(plan, Date.now()) : 0;
+  const shownWeek = weeks[viewWeek ?? curWeek];
+  const totalSessions = weeks.reduce((n, w) => n + w.sessions.length, 0);
+  const doneSessions = weeks.reduce((n, w) => n + w.sessions.filter((x) => done.has(x.id)).length, 0);
+  const fig = Math.min(width - 40, 320);
+  const dayText = (ms: number) => new Date(ms).toLocaleDateString(LOCALE(), { weekday: 'long', day: 'numeric', month: 'short' });
   const mark = (id: string) => {
     haptic.select();
     setLog(toggleExercise(id, today));
   };
-  const ph = PHASES.find((p) => p.id === phase) ?? PHASES[1];
-  const maxDays = Math.max(3, ...stats.weeks.map((w) => w.days));
+
+  if (run) {
+    const ex = EXERCISES.find((e) => e.id === run.s.ex[run.i]);
+    const last = run.i === run.s.ex.length - 1;
+    return (
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <IconButton onPress={() => setRun(null)} label="Terug">
+            <BackIcon color={t.c.text} />
+          </IconButton>
+          <T kind="heading" size={20} numberOfLines={2} style={{ flex: 1 }}>
+            {bi(run.s.title)}
+          </T>
+        </View>
+        <T color={t.c.muted} style={{ marginTop: 12 }}>
+          {`Oefening ${run.i + 1} van ${run.s.ex.length}`}
+        </T>
+        {ex && (
+          <View style={{ marginTop: 8 }}>
+            <ExerciseFigure id={ex.id} width={fig} />
+            <T kind="heading" size={22} style={{ marginTop: 8 }}>
+              {bi(ex.name)}
+            </T>
+            <T kind="semibold" color={t.c.accent} style={{ marginTop: 2 }}>
+              {bi(ex.dose)}
+            </T>
+            <T style={{ marginTop: 10 }}>{bi(ex.how)}</T>
+            <T color={t.c.muted} size={13} style={{ marginTop: 6 }}>
+              {bi(ex.why)}
+            </T>
+            <T color={t.c.muted} size={13} style={{ marginTop: 10 }}>
+              Rust ongeveer 60 seconden tussen de sets. Stop bij pijn in een gewricht.
+            </T>
+          </View>
+        )}
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
+          {run.i > 0 && <Btn title="Vorige" kind="secondary" flex onPress={() => setRun({ ...run, i: run.i - 1 })} />}
+          {!last && <Btn title="Volgende" flex onPress={() => setRun({ ...run, i: run.i + 1 })} />}
+          {last && (
+            <Btn
+              title="Training afronden"
+              flex
+              onPress={() => {
+                haptic.success();
+                setLog(finishSession(run.s.id, run.s.ex));
+                setRun(null);
+              }}
+            />
+          )}
+        </View>
+      </ScrollView>
+    );
+  }
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
@@ -4269,14 +4336,123 @@ function FitScreen({ onBack }: { onBack: () => void }) {
       <View style={{ marginTop: 8 }}>
         <TabBar
           tabs={[
-            ['oefeningen', 'Oefeningen'],
             ['schema', 'Schema'],
+            ['oefeningen', 'Oefeningen'],
             ['logboek', 'Logboek'],
           ]}
           value={tab}
           onChange={setTab}
         />
       </View>
+
+      {tab === 'schema' && !plan && (
+        <View>
+          <SectionTitle>Hoeveel weken heb je nog tot je reis?</SectionTitle>
+          <T color={t.c.muted} style={{ marginBottom: 10 }}>
+            Het schema loopt van vandaag tot je vertrek en bouwt op: eerst basis, dan opbouw, de laatste twee weken onderhoud. Bij elke training zie je een animatie van de oefening.
+          </T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {WEEK_CHOICES.map((n) => (
+              <Chip key={n} on={pick === n} title={`${n} weken`} onPress={() => setPick(n)} />
+            ))}
+          </View>
+          <View style={{ marginTop: 16 }}>
+            <Btn
+              title="Maak mijn schema"
+              onPress={() => {
+                const p = { start: Date.now(), weeks: pick };
+                savePlan(p);
+                setPlan(p);
+                setViewWeek(null);
+              }}
+            />
+          </View>
+        </View>
+      )}
+
+      {tab === 'schema' && plan && (
+        <View>
+          <Card style={{ marginTop: 8 }}>
+            <T kind="semibold">{`Week ${curWeek + 1} van ${plan.weeks} · ${bi(PHASES.find((p) => p.id === weeks[curWeek]?.phase)?.name ?? { nl: '', en: '' })}`}</T>
+            <T color={t.c.muted} size={13} style={{ marginTop: 2 }}>
+              {`Vertrek rond ${new Date(tripDate(plan)).toLocaleDateString(LOCALE(), { day: 'numeric', month: 'long' })} · ${doneSessions} van ${totalSessions} trainingen gedaan`}
+            </T>
+            {weeks[curWeek] && (
+              <T color={t.c.muted} size={13} style={{ marginTop: 6 }}>
+                {bi(weeks[curWeek].note)}
+              </T>
+            )}
+          </Card>
+
+          {next ? (
+            <Card style={{ marginTop: 12 }}>
+              <T size={12} color={t.c.muted}>
+                {next.today ? 'Vandaag' : 'Volgende training'}
+              </T>
+              <T kind="heading" size={20} style={{ marginTop: 2 }}>
+                {bi(next.session.title)}
+              </T>
+              <T color={t.c.muted} size={13} style={{ marginTop: 2 }}>
+                {`${next.today ? '' : dayText(next.session.date) + ' · '}${next.session.min} min · ${next.session.ex.length} oefeningen`}
+              </T>
+              <View style={{ marginTop: 12 }}>
+                <Btn title="Start training" onPress={() => setRun({ s: next.session, i: 0 })} />
+              </View>
+            </Card>
+          ) : (
+            <Card style={{ marginTop: 12 }}>
+              <T>Het schema is afgelopen. Veel plezier op de piste!</T>
+            </Card>
+          )}
+
+          <SectionTitle>{shownWeek ? `Week ${shownWeek.w + 1}` : 'Schema'}</SectionTitle>
+          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+            <Btn title="‹ Vorige week" kind="secondary" height={40} flex onPress={() => setViewWeek(Math.max(0, (viewWeek ?? curWeek) - 1))} />
+            <Btn title="Volgende week ›" kind="secondary" height={40} flex onPress={() => setViewWeek(Math.min(plan.weeks - 1, (viewWeek ?? curWeek) + 1))} />
+          </View>
+          {shownWeek?.sessions.length === 0 && <T color={t.c.muted}>Geen trainingen meer in deze week.</T>}
+          {shownWeek?.sessions.map((s) => {
+            const d = done.has(s.id);
+            return (
+              <Pressable key={s.id} accessibilityRole="button" onPress={() => setRun({ s, i: 0 })}>
+                <Card style={{ marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <T size={20} color={d ? t.c.accent : t.c.muted}>
+                    {d ? '✓' : '○'}
+                  </T>
+                  <View style={{ flex: 1 }}>
+                    <T kind="semibold">{bi(s.title)}</T>
+                    <T color={t.c.muted} size={13}>
+                      {`${dayText(s.date)} · ${s.min} min`}
+                    </T>
+                  </View>
+                </Card>
+              </Pressable>
+            );
+          })}
+          <T color={t.c.muted} size={13} style={{ marginTop: 8 }}>
+            Bouw rustig op: pijn in het gewricht is een stopsignaal, spierpijn is normaal. Mis je een training, sla hem dan over en ga door met de volgende.
+          </T>
+          <View style={{ marginTop: 16 }}>
+            <Btn
+              title="Schema opnieuw instellen"
+              kind="secondary"
+              onPress={() =>
+                Alert.alert(tx('Schema wissen?'), tx('Je logboek blijft bewaard.'), [
+                  { text: tx('Annuleren'), style: 'cancel' },
+                  {
+                    text: tx('Wissen'),
+                    style: 'destructive',
+                    onPress: () => {
+                      clearPlan();
+                      setPlan(null);
+                    },
+                  },
+                ])
+              }
+            />
+          </View>
+        </View>
+      )}
 
       {tab === 'oefeningen' &&
         GROUPS.map((g) => (
@@ -4287,7 +4463,7 @@ function FitScreen({ onBack }: { onBack: () => void }) {
             </T>
             {EXERCISES.filter((e) => e.group === g.id).map((e) => {
               const on = open === e.id;
-              const done = doneToday.has(e.id);
+              const done1 = doneToday.has(e.id);
               return (
                 <Card key={e.id} style={{ marginBottom: 8 }}>
                   <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setOpen(on ? null : e.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -4301,11 +4477,12 @@ function FitScreen({ onBack }: { onBack: () => void }) {
                   </Pressable>
                   {on && (
                     <View style={{ marginTop: 10, gap: 8 }}>
+                      <ExerciseFigure id={e.id} width={Math.min(width - 72, 280)} />
                       <T>{bi(e.how)}</T>
                       <T color={t.c.muted} size={13}>
                         {bi(e.why)}
                       </T>
-                      <Btn title={done ? '✓ Vandaag gedaan' : 'Vandaag gedaan'} kind={done ? 'secondary' : 'primary'} height={44} onPress={() => mark(e.id)} />
+                      <Btn title={done1 ? '✓ Vandaag gedaan' : 'Vandaag gedaan'} kind={done1 ? 'secondary' : 'primary'} height={44} onPress={() => mark(e.id)} />
                     </View>
                   )}
                 </Card>
@@ -4313,33 +4490,6 @@ function FitScreen({ onBack }: { onBack: () => void }) {
             })}
           </View>
         ))}
-
-      {tab === 'schema' && (
-        <View>
-          <SectionTitle>Kies je fase</SectionTitle>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {PHASES.map((p) => (
-              <Chip key={p.id} on={p.id === phase} title={bi(p.name)} onPress={() => setPhase(p.id)} />
-            ))}
-          </View>
-          <Card style={{ marginTop: 12 }}>
-            <T kind="semibold">{bi(ph.when)}</T>
-            <T color={t.c.muted} style={{ marginTop: 4 }}>
-              {bi(ph.goal)}
-            </T>
-          </Card>
-          <SectionTitle>Voorbeeldweek</SectionTitle>
-          {ph.week.map((w) => (
-            <Card key={w.day.nl} style={{ marginBottom: 8 }}>
-              <T kind="semibold">{bi(w.day)}</T>
-              <T color={t.c.muted}>{bi(w.plan)}</T>
-            </Card>
-          ))}
-          <T color={t.c.muted} size={13} style={{ marginTop: 8 }}>
-            Bouw rustig op: pijn in het gewricht is een stopsignaal, spierpijn is normaal. Sprongen pas na enkele weken basiskracht.
-          </T>
-        </View>
-      )}
 
       {tab === 'logboek' && (
         <View>
@@ -4360,18 +4510,18 @@ function FitScreen({ onBack }: { onBack: () => void }) {
                   <T size={11} color={t.c.muted}>
                     {String(w.days)}
                   </T>
-                  <View style={{ width: '100%', height: Math.max(3, (w.days / maxDays) * 60), borderRadius: 4, backgroundColor: w.days >= 2 ? t.c.primary : t.c.divider }} />
+                  <View style={{ width: '100%', height: Math.max(3, (w.days / Math.max(3, ...stats.weeks.map((x) => x.days))) * 60), borderRadius: 4, backgroundColor: w.days >= 2 ? t.c.primary : t.c.divider }} />
                 </View>
               ))}
             </View>
           </Card>
           <SectionTitle>Recent</SectionTitle>
-          {log.length === 0 && <T color={t.c.muted}>Nog niets gelogd. Open een oefening en tik op "Vandaag gedaan".</T>}
+          {log.length === 0 && <T color={t.c.muted}>Nog niets gelogd. Rond een training af of tik bij een oefening op "Vandaag gedaan".</T>}
           {[...log].reverse().slice(0, 14).map((e) => (
             <View key={e.d} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.c.divider }}>
               <T kind="semibold">{new Date(`${e.d}T12:00:00`).toLocaleDateString(LOCALE(), { weekday: 'short', day: 'numeric', month: 'short' })}</T>
               <T color={t.c.muted} size={13}>
-                {e.ids.map((id) => bi(EXERCISES.find((x) => x.id === id)?.name ?? { nl: id, en: id })).join(' · ')}
+                {e.ids.filter((id) => !SESSION_LOG.test(id)).map((id) => bi(EXERCISES.find((x) => x.id === id)?.name ?? { nl: id, en: id })).join(' · ')}
               </T>
             </View>
           ))}

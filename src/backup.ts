@@ -20,7 +20,7 @@ export async function exportBackup(): Promise<{ days: number; bytes: number }> {
     format: 'skitracker-backup',
     version: 1,
     exportedAt: new Date().toISOString(),
-    settings: Object.fromEntries(['theme', 'notifyRuns', 'stopReminder', 'gpsSaver', 'autoStart', 'weight', 'sportDefault', 'fitLog'].map((k) => [k, getSetting(k) ?? '']).filter(([, v]) => v)),
+    settings: Object.fromEntries(['theme', 'notifyRuns', 'stopReminder', 'gpsSaver', 'autoStart', 'weight', 'sportDefault', 'fitLog', 'fitPlan'].map((k) => [k, getSetting(k) ?? '']).filter(([, v]) => v)),
     sessions: sessions.map((s) => ({
       start: s.start,
       end: s.end,

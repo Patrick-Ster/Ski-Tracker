@@ -648,7 +648,25 @@ export const EN: Record<string, string> = {
  "Vandaag gedaan": "Done today",
  "✓ Vandaag gedaan": "✓ Done today",
  "🏅 Medailles": "🏅 Medals",
- "💪 Fit blijven": "💪 Stay fit"
+ "💪 Fit blijven": "💪 Stay fit",
+ "Hoeveel weken heb je nog tot je reis?": "How many weeks until your trip?",
+ "Het schema loopt van vandaag tot je vertrek en bouwt op: eerst basis, dan opbouw, de laatste twee weken onderhoud. Bij elke training zie je een animatie van de oefening.": "The plan runs from today until you leave and builds up: base first, then build-up, and maintenance in the last two weeks. Every workout shows an animation of the exercise.",
+ "Maak mijn schema": "Create my plan",
+ "Volgende training": "Next workout",
+ "Start training": "Start workout",
+ "Het schema is afgelopen. Veel plezier op de piste!": "The plan is finished. Have fun on the slopes!",
+ "Geen trainingen meer in deze week.": "No more workouts this week.",
+ "Bouw rustig op: pijn in het gewricht is een stopsignaal, spierpijn is normaal. Mis je een training, sla hem dan over en ga door met de volgende.": "Build up gradually: joint pain is a stop sign, muscle soreness is normal. If you miss a workout, skip it and carry on with the next.",
+ "Schema opnieuw instellen": "Reset plan",
+ "Schema wissen?": "Delete plan?",
+ "Je logboek blijft bewaard.": "Your log is kept.",
+ "Wissen": "Delete",
+ "Training afronden": "Finish workout",
+ "Rust ongeveer 60 seconden tussen de sets. Stop bij pijn in een gewricht.": "Rest about 60 seconds between sets. Stop if a joint hurts.",
+ "Nog niets gelogd. Rond een training af of tik bij een oefening op \"Vandaag gedaan\".": "Nothing logged yet. Finish a workout or tap \"Done today\" on an exercise.",
+ "Animatie van de oefening": "Exercise animation",
+ "‹ Vorige week": "‹ Previous week",
+ "Volgende week ›": "Next week ›"
 };
 export const EN_PATTERNS: [string, string][] = [
  [
@@ -1382,5 +1400,29 @@ export const EN_PATTERNS: [string, string][] = [
  [
   "{0} weken op rij met minstens 2 trainingsdagen",
   "{0} weeks in a row with at least 2 training days"
+ ],
+ [
+  "{0} weken",
+  "{0} weeks"
+ ],
+ [
+  "Week {0} van {1} · {2}",
+  "Week {0} of {1} · {2}"
+ ],
+ [
+  "Vertrek rond {0} · {1} van {2} trainingen gedaan",
+  "Leaving around {0} · {1} of {2} workouts done"
+ ],
+ [
+  "{0} min · {1} oefeningen",
+  "{0} min · {1} exercises"
+ ],
+ [
+  "{0} · {1} min · {2} oefeningen",
+  "{0} · {1} min · {2} exercises"
+ ],
+ [
+  "Oefening {0} van {1}",
+  "Exercise {0} of {1}"
  ]
 ];
