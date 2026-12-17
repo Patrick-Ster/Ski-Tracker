@@ -898,6 +898,13 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 ## Update: besluit pakketnaam
 - Gebruiker bevestigt: pakketnaam blijft `nl.skitracker.app` (app.json ongewijzigd). Definitief na de eerste upload naar Play. Play controleert niet of je het domein skitracker.nl bezit.
 
+## Update: skiën of snowboarden per dag (nog niet gebouwd)
+- Instellingen → "Waarmee neem je nieuwe dagen op?" (Ski/Snowboard) = standaard voor nieuwe dagen (setting `sportDefault`).
+- Per dag aanpasbaar via ⋯-menu: "Markeer als snowboarddag" / "Markeer als skidag". Kolom `sessions.sport` (migratie), in back-up/herstel.
+- 🏂 in dagkop, home-regel en dagbalk; Seizoen → Cijfers toont "⛷️ N skidagen · 🏂 M snowboarddagen" zodra er snowboarddagen zijn.
+- Ochtendmelding volgt de sport ("…snowboarden?"). Nieuwe module src/sport.ts, scripts/sport-test.ts (in CI). Overige statistiekteksten ("Skiën") ongewijzigd.
+- Getest: tsc, alle testscripts, expo export android. Niet op toestel of in screenshot-rig gecontroleerd.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.

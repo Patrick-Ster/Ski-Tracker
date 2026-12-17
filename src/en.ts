@@ -624,7 +624,12 @@ export const EN: Record<string, string> = {
  "Capaciteit, ritduur en bouwjaar ontbreken voor deze lift in OpenStreetMap.": "Capacity, ride time and year are missing for this lift in OpenStreetMap.",
  "Jouw ritten": "Your rides",
  "Je hebt deze lift nog niet gebruikt.": "You have not used this lift yet.",
- "Gegevens: © OpenStreetMap-bijdragers (ODbL). Lengte en hoogte zijn berekend uit de lijn en de stationshoogtes op de kaart.": "Data: © OpenStreetMap contributors (ODbL). Length and height are calculated from the line and the station heights on the map."
+ "Gegevens: © OpenStreetMap-bijdragers (ODbL). Lengte en hoogte zijn berekend uit de lijn en de stationshoogtes op de kaart.": "Data: © OpenStreetMap contributors (ODbL). Length and height are calculated from the line and the station heights on the map.",
+ "Markeer als snowboarddag": "Mark as snowboard day",
+ "Markeer als skidag": "Mark as ski day",
+ "Waarmee neem je nieuwe dagen op?": "What do you record new days with?",
+ "Je kunt dit per dag aanpassen via het menu (⋯) van een dag. Het bepaalt ook de vraag in de ochtendmelding.": "You can change this per day in the day's menu (⋯). It also sets the question in the morning notification.",
+ "Goedemorgen! Gaan we snowboarden?": "Good morning! Shall we go snowboarding?"
 };
 export const EN_PATTERNS: [string, string][] = [
  [
@@ -1334,5 +1339,21 @@ export const EN_PATTERNS: [string, string][] = [
  [
   "Jij nam hem tussen {0} en {1}",
   "You rode it between {0} and {1}"
+ ],
+ [
+  "⛷️ {0} skidag · 🏂 {1} snowboarddag",
+  "⛷️ {0} ski day · 🏂 {1} snowboard day"
+ ],
+ [
+  "⛷️ {0} skidag · 🏂 {1} snowboarddagen",
+  "⛷️ {0} ski day · 🏂 {1} snowboard days"
+ ],
+ [
+  "⛷️ {0} skidagen · 🏂 {1} snowboarddag",
+  "⛷️ {0} ski days · 🏂 {1} snowboard day"
+ ],
+ [
+  "⛷️ {0} skidagen · 🏂 {1} snowboarddagen",
+  "⛷️ {0} ski days · 🏂 {1} snowboard days"
  ]
 ];

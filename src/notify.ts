@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Patrick-Ster. All rights reserved. See LICENSE.
 // Local notifications: "you forgot to stop" reminder and (optional, off by default) a short message after each run.
+import { morningTitle, Sport } from './sport';
 import { LOCALE, t } from './i18n';
 import type { PisteRecord } from './pisteRecords';
 import { uvPlan, uvToday } from './uv';
@@ -106,12 +107,12 @@ export async function onNewPoints(sessionId: number, pts: Point[]): Promise<void
 }
 
 // --- morning reminder: after a ski day, 08:30 next morning "tap to start" (backup for auto-start) ---
-export async function scheduleMorning(): Promise<void> {
+export async function scheduleMorning(sport: Sport = 'ski'): Promise<void> {
   await cancelMorning();
   if (!settingOn('morningReminder', true)) return;
   const id = await Notifications.scheduleNotificationAsync({
     content: {
-      title: t('Goedemorgen! Gaan we skiën?'),
+      title: t(morningTitle(sport)),
       body: t('Tik hier om de opname te starten.'),
       data: { action: 'start' },
       ...(Platform.OS === 'android' ? { channelId: CHANNEL } : {}),

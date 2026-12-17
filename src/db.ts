@@ -9,6 +9,8 @@ export type Session = {
   start: number;
   end: number | null;
   points: number;
+  /** 'snowboard' or null (= ski) */
+  sport: string | null;
 };
 
 let db: SQLite.SQLiteDatabase | null = null;
@@ -54,6 +56,8 @@ export function getDb(): SQLite.SQLiteDatabase {
   // air pressure (barometer), added in round 3
   const cols = db.getAllSync<{ name: string }>('PRAGMA table_info(points)');
   if (!cols.some((c) => c.name === 'prs')) db.execSync('ALTER TABLE points ADD COLUMN prs REAL');
+  const scols = db.getAllSync<{ name: string }>('PRAGMA table_info(sessions)');
+  if (!scols.some((c) => c.name === 'sport')) db.execSync('ALTER TABLE sessions ADD COLUMN sport TEXT');
   const acols = db.getAllSync<{ name: string }>('PRAGMA table_info(osm_areas)');
   if (!acols.some((c) => c.name === 'name')) db.execSync('ALTER TABLE osm_areas ADD COLUMN name TEXT');
   // One-time reset (build 25): stored piste areas are removed once, so the automatic download during a
@@ -92,7 +96,7 @@ export function startSession(): number {
     d.runSync("INSERT OR REPLACE INTO state (key, value) VALUES ('active', ?)", String(again));
     return again;
   }
-  const res = d.runSync('INSERT INTO sessions (start) VALUES (?)', Date.now());
+  const res = d.runSync('INSERT INTO sessions (start, sport) VALUES (?, ?)', Date.now(), getSetting('sportDefault') === 'snowboard' ? 'snowboard' : null);
   const id = Number(res.lastInsertRowId);
   d.runSync("INSERT OR REPLACE INTO state (key, value) VALUES ('active', ?)", String(id));
   return id;
@@ -125,7 +129,7 @@ export function addPoints(sessionId: number, pts: Point[]): void {
 
 export function listSessions(): Session[] {
   return getDb().getAllSync<Session>(
-    `SELECT s.id, s.name, s.start, s.end, (SELECT COUNT(*) FROM points p WHERE p.session_id = s.id) AS points
+    `SELECT s.id, s.name, s.start, s.end, s.sport, (SELECT COUNT(*) FROM points p WHERE p.session_id = s.id) AS points
      FROM sessions s ORDER BY s.start DESC`,
   );
 }
@@ -133,7 +137,7 @@ export function listSessions(): Session[] {
 export function getSession(id: number): Session | null {
   return (
     getDb().getFirstSync<Session>(
-      `SELECT s.id, s.name, s.start, s.end, (SELECT COUNT(*) FROM points p WHERE p.session_id = s.id) AS points
+      `SELECT s.id, s.name, s.start, s.end, s.sport, (SELECT COUNT(*) FROM points p WHERE p.session_id = s.id) AS points
        FROM sessions s WHERE s.id = ?`,
       id,
     ) ?? null
@@ -191,6 +195,11 @@ export function mergeSessions(ids: number[]): number {
   return keep.id;
 }
 
+/** 'ski' or 'snowboard' for one day (ski is stored as null). */
+export function setSessionSport(id: number, sport: 'ski' | 'snowboard'): void {
+  getDb().runSync('UPDATE sessions SET sport = ? WHERE id = ?', sport === 'snowboard' ? 'snowboard' : null, id);
+}
+
 export function renameSession(id: number, name: string): void {
   getDb().runSync('UPDATE sessions SET name = ? WHERE id = ?', name.trim() || null, id);
 }
@@ -228,11 +237,11 @@ export function setSetting(key: string, value: string): void {
 }
 
 /** Insert a whole day (used by restore and imports). Returns the new session id. */
-export function insertSession(start: number, end: number | null, name: string | null, pts: Point[]): number {
+export function insertSession(start: number, end: number | null, name: string | null, pts: Point[], sport: string | null = null): number {
   const d = getDb();
   let id = 0;
   d.withTransactionSync(() => {
-    id = Number(d.runSync('INSERT INTO sessions (start, end, name) VALUES (?, ?, ?)', start, end, name).lastInsertRowId);
+    id = Number(d.runSync('INSERT INTO sessions (start, end, name, sport) VALUES (?, ?, ?, ?)', start, end, name, sport === 'snowboard' ? 'snowboard' : null).lastInsertRowId);
     for (const p of pts)
       d.runSync(
         'INSERT INTO points (session_id, t, lat, lon, alt, acc, spd, prs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',

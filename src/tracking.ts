@@ -210,7 +210,7 @@ export async function stopTracking(): Promise<void> {
   // a real ski day (1+ hour, enough points): remind tomorrow morning, in case auto-start misses
   const sess = id != null ? getSession(id) : null;
   if (sess && sess.end != null && sess.end - sess.start > 3600000 && sess.points > 200) {
-    scheduleMorning().catch(() => {});
+    scheduleMorning(sess.sport === 'snowboard' ? 'snowboard' : 'ski').catch(() => {});
     showDayReport(sess.id).catch(() => {});
   }
 }

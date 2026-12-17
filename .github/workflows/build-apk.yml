@@ -78,6 +78,8 @@ jobs:
         run: npx tsx scripts/diagnose-test.ts
       - name: Test lift details
         run: npx tsx scripts/liftinfo-test.ts
+      - name: Test ski/snowboard
+        run: npx tsx scripts/sport-test.ts
       - name: Test translations
         run: npx tsx scripts/i18n-test.ts
 

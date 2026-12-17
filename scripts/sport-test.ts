@@ -1,0 +1,12 @@
+import { countBySport, morningTitle, otherSport, sportOf } from '../src/sport';
+let fails = 0;
+const ok = (c: boolean, m: string) => { if (!c) { fails++; console.log('FAIL', m); } };
+ok(sportOf({ sport: null }) === 'ski' && sportOf({ sport: 'snowboard' }) === 'snowboard' && sportOf(null) === 'ski', 'sportOf');
+ok(sportOf({ sport: 'unknown' }) === 'ski', 'unknown values are ski');
+ok(otherSport('ski') === 'snowboard' && otherSport('snowboard') === 'ski', 'otherSport');
+ok(morningTitle('snowboard').includes('snowboarden') && morningTitle('ski').includes('skiën'), 'morning question follows the sport');
+const c = countBySport([{ sport: null }, { sport: 'snowboard' }, { sport: 'snowboard' }, {}]);
+ok(c.ski === 2 && c.snowboard === 2, `count ${JSON.stringify(c)}`);
+ok(countBySport([]).ski === 0 && countBySport([]).snowboard === 0, 'empty');
+console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+process.exit(fails ? 1 : 0);

@@ -51,6 +51,7 @@ import ShareCard, { CARD_W, cardHeight, ShareVariant, SharePiste } from './src/c
 import { dayWeather, DayWeather, Tomorrow, tomorrowWeather } from './src/weather';
 import { groupTrips, mergeAnalyses, Trip, tripRange } from './src/trips';
 import { liftFacts, liftHistory } from './src/liftInfo';
+import { countBySport, otherSport, sportOf, SPORT_EMOJI, SPORT_NAME } from './src/sport';
 import { buildRegions, DiffCount, liftWaits, nearbyTodo, NearbyTodo, Region, regionName, regionStats, RegionStats } from './src/collect';
 import { bulletinsFor } from './src/avalanche';
 import {
@@ -65,6 +66,7 @@ import {
   getSetting,
   listSessions,
   renameSession,
+  setSessionSport,
   Session,
   setSetting,
 } from './src/db';
@@ -1260,7 +1262,7 @@ function HomeScreen({
               {live
                 ? `${tracking ? 'Opname' : 'Gepauzeerd'} ${hms(elapsed)}${last?.acc != null ? ` · GPS ±${Math.round(last.acc)} m` : ''}`
                 : shown
-                  ? `${clock(shown.start)}–${shown.end ? clock(shown.end) : ''} · ${duration(elapsed)}`
+                  ? `${clock(shown.start)}–${shown.end ? clock(shown.end) : ''} · ${duration(elapsed)}${sportOf(shown) === 'snowboard' ? ` · ${SPORT_EMOJI.snowboard}` : ''}`
                   : 'Start bij de eerste lift'}
             </T>
           </View>
@@ -2110,6 +2112,7 @@ function DayScreen({
           <T size={14} color={t.c.muted}>
             {clock(session.start)}
             {session.end ? `–${clock(session.end)}` : ' · loopt nog'} · {duration(full.stats.totalTime)}
+            {sportOf(session) === 'snowboard' ? ` · ${SPORT_EMOJI.snowboard} ${SPORT_NAME.snowboard}` : ''}
           </T>
         </View>
         {a.points.length >= 2 && (
@@ -2449,6 +2452,14 @@ function DayScreen({
           { label: 'Deel als afbeelding', onPress: () => setSharing(true), disabled: a.points.length < 2 },
           { label: 'Exporteer GPX', onPress: () => shareGpx(dayLabel(session), points).catch((e) => Alert.alert('Export mislukt', String(e))) },
           { label: 'Naam wijzigen', onPress: () => setEditing(true) },
+          {
+            label: sportOf(session) === 'ski' ? 'Markeer als snowboarddag' : 'Markeer als skidag',
+            onPress: () => {
+              setSessionSport(id, otherSport(sportOf(session)));
+              setSession(getSession(id));
+              invalidateSummary(id);
+            },
+          },
           ...(sameDayOthers(id).length > 0
             ? [
                 {
@@ -4292,6 +4303,14 @@ function SeasonScreen({
           <T size={14} color={t.c.muted} style={{ marginTop: 8 }}>
             {`≈ ${int(current.metHours * weightKg())} kcal verbrand dit seizoen (schatting)`}
           </T>
+          {(() => {
+            const c = countBySport(listSessions().filter((x) => x.end != null && seasonOf(x.start) === current.season));
+            return c.snowboard > 0 ? (
+              <T size={14} color={t.c.muted} style={{ marginTop: 4 }}>
+                {`${SPORT_EMOJI.ski} ${c.ski} ${c.ski === 1 ? 'skidag' : 'skidagen'} · ${SPORT_EMOJI.snowboard} ${c.snowboard} ${c.snowboard === 1 ? 'snowboarddag' : 'snowboarddagen'}`}
+              </T>
+            ) : null;
+          })()}
         </>
       )}
 
@@ -4556,6 +4575,7 @@ function DayStrip({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               {running && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.c.rec }} />}
               <T kind="semibold" size={14} color={on ? t.c.onPrimary : t.c.text} style={{ textTransform: t.upper ? 'uppercase' : 'none' }}>
+                {sportOf(x) === 'snowboard' ? `${SPORT_EMOJI.snowboard} ` : ''}
                 {name(x)}
               </T>
             </View>
@@ -5946,6 +5966,44 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** Language: follow the phone, or choose Dutch or English. */
+/** Default sport for new days (each day can be changed in its menu). */
+function SportPicker() {
+  const t = useTheme();
+  const [cur, setCur] = useState<'ski' | 'snowboard'>(() => (getSetting('sportDefault') === 'snowboard' ? 'snowboard' : 'ski'));
+  const opts: ['ski' | 'snowboard', string][] = [
+    ['ski', `${SPORT_EMOJI.ski} Ski`],
+    ['snowboard', `${SPORT_EMOJI.snowboard} Snowboard`],
+  ];
+  return (
+    <Card style={{ marginBottom: 12 }}>
+      <T kind="semibold" size={16}>
+        Waarmee neem je nieuwe dagen op?
+      </T>
+      <T size={13} color={t.c.muted} style={{ marginTop: 2 }}>
+        Je kunt dit per dag aanpassen via het menu (⋯) van een dag. Het bepaalt ook de vraag in de ochtendmelding.
+      </T>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+        {opts.map(([k, name]) => (
+          <Pressable
+            key={k}
+            accessibilityRole="button"
+            accessibilityState={{ selected: cur === k }}
+            onPress={() => {
+              setSetting('sportDefault', k);
+              setCur(k);
+            }}
+            style={{ flex: 1, minHeight: 44, borderRadius: t.radius, alignItems: 'center', justifyContent: 'center', backgroundColor: cur === k ? t.c.primary : t.c.secondary, paddingHorizontal: 6 }}
+          >
+            <T kind="semibold" size={14} color={cur === k ? t.c.onPrimary : t.c.onSecondary}>
+              {name}
+            </T>
+          </Pressable>
+        ))}
+      </View>
+    </Card>
+  );
+}
+
 function LanguagePicker({ onChange }: { onChange: () => void }) {
   const t = useTheme();
   const [cur, setCur] = useState(langSetting());
@@ -6011,6 +6069,7 @@ function SettingsScreen({
       </View>
 
       <Group icon="⏺️" title="Opnemen" sub="Starten, stoppen en GPS." open>
+      <SportPicker />
       <RecordingSection />
       </Group>
 

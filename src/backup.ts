@@ -11,7 +11,7 @@ type BackupV1 = {
   version: 1;
   exportedAt: string;
   settings: Record<string, string>;
-  sessions: { start: number; end: number | null; name: string | null; points: (number | null)[][] }[];
+  sessions: { start: number; end: number | null; name: string | null; sport?: string | null; points: (number | null)[][] }[];
 };
 
 export async function exportBackup(): Promise<{ days: number; bytes: number }> {
@@ -20,11 +20,12 @@ export async function exportBackup(): Promise<{ days: number; bytes: number }> {
     format: 'skitracker-backup',
     version: 1,
     exportedAt: new Date().toISOString(),
-    settings: Object.fromEntries(['theme', 'notifyRuns', 'stopReminder', 'gpsSaver', 'autoStart', 'weight'].map((k) => [k, getSetting(k) ?? '']).filter(([, v]) => v)),
+    settings: Object.fromEntries(['theme', 'notifyRuns', 'stopReminder', 'gpsSaver', 'autoStart', 'weight', 'sportDefault'].map((k) => [k, getSetting(k) ?? '']).filter(([, v]) => v)),
     sessions: sessions.map((s) => ({
       start: s.start,
       end: s.end,
       name: s.name,
+      ...(s.sport ? { sport: s.sport } : {}),
       // compact rows: t, lat, lon, alt, acc, spd
       points: getPoints(s.id).map((p) => [p.t, +p.lat.toFixed(7), +p.lon.toFixed(7), p.alt, p.acc, p.spd, p.prs ?? null]),
     })),
@@ -70,7 +71,7 @@ export async function restoreBackup(): Promise<RestoreResult> {
       spd: r[5],
       prs: r[6] ?? null, // pressure, only in back-ups from round 3 on
     }));
-    insertSession(s.start, s.end, s.name, pts);
+    insertSession(s.start, s.end, s.name, pts, s.sport ?? null);
     added++;
   }
   return { added, skipped };
