@@ -889,7 +889,7 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 ## Update: lege dagen uit de dagbalk (build 41)
 - Afgeronde dagen zonder één afdaling (valse starts, "0 m · 0×") worden niet meer in de dagbalk getoond. Een lege dag blijft zichtbaar als hij de dag is die op home staat of als hij nog loopt. De dagen worden niet verwijderd (nog te zien via het seizoen en de back-up); alleen de balk is opgeschoond. (DayStrip in App.tsx)
 
-## Update: Play-checklist en controle openstaande punten (nog niet gebouwd)
+## Update: Play-checklist en controle openstaande punten (build 42)
 - Nieuw: docs/play-checklist.md (stappenlijst voor de gebruiker, fase A-E) met een controletabel van de bronnen/licenties.
 - Gecontroleerd via zoekresultaten: Esri legacy-endpoints worden uitgefaseerd (eerste fase maart 2028), OpenTopoMap geen beleid gevonden, Nominatim 1 req/s per app (UA aanwezig), AAB van build 41 staat in de release (gh api REST).
 - Aangepast: Overpass-spiegel maps.mail.ru verwijderd (src/osm.ts); CARTO uit PRIVACY.md en het Over-scherm gehaald (werd niet meer gebruikt); EN-vertaling bijgewerkt.
@@ -898,14 +898,14 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 ## Update: besluit pakketnaam
 - Gebruiker bevestigt: pakketnaam blijft `nl.skitracker.app` (app.json ongewijzigd). Definitief na de eerste upload naar Play. Play controleert niet of je het domein skitracker.nl bezit.
 
-## Update: skiën of snowboarden per dag (nog niet gebouwd)
+## Update: skiën of snowboarden per dag (build 42)
 - Instellingen → "Waarmee neem je nieuwe dagen op?" (Ski/Snowboard) = standaard voor nieuwe dagen (setting `sportDefault`).
 - Per dag aanpasbaar via ⋯-menu: "Markeer als snowboarddag" / "Markeer als skidag". Kolom `sessions.sport` (migratie), in back-up/herstel.
 - 🏂 in dagkop, home-regel en dagbalk; Seizoen → Cijfers toont "⛷️ N skidagen · 🏂 M snowboarddagen" zodra er snowboarddagen zijn.
 - Ochtendmelding volgt de sport ("…snowboarden?"). Nieuwe module src/sport.ts, scripts/sport-test.ts (in CI). Overige statistiekteksten ("Skiën") ongewijzigd.
 - Getest: tsc, alle testscripts, expo export android. Niet op toestel of in screenshot-rig gecontroleerd.
 
-## Update: Fit-scherm met oefeningen (nog niet gebouwd)
+## Update: Fit-scherm met oefeningen (build 42)
 - Nieuw 💪-icoon op home (naast 🏅/kaart/instellingen) → scherm "Fit blijven" met 3 tabs: Oefeningen (20 oefeningen in 6 groepen: beenkracht, core, balans, explosiviteit, conditie, mobiliteit; uitklapbaar met uitleg, dosering, waarom, knop "Vandaag gedaan"), Schema (fases Basis/Opbouw/Laatste weken met voorbeeldweek), Logboek (trainingsdagen deze week, reeks weken met ≥2 dagen, staafgrafiek 8 weken, recente dagen).
 - Oefeningtekst zit tweetalig (nl/en) in src/fit.ts; logica getest in scripts/fit-test.ts (in CI); opslag via setting `fitLog` (src/fitStore.ts), zit in back-up.
 - UI-teksten vertaald (en/extra.txt → 646 exact / 183 patronen).
