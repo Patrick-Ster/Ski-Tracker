@@ -666,7 +666,10 @@ export const EN: Record<string, string> = {
  "Nog niets gelogd. Rond een training af of tik bij een oefening op \"Vandaag gedaan\".": "Nothing logged yet. Finish a workout or tap \"Done today\" on an exercise.",
  "Animatie van de oefening": "Exercise animation",
  "‹ Vorige week": "‹ Previous week",
- "Volgende week ›": "Next week ›"
+ "Volgende week ›": "Next week ›",
+ "Figuur:": "Figure:",
+ "Skikleding": "Ski clothes",
+ "Stokman": "Stick figure"
 };
 export const EN_PATTERNS: [string, string][] = [
  [

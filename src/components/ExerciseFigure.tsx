@@ -11,7 +11,7 @@ function Limb({ a, b, c, w, o = 1 }: { a: Pt; b: Pt; c: string; w: number; o?: n
 }
 
 /** Animated figure that shows how an exercise is done (side view, loops forever): a mannequin in ski clothes. */
-function ExerciseFigure({ id, width, paused }: { id: string; width: number; paused?: boolean }) {
+function ExerciseFigure({ id, width, paused, look = 'ski' }: { id: string; width: number; paused?: boolean; look?: 'ski' | 'stick' }) {
   const t = useTheme();
   const anim = ANIMS[id];
   const [ms, setMs] = useState(0);
@@ -37,6 +37,37 @@ function ExerciseFigure({ id, width, paused }: { id: string; width: number; paus
 
   if (!anim) return null;
   const s = solve(poseAt(anim, ms));
+  if (look === 'stick') {
+    const near = t.c.text, far = t.c.muted, w = 3.6;
+    const L = (a: Pt, b: Pt, c: string, sw: number, o = 1) => <Line x1={a.x} y1={-a.y} x2={b.x} y2={-b.y} stroke={c} strokeWidth={sw} strokeLinecap="round" opacity={o} />;
+    const bd = anim.board ? { a: { x: -16, y: Math.max(0, s.ankle2.y - 1) }, b: { x: 16, y: Math.max(0, s.ankle1.y - 1) } } : null;
+    return (
+      <View accessible accessibilityRole="image" accessibilityLabel="Animatie van de oefening" style={{ width, height: width * 0.86, alignSelf: 'center' }}>
+        <Svg width={width} height={width * 0.86} viewBox="-62 -100 124 108">
+          <Line x1={-60} y1={0} x2={60} y2={0} stroke={t.c.divider} strokeWidth={1.2} />
+          {(anim.props ?? []).map((p, i) =>
+            p.k === 'line' ? (
+              <Line key={i} x1={p.x1} y1={-p.y1} x2={p.x2} y2={-p.y2} stroke={t.c.divider} strokeWidth={2.4} strokeLinecap="round" />
+            ) : (
+              <Rect key={i} x={p.x} y={-p.y - p.h} width={p.w} height={p.h} fill={t.c.divider} rx={2} />
+            ),
+          )}
+          {bd && L(bd.a, bd.b, t.c.accent, 2.6)}
+          {L(s.hip, s.knee2, far, w, 0.7)}
+          {L(s.knee2, s.ankle2, far, w, 0.7)}
+          {L(s.shoulder, s.elbow2, far, w, 0.7)}
+          {L(s.elbow2, s.hand2, far, w, 0.7)}
+          {L(s.hip, s.shoulder, near, w + 1)}
+          {L(s.hip, s.knee1, near, w)}
+          {L(s.knee1, s.ankle1, near, w)}
+          {L(s.shoulder, s.elbow1, near, w)}
+          {L(s.elbow1, s.hand1, near, w)}
+          {anim.weight && <Circle cx={s.hand1.x} cy={-s.hand1.y} r={4.2} fill={t.c.accent} />}
+          <Circle cx={s.head.x} cy={-s.head.y} r={HEAD_R} fill={t.c.bg} stroke={near} strokeWidth={2.6} />
+        </Svg>
+      </View>
+    );
+  }
   const jacket = t.c.accent;
   const jacketFar = t.dark ? '#7b8494' : '#9aa3b2';
   const pants = t.dark ? '#7C8DB3' : '#2E3B55';

@@ -916,16 +916,19 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 - Afkappen: taalkeuze en sportkeuze wrappen naar een tweede regel i.p.v. woorden af te breken (minWidth 104); niet-geselecteerde opties hebben een rand; themategels tonen "Pistebord" i.p.v. hoofdletters die werden afgekapt; Btn, Chip en TabBar krimpen tekst (adjustsFontSizeToFit, min 0,6) in plaats van afbreken.
 - Gecontroleerd in web-rig op 320/360 dp; adjustsFontSizeToFit werkt daar niet (Android wel), dus afkappen op echt toestel nog te bevestigen.
 
-## Update: trainingsschema met animatie (nog niet gebouwd)
+## Update: trainingsschema met animatie (build 44)
 - Fit → tab Schema (nu eerste tab): kies hoeveel weken tot je reis (4/8/12/16/24) → schema van vandaag tot vertrek. Fases per week: >10 weken te gaan = Basis, 3–10 = Opbouw, laatste 2 = Onderhoud; wekelijkse notitie (volume +1 set, rustweek elke 4e week, laatste weken half volume). Toont voortgang, "Vandaag"/"Volgende training" met Start-knop, weekoverzicht (✓/○, week bladeren), schema opnieuw instellen (Alert).
 - Training starten opent een begeleide sessie: per oefening animatie + dosering + uitleg, Vorige/Volgende, "Training afronden" logt sessie (`sess:W:key`) + oefeningen in `fitLog`. Plan in setting `fitPlan`; beide in back-up.
 - Animatie: src/fitPose.ts (pure FK/IK-stokfiguur, zijaanzicht, 21 animaties, keyframes met easing), src/components/ExerciseFigure.tsx (react-native-svg, RAF-loop). Ook uitklapbaar bij elke oefening in tab Oefeningen.
 - Planlogica src/fitPlan.ts. Tests: scripts/fitpose-test.ts (bereik/vloer/beeld voor alle frames), scripts/fitplan-test.ts; beide in CI.
 - Beperking: zijwaartse stappen (band) en skaterjumps zijn in zijaanzicht benaderd; geen timers/rustcountdown. Web-rig gecontroleerd; niet op toestel.
 
-## Update: mooiere oefenfiguur (nog niet gebouwd)
+## Update: mooiere oefenfiguur (build 44)
 - ExerciseFigure tekent nu een mannequin in skikleding i.p.v. een stokfiguur: gevulde ledematen (broek, jas in themakleur accent, handschoenen, schoenen), hoofd met rode muts + pompon en skibril, gewicht als zwarte bal met glans, schaduw en grondverloop, afgeronde paneelachtergrond; verre zijde donkerder. Skelet en animaties (src/fitPose.ts) ongewijzigd.
 - Kleuren volgen het thema (donker: lichtere broek/schoenen). Web-rig gecontroleerd (squat, band, wallsit, back, hamcalf, hipflex); niet op toestel.
+
+## Update: keuze figuurstijl (build 44)
+- Fit-scherm: chips "Figuur: Skikleding / Stokman" (setting `fitLook`, in back-up). ExerciseFigure krijgt prop `look`; stokman = de eerdere lijnenfiguur. Werkt in sessie en bij uitgeklapte oefeningen.
 
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.

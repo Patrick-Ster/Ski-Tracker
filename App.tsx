@@ -4246,6 +4246,7 @@ function FitScreen({ onBack }: { onBack: () => void }) {
   const [log, setLog] = useState(() => loadLog());
   const [plan, setPlan] = useState(() => loadPlan());
   const [pick, setPick] = useState(12);
+  const [look, setLook] = useState<'ski' | 'stick'>(() => (getSetting('fitLook') === 'stick' ? 'stick' : 'ski'));
   const [open, setOpen] = useState<string | null>(null);
   const [viewWeek, setViewWeek] = useState<number | null>(null);
   const [run, setRun] = useState<{ s: PlannedSession; i: number } | null>(null);
@@ -4285,7 +4286,7 @@ function FitScreen({ onBack }: { onBack: () => void }) {
         </T>
         {ex && (
           <View style={{ marginTop: 8 }}>
-            <ExerciseFigure id={ex.id} width={fig} />
+            <ExerciseFigure id={ex.id} width={fig} look={look} />
             <T kind="heading" size={22} style={{ marginTop: 8 }}>
               {bi(ex.name)}
             </T>
@@ -4333,6 +4334,22 @@ function FitScreen({ onBack }: { onBack: () => void }) {
       <T color={t.c.muted} style={{ marginTop: 6 }}>
         Oefeningen om buiten het seizoen op niveau te blijven voor skiën en snowboarden. Bij klachten of twijfel: overleg met een fysiotherapeut of sportarts.
       </T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+        <T color={t.c.muted} size={13}>
+          Figuur:
+        </T>
+        {([['ski', 'Skikleding'], ['stick', 'Stokman']] as const).map(([k, name]) => (
+          <Chip
+            key={k}
+            on={look === k}
+            title={name}
+            onPress={() => {
+              setSetting('fitLook', k);
+              setLook(k);
+            }}
+          />
+        ))}
+      </View>
       <View style={{ marginTop: 8 }}>
         <TabBar
           tabs={[
@@ -4477,7 +4494,7 @@ function FitScreen({ onBack }: { onBack: () => void }) {
                   </Pressable>
                   {on && (
                     <View style={{ marginTop: 10, gap: 8 }}>
-                      <ExerciseFigure id={e.id} width={Math.min(width - 72, 280)} />
+                      <ExerciseFigure id={e.id} width={Math.min(width - 72, 280)} look={look} />
                       <T>{bi(e.how)}</T>
                       <T color={t.c.muted} size={13}>
                         {bi(e.why)}
