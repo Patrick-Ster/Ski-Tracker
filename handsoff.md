@@ -930,6 +930,11 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 ## Update: keuze figuurstijl (build 44)
 - Fit-scherm: chips "Figuur: Skikleding / Stokman" (setting `fitLook`, in back-up). ExerciseFigure krijgt prop `look`; stokman = de eerdere lijnenfiguur. Werkt in sessie en bij uitgeklapte oefeningen.
 
+## Update: besluit verdienmodel
+- Besluit gebruiker (18 dec 2026): eerst gratis publiceren, advertenties later. Handelaarsstatus in Play Console staat op "geen-handelaarsaccount" (bevestigd door Google); bij advertenties of betaalde versie moet dat herzien worden (adres/telefoon/e-mail worden dan publiek).
+- Later voor advertenties: AdMob + `react-native-google-mobile-ads` (Expo config plugin met `androidAppId`, niet in Expo Go), UMP-toestemming bij elke start, PRIVACY.md en Data safety aanpassen, "Advertenties: ja" in Console, geen advertenties tijdens opnemen en geen locatie naar de SDK. Alternatieven: Pro (Play Billing), sponsorregel, giftenlink.
+- Niets gebouwd voor advertenties.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
