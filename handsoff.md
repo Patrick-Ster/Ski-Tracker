@@ -935,6 +935,11 @@ Nog niet gedaan (voorstel): seizoensscherm opdelen met tabs, 'Pistes verzamelen'
 - Later voor advertenties: AdMob + `react-native-google-mobile-ads` (Expo config plugin met `androidAppId`, niet in Expo Go), UMP-toestemming bij elke start, PRIVACY.md en Data safety aanpassen, "Advertenties: ja" in Console, geen advertenties tijdens opnemen en geen locatie naar de SDK. Alternatieven: Pro (Play Billing), sponsorregel, giftenlink.
 - Niets gebouwd voor advertenties.
 
+## Update: ACTIVITY_RECOGNITION geblokkeerd (build 45)
+- Play Console vroeg een Gezondheidsapps-verklaring omdat expo-sensors (alleen Barometer in gebruik) `ACTIVITY_RECOGNITION` in het manifest zet. De app gebruikt de stappenteller niet.
+- `app.json` blockedPermissions + `android.permission.ACTIVITY_RECOGNITION`; gecontroleerd met `expo prebuild` in een kopie: manifest bevat `tools:node="remove"`.
+- Volgende stap: `.aab` van build 45 uploaden naar de interne test; daarna vervalt de verklaring in de Console.
+
 ## What failed + why
 - **CARTO-tegels werken niet meer zonder API-sleutel.** Dat kon ik niet zien voordat het op de telefoon stond, omdat de container kaarttegelservers niet kan bereiken. Vervangen door Esri Canvas.
 - **`InteractionManager` bestaat niet meer in React Native 0.88.** Het uitgestelde rekenen gebruikt nu twee `requestAnimationFrame`s, zodat de spinner en het eerste frame van de overgang getekend zijn voordat de analyse begint.
